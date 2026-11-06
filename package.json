@@ -1,0 +1,31 @@
+{
+  "name": "knowvia-ai-resume",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "server",
+    "frontend"
+  ],
+  "scripts": {
+    "build:shared": "npm run build --workspace @xiaochengzi/contracts && npm run build --workspace @xiaochengzi/auth",
+    "build:server": "npm run build:shared && npm run build --workspace @knowvia/resume-api",
+    "build": "npm run build:server && npm run build --workspace @knowvia/resume-web",
+    "dev:web": "npm run dev --workspace @knowvia/resume-web",
+    "dev:api": "npm run build:server && npm run start --workspace @knowvia/resume-api",
+    "test:server": "npm run build:shared && npm run test --workspace @knowvia/resume-api",
+    "test:e2e": "npm run test:e2e --workspace @knowvia/resume-web"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.4",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  },
+  "overrides": {
+    "vite": "7.2.7"
+  }
+}

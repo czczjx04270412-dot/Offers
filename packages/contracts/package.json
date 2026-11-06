@@ -1,0 +1,23 @@
+{
+  "name": "@xiaochengzi/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./ai-scenes": {
+      "types": "./dist/ai-scenes.d.ts",
+      "import": "./dist/ai-scenes.js"
+    },
+    "./resume-knowledge": {
+      "types": "./dist/resume-knowledge.d.ts",
+      "import": "./dist/resume-knowledge.js"
+    },
+    "./screenshot-question": {
+      "types": "./dist/screenshot-question.d.ts",
+      "import": "./dist/screenshot-question.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}
