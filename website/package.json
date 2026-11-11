@@ -1,0 +1,12 @@
+{
+  "name": "knowvia-website",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "setup": "npm --prefix .. run setup",
+    "dev": "npm --prefix .. run dev --",
+    "build": "npm --prefix .. run build --",
+    "preview": "npm --prefix .. run preview --",
+    "test:e2e": "npm --prefix .. run test:e2e --"
+  }
+}

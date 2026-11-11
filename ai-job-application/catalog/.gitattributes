@@ -1,0 +1,5 @@
+# Audit archives carry byte-level SHA256 references; do not rewrite their newlines.
+docs/dependency-inventory.json -text
+docs/t05-dependency-inventory.json -text
+licenses/npm/THIRD_PARTY_LICENSES.txt -text
+licenses/npm/T05_THIRD_PARTY_LICENSES.txt -text

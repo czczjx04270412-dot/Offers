@@ -1,0 +1,44 @@
+{
+  "name": "knowvia-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@ant-design/icons": "6.1.0",
+    "@bytemd/plugin-gfm": "1.22.0",
+    "@bytemd/plugin-highlight": "1.22.0",
+    "@bytemd/react": "1.22.0",
+    "@fontsource-variable/geist": "5.2.8",
+    "@reduxjs/toolkit": "2.11.2",
+    "antd": "6.1.0",
+    "bytemd": "1.22.0",
+    "github-markdown-css": "5.9.0",
+    "highlight.js": "11.11.1",
+    "html2canvas": "1.4.1",
+    "less": "4.5.1",
+    "lucide-react": "1.8.0",
+    "mammoth": "1.13.0",
+    "motion": "12.38.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-redux": "9.2.0",
+    "react-router": "7.10.1",
+    "@knowvia/ai-resume-optimization": "0.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.10.4",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.2",
+    "typescript": "5.9.3",
+    "vite": "7.2.7"
+  }
+}

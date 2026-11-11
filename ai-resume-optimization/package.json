@@ -1,0 +1,28 @@
+{
+  "name": "@knowvia/ai-resume-optimization",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./routes": "./src/routes.tsx"
+  },
+  "dependencies": {
+    "@ant-design/icons": "6.1.0",
+    "@bytemd/plugin-gfm": "1.22.0",
+    "@bytemd/plugin-highlight": "1.22.0",
+    "@bytemd/react": "1.22.0",
+    "@reduxjs/toolkit": "2.11.2",
+    "antd": "6.1.0",
+    "bytemd": "1.22.0",
+    "github-markdown-css": "5.9.0",
+    "highlight.js": "11.11.1",
+    "lucide-react": "1.8.0",
+    "mammoth": "1.13.0",
+    "motion": "12.38.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-redux": "9.2.0",
+    "react-router": "7.10.1"
+  }
+}

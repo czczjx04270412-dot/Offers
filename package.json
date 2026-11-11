@@ -1,0 +1,40 @@
+{
+  "name": "knowvia-local",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "website/frontend",
+    "ai-resume-optimization",
+    "ai-job-application/catalog"
+  ],
+  "overrides": {
+    "@crawlee/core@3.18.2": {
+      "minimatch": "11.0.5"
+    }
+  },
+  "scripts": {
+    "interview:dev": "node ai-mock-interview/consumer/server.mjs dev",
+    "interview:build": "node ai-mock-interview/consumer/server.mjs build",
+    "interview:start": "node ai-mock-interview/consumer/server.mjs start",
+    "setup": "npm ci",
+    "dev": "npm run dev --workspace=knowvia-frontend --",
+    "build": "npm run build --workspace=knowvia-frontend --",
+    "preview": "npm run preview --workspace=knowvia-frontend --",
+    "test:e2e": "npm run test:e2e --workspace=knowvia-frontend --",
+    "catalog:api": "npm run api --workspace=@knowvia/job-catalog --",
+    "catalog:crawl": "npm run crawl --workspace=@knowvia/job-catalog --",
+    "catalog:verify": "npm run verify --workspace=@knowvia/job-catalog --",
+    "catalog:ingest": "npm run ingest --workspace=@knowvia/job-catalog --",
+    "catalog:publish": "npm run publish --workspace=@knowvia/job-catalog --",
+    "catalog:typecheck": "npm run typecheck --workspace=@knowvia/job-catalog --",
+    "catalog:test": "npm run test --workspace=@knowvia/job-catalog --",
+    "catalog:db:generate": "npm run db:generate --workspace=@knowvia/job-catalog --",
+    "catalog:db:validate": "npm run db:validate --workspace=@knowvia/job-catalog --",
+    "catalog:db:migrate": "npm run db:migrate --workspace=@knowvia/job-catalog --",
+    "catalog:db:status": "npm run db:status --workspace=@knowvia/job-catalog --",
+    "catalog:db:test": "npm run db:test --workspace=@knowvia/job-catalog --"
+  }
+}
