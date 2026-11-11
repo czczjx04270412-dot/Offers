@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>KNOWVIA · 文字机器人</title>
+  <style>
+    :root { color-scheme: light; --paper: #ffffff; --word: #839ab4; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-width: 280px; background: var(--paper); }
+    body { min-height: 100svh; }
+    main { width: 100%; min-height: 100svh; display: grid; place-items: center; overflow: hidden; }
+    .word-robot { display: block; width: min(100%, 1190px); height: auto; max-height: 100svh; aspect-ratio: 1230 / 1170; }
+    text { fill: var(--word); text-anchor: middle; dominant-baseline: central; font-weight: 400; }
+    .chinese { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+    .english { font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+    .eye { fill: #6486a8; opacity: .9; }
+    .contour { fill: #829db9; opacity: .8; letter-spacing: .6px; text-anchor: start; }
+    ::selection { color: #385679; background: #e6eef6; }
+    @media (max-width: 600px) {
+      main { min-height: 100svh; }
+      .word-robot { width: 106%; max-width: none; transform: translateY(-3vh); }
+    }
+    @media print { .word-robot { width: 100%; max-height: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- All visible marks are live text. No original raster or remote asset is loaded. -->
+    <svg class="word-robot" viewBox="110 -45 1230 1170" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="art-title art-desc">
+      <title id="art-title">由求职与成长关键词组成的机器人，双手抱着一颗文字球</title>
+      <desc id="art-desc">白色背景上的淡灰蓝色文字，通过字号、密度与深浅呈现头盔、肩膀、双臂、手指和球体。中文关键词与斜体英文交织。</desc>
+      <defs><path id="helmet-left" d="M 600 10 C 562 58 550 121 562 180 C 568 221 594 255 618 279"/>
+<path id="helmet-right" d="M 837 9 C 875 62 887 121 877 181 C 869 222 849 255 828 279"/>
+<path id="visor" d="M 597 137 C 660 177 782 175 851 136"/>
+<path id="face-left" d="M 600 160 C 612 228 647 294 714 317"/>
+<path id="face-right" d="M 731 317 C 797 295 839 224 849 159"/>
+<path id="collar" d="M 585 286 C 610 341 661 366 726 372 C 796 366 841 333 859 290"/>
+<path id="shoulder-left" d="M 246 453 C 235 388 293 328 353 326 C 412 325 460 347 472 386 C 445 433 409 457 376 480"/>
+<path id="shoulder-right" d="M 982 390 C 994 343 1061 324 1112 351 C 1159 374 1181 436 1166 477"/>
+<path id="arm-left" d="M 242 491 C 219 552 197 618 188 684 M 345 510 C 322 571 295 635 281 684"/>
+<path id="arm-right" d="M 1166 505 C 1194 570 1214 627 1231 685"/>
+<path id="wrist-left" d="M 168 713 C 202 679 251 683 285 720 C 307 745 310 775 304 799"/>
+<path id="wrist-right" d="M 1150 793 C 1141 743 1170 702 1207 696 C 1251 700 1286 740 1281 782"/>
+<path id="globe" d="M 394 793 C 361 638 434 482 580 420 C 712 364 879 395 980 508 C 1059 596 1084 702 1061 807"/>
+<path id="globe-bottom" d="M 469 1010 C 612 1110 845 1129 994 1003"/>
+<path id="thumb-left" d="M 300 857 C 328 825 362 795 391 783 C 422 771 460 780 492 793"/>
+<path id="thumb-right" d="M 1009 807 C 1042 787 1077 783 1107 799 C 1133 814 1155 838 1171 865"/>
+<path id="finger-left-1" d="M 292 868 C 330 913 441 945 574 963"/>
+<path id="finger-left-2" d="M 290 911 C 346 962 451 988 598 1009"/>
+<path id="finger-left-3" d="M 318 958 C 389 1009 494 1038 618 1044"/>
+<path id="finger-left-4" d="M 372 1006 C 437 1043 514 1064 588 1067"/>
+<path id="finger-right-1" d="M 873 965 C 1000 942 1112 912 1164 866"/>
+<path id="finger-right-2" d="M 854 1008 C 993 988 1108 952 1165 911"/>
+<path id="finger-right-3" d="M 835 1045 C 979 1032 1094 991 1140 959"/>
+<path id="finger-right-4" d="M 873 1067 C 973 1058 1049 1035 1094 1008"/></defs>
+      <g aria-hidden="true">
+<text class="chinese" x="719.0" y="81.0" font-size="43" opacity="0.720">未来</text>
+<text class="chinese" x="654.0" y="125.0" font-size="25" opacity="0.720">探索</text>
+<text class="chinese" x="705.0" y="468.0" font-size="43" opacity="0.819">成长</text>
+<text class="chinese" x="742.0" y="613.0" font-size="58" opacity="0.720">可能</text>
+<text class="chinese" x="643.0" y="718.0" font-size="34" opacity="0.720">自信</text>
+<text class="english" x="814.0" y="765.0" font-size="35" opacity="0.720">DREAM</text>
+<text class="chinese" x="717.0" y="878.0" font-size="40" opacity="0.720">机会</text>
+<text class="chinese" x="818.0" y="983.0" font-size="26" opacity="0.720">向前</text>
+<text class="chinese" x="348.0" y="385.0" font-size="29" opacity="0.725">职业</text>
+<text class="chinese" x="1085.0" y="406.0" font-size="29" opacity="0.720">突破</text>
+<text class="chinese" x="533.1" y="735.7" font-size="22" opacity="0.689">理想</text>
+<text class="chinese" x="793.6" y="825.4" font-size="21" opacity="0.860">梦想</text>
+<text class="chinese" x="475.7" y="579.6" font-size="27" opacity="0.633">梦想</text>
+<text class="chinese" x="666.6" y="31.1" font-size="25" opacity="0.649">职业</text>
+<text class="chinese" x="1077.3" y="441.6" font-size="20" opacity="0.713">求职</text>
+<text class="chinese" x="919.0" y="879.8" font-size="25" opacity="0.380">实习</text>
+<text class="chinese" x="934.9" y="708.3" font-size="27" opacity="0.591">行动</text>
+<text class="chinese" x="1039.7" y="833.7" font-size="23" opacity="0.359">成长</text>
+<text class="chinese" x="693.7" y="987.6" font-size="27" opacity="0.384">准备</text>
+<text class="chinese" x="561.5" y="365.5" font-size="21" opacity="0.764">潜能</text>
+<text class="english" x="684.3" y="763.7" font-size="23" opacity="0.579">CAREER</text>
+<text class="chinese" x="290.4" y="502.4" font-size="25" opacity="0.559">未来</text>
+<text class="chinese" x="618.6" y="647.0" font-size="21" opacity="0.833">准备</text>
+<text class="chinese" x="599.2" y="92.5" font-size="23" opacity="0.388">表达</text>
+<text class="chinese" x="709.8" y="233.9" font-size="20" opacity="0.033">准备</text>
+<text class="chinese" x="535.1" y="849.3" font-size="24" opacity="0.483">突破</text>
+<text class="english" x="586.8" y="772.5" font-size="27" opacity="0.619">OFFER</text>
+<text class="english" x="742.1" y="529.1" font-size="27" opacity="0.860">LEARN</text>
+<text class="chinese" x="349.8" y="419.3" font-size="21" opacity="0.411">可能</text>
+<text class="chinese" x="944.4" y="600.4" font-size="25" opacity="0.829">成长</text>
+<text class="chinese" x="833.7" y="537.4" font-size="21" opacity="0.648">机会</text>
+<text class="chinese" x="814.9" y="931.5" font-size="26" opacity="0.398">机会</text>
+<text class="chinese" x="537.0" y="531.3" font-size="23" opacity="0.798">潜能</text>
+<text class="chinese" x="886.4" y="627.1" font-size="21" opacity="0.744">选择</text>
+<text class="chinese" x="884.9" y="485.1" font-size="24" opacity="0.860">专注</text>
+<text class="chinese" x="808.3" y="898.5" font-size="25" opacity="0.499">选择</text>
+<text class="chinese" x="759.6" y="980.7" font-size="24" opacity="0.392">行动</text>
+<text class="chinese" x="1068.7" y="543.7" font-size="23" opacity="0.489">准备</text>
+<text class="chinese" x="784.1" y="40.2" font-size="20" opacity="0.732">选择</text>
+<text class="chinese" x="925.1" y="915.2" font-size="27" opacity="0.569">机会</text>
+<text class="chinese" x="902.0" y="803.2" font-size="23" opacity="0.730">实践</text>
+<text class="chinese" x="656.0" y="1020.5" font-size="23" opacity="0.381">发展</text>
+<text class="chinese" x="722.1" y="801.0" font-size="25" opacity="0.491">理想</text>
+<text class="chinese" x="947.7" y="400.1" font-size="23" opacity="0.630">向前</text>
+<text class="chinese" x="923.2" y="525.7" font-size="20" opacity="0.860">表达</text>
+<text class="chinese" x="984.2" y="645.9" font-size="25" opacity="0.661">实习</text>
+<text class="chinese" x="205.6" y="758.1" font-size="25" opacity="0.572">沟通</text>
+<text class="chinese" x="486.8" y="851.8" font-size="20" opacity="0.364">简历</text>
+<text class="chinese" x="1124.3" y="507.5" font-size="23" opacity="0.630">沟通</text>
+<text class="chinese" x="237.0" y="823.6" font-size="26" opacity="0.501">探索</text>
+<text class="english" x="760.5" y="708.1" font-size="22" opacity="0.666">LEARN</text>
+<text class="chinese" x="302.1" y="452.1" font-size="23" opacity="0.488">热爱</text>
+<text class="chinese" x="1029.4" y="886.1" font-size="20" opacity="0.521">准备</text>
+<text class="chinese" x="548.5" y="481.3" font-size="20" opacity="0.860">成长</text>
+<text class="chinese" x="786.8" y="1043.1" font-size="20" opacity="0.256">表达</text>
+<text class="chinese" x="591.5" y="524.6" font-size="23" opacity="0.665">从容</text>
+<text class="chinese" x="1119.4" y="470.0" font-size="22" opacity="0.589">表达</text>
+<text class="chinese" x="266.6" y="615.7" font-size="23" opacity="0.604">向前</text>
+<text class="chinese" x="662.1" y="211.1" font-size="24" opacity="0.066">从容</text>
+<text class="chinese" x="814.1" y="464.0" font-size="20" opacity="0.860">自信</text>
+<text class="chinese" x="835.6" y="81.3" font-size="21" opacity="0.734">理想</text>
+<text class="chinese" x="547.0" y="646.6" font-size="27" opacity="0.604">可能</text>
+<text class="chinese" x="799.4" y="664.2" font-size="27" opacity="0.860">自信</text>
+<text class="chinese" x="845.5" y="706.2" font-size="21" opacity="0.824">突破</text>
+<text class="english" x="870.2" y="839.5" font-size="25" opacity="0.614">RESUME</text>
+<text class="chinese" x="617.1" y="565.3" font-size="23" opacity="0.648">职业</text>
+<text class="chinese" x="1025.0" y="455.0" font-size="21" opacity="0.521">行动</text>
+<text class="chinese" x="583.7" y="926.6" font-size="25" opacity="0.473">选择</text>
+<text class="chinese" x="610.9" y="890.7" font-size="24" opacity="0.472">自信</text>
+<text class="english" x="935.8" y="555.4" font-size="24" opacity="0.860">GROWTH</text>
+<text class="chinese" x="562.0" y="560.1" font-size="20" opacity="0.733">求职</text>
+<text class="chinese" x="425.9" y="845.0" font-size="27" opacity="0.395">探索</text>
+<text class="english" x="561.2" y="597.8" font-size="23" opacity="0.716">GROWTH</text>
+<text class="chinese" x="466.4" y="657.3" font-size="25" opacity="0.678">专注</text>
+<text class="chinese" x="792.8" y="493.4" font-size="21" opacity="0.842">简历</text>
+<text class="chinese" x="1232.2" y="806.0" font-size="27" opacity="0.558">机会</text>
+<text class="chinese" x="851.3" y="360.0" font-size="22" opacity="0.788">探索</text>
+<text class="chinese" x="855.6" y="595.3" font-size="20" opacity="0.552">从容</text>
+<text class="chinese" x="704.1" y="268.5" font-size="20" opacity="0.030">职业</text>
+<text class="chinese" x="726.4" y="1034.0" font-size="25" opacity="0.368">实习</text>
+<text class="chinese" x="1127.8" y="443.3" font-size="20" opacity="0.704">理想</text>
+<text class="chinese" x="960.2" y="762.3" font-size="26" opacity="0.666">潜能</text>
+<text class="chinese" x="1043.3" y="488.2" font-size="23" opacity="0.422">准备</text>
+<text class="english" x="474.8" y="539.5" font-size="24" opacity="0.768">AI</text>
+<text class="chinese" x="604.9" y="485.1" font-size="20" opacity="0.860">梦想</text>
+<text class="chinese" x="998.6" y="708.5" font-size="20" opacity="0.747">从容</text>
+<text class="chinese" x="440.7" y="737.8" font-size="27" opacity="0.549">求职</text>
+<text class="chinese" x="1232.0" y="765.2" font-size="27" opacity="0.695">从容</text>
+<text class="chinese" x="485.8" y="889.0" font-size="25" opacity="0.488">自信</text>
+<text class="english" x="793.9" y="115.9" font-size="24" opacity="0.531">AI</text>
+<text class="english" x="857.7" y="676.0" font-size="21" opacity="0.836">AI</text>
+<text class="chinese" x="907.1" y="355.2" font-size="20" opacity="0.860">面试</text>
+<text class="chinese" x="548.6" y="815.5" font-size="25" opacity="0.468">选择</text>
+<text class="chinese" x="716.1" y="954.3" font-size="22" opacity="0.518">实习</text>
+<text class="chinese" x="486.9" y="698.7" font-size="26" opacity="0.701">选择</text>
+<text class="english" x="629.7" y="928.1" font-size="20" opacity="0.424">AI</text>
+<text class="english" x="790.0" y="799.5" font-size="20" opacity="0.834">LEARN</text>
+<text class="chinese" x="543.9" y="394.8" font-size="24" opacity="0.622">职业</text>
+<text class="chinese" x="678.4" y="923.6" font-size="26" opacity="0.494">实践</text>
+<text class="chinese" x="572.6" y="698.9" font-size="25" opacity="0.540">突破</text>
+<text class="chinese" x="952.5" y="794.7" font-size="22" opacity="0.479">突破</text>
+<text class="chinese" x="765.3" y="200.2" font-size="21" opacity="0.051">发展</text>
+<text class="chinese" x="666.2" y="1052.0" font-size="20" opacity="0.280">可能</text>
+<text class="chinese" x="781.2" y="15.3" font-size="20" opacity="0.860">经验</text>
+<text class="chinese" x="1063.9" y="363.6" font-size="21" opacity="0.860">自信</text>
+<text class="english" x="1076.9" y="875.7" font-size="25" opacity="0.564">AI</text>
+<text class="chinese" x="538.8" y="333.3" font-size="23" opacity="0.860">未来</text>
+<text class="chinese" x="806.1" y="1016.7" font-size="22" opacity="0.337">突破</text>
+<text class="chinese" x="900.9" y="677.6" font-size="21" opacity="0.664">目标</text>
+<text class="chinese" x="646.1" y="598.4" font-size="23" opacity="0.754">成长</text>
+<text class="chinese" x="659.2" y="539.5" font-size="21" opacity="0.860">成长</text>
+<text class="chinese" x="243.9" y="586.4" font-size="20" opacity="0.713">准备</text>
+<text class="english" x="971.9" y="452.5" font-size="23" opacity="0.453">AI</text>
+<text class="chinese" x="257.8" y="650.1" font-size="20" opacity="0.382">求职</text>
+<text class="chinese" x="937.8" y="425.6" font-size="18" opacity="0.632">可能</text>
+<text class="chinese" x="704.5" y="656.7" font-size="15" opacity="0.813">实习</text>
+<text class="chinese" x="655.8" y="953.7" font-size="17" opacity="0.484">职业</text>
+<text class="chinese" x="988.7" y="847.6" font-size="19" opacity="0.327">发展</text>
+<text class="chinese" x="892.0" y="402.0" font-size="15" opacity="0.851">探索</text>
+<text class="chinese" x="976.7" y="672.9" font-size="14" opacity="0.738">从容</text>
+<text class="chinese" x="355.1" y="690.3" font-size="19" opacity="0.357">向前</text>
+<text class="chinese" x="440.1" y="465.8" font-size="14" opacity="0.407">简历</text>
+<text class="english" x="348.8" y="851.7" font-size="13" opacity="0.661">AI</text>
+<text class="chinese" x="946.9" y="840.8" font-size="13" opacity="0.433">从容</text>
+<text class="chinese" x="831.4" y="622.0" font-size="15" opacity="0.860">表达</text>
+<text class="chinese" x="1014.6" y="411.9" font-size="19" opacity="0.627">职业</text>
+<text class="chinese" x="968.7" y="867.7" font-size="13" opacity="0.460">面试</text>
+<text class="chinese" x="847.4" y="567.9" font-size="14" opacity="0.725">目标</text>
+<text class="chinese" x="634.4" y="684.6" font-size="15" opacity="0.860">发展</text>
+<text class="chinese" x="350.9" y="448.1" font-size="14" opacity="0.473">实践</text>
+<text class="chinese" x="652.4" y="315.0" font-size="18" opacity="0.272">专注</text>
+<text class="chinese" x="265.6" y="854.3" font-size="18" opacity="0.565">机会</text>
+<text class="english" x="404.5" y="502.8" font-size="18" opacity="0.348">LEARN</text>
+<text class="chinese" x="340.5" y="766.2" font-size="15" opacity="0.403">可能</text>
+<text class="english" x="719.0" y="826.5" font-size="13" opacity="0.519">INTERVIEW</text>
+<text class="chinese" x="837.5" y="118.5" font-size="14" opacity="0.466">探索</text>
+<text class="chinese" x="366.9" y="880.6" font-size="15" opacity="0.690">可能</text>
+<text class="chinese" x="1084.4" y="591.1" font-size="13" opacity="0.448">发展</text>
+<text class="chinese" x="404.9" y="372.2" font-size="13" opacity="0.860">潜能</text>
+<text class="english" x="591.0" y="802.4" font-size="13" opacity="0.514">AI</text>
+<text class="chinese" x="759.6" y="264.7" font-size="15" opacity="0.033">表达</text>
+<text class="chinese" x="456.5" y="605.0" font-size="13" opacity="0.609">理想</text>
+<text class="chinese" x="632.1" y="461.0" font-size="13" opacity="0.777">学习</text>
+<text class="english" x="1207.0" y="734.6" font-size="14" opacity="0.860">OFFER</text>
+<text class="chinese" x="712.6" y="187.4" font-size="13" opacity="0.025">探索</text>
+<text class="chinese" x="392.5" y="553.0" font-size="17" opacity="0.342">探索</text>
+<text class="chinese" x="910.3" y="748.3" font-size="18" opacity="0.496">机会</text>
+<text class="chinese" x="652.4" y="187.3" font-size="14" opacity="0.040">成长</text>
+<text class="chinese" x="292.7" y="551.4" font-size="19" opacity="0.772">探索</text>
+<text class="chinese" x="400.2" y="400.2" font-size="17" opacity="0.680">未来</text>
+<text class="chinese" x="1102.9" y="845.2" font-size="15" opacity="0.381">简历</text>
+<text class="chinese" x="849.5" y="805.5" font-size="15" opacity="0.681">职业</text>
+<text class="chinese" x="645.5" y="72.0" font-size="13" opacity="0.551">梦想</text>
+<text class="chinese" x="748.0" y="129.5" font-size="18" opacity="0.512">理想</text>
+<text class="english" x="478.0" y="438.3" font-size="13" opacity="0.368">CAREER</text>
+<text class="chinese" x="299.4" y="416.9" font-size="18" opacity="0.469">面试</text>
+<text class="chinese" x="500.0" y="420.2" font-size="13" opacity="0.568">面试</text>
+<text class="chinese" x="617.7" y="964.8" font-size="14" opacity="0.309">机会</text>
+<text class="chinese" x="992.5" y="585.4" font-size="13" opacity="0.726">职业</text>
+<text class="english" x="835.6" y="870.9" font-size="18" opacity="0.531">RESUME</text>
+<text class="chinese" x="429.5" y="874.4" font-size="16" opacity="0.497">实习</text>
+<text class="chinese" x="606.9" y="44.5" font-size="15" opacity="0.583">沟通</text>
+<text class="chinese" x="661.4" y="234.4" font-size="15" opacity="0.032">成长</text>
+<text class="chinese" x="759.4" y="936.2" font-size="13" opacity="0.474">机会</text>
+<text class="chinese" x="1170.0" y="584.1" font-size="14" opacity="0.619">发展</text>
+<text class="chinese" x="761.8" y="918.5" font-size="14" opacity="0.372">表达</text>
+<text class="chinese" x="870.4" y="909.8" font-size="14" opacity="0.402">创造</text>
+<text class="chinese" x="441.1" y="386.8" font-size="13" opacity="0.498">热爱</text>
+<text class="chinese" x="479.6" y="829.1" font-size="13" opacity="0.407">简历</text>
+<text class="english" x="711.8" y="843.6" font-size="13" opacity="0.546">INTERVIEW</text>
+<text class="chinese" x="794.5" y="440.2" font-size="14" opacity="0.860">自信</text>
+<text class="chinese" x="267.1" y="771.0" font-size="15" opacity="0.653">行动</text>
+<text class="chinese" x="615.7" y="831.6" font-size="16" opacity="0.492">热爱</text>
+<text class="chinese" x="700.6" y="125.5" font-size="15" opacity="0.428">未来</text>
+<text class="chinese" x="787.0" y="326.6" font-size="15" opacity="0.336">探索</text>
+<text class="chinese" x="959.4" y="373.4" font-size="13" opacity="0.713">经验</text>
+<text class="chinese" x="1219.6" y="845.4" font-size="14" opacity="0.408">实习</text>
+<text class="chinese" x="424.6" y="1065.3" font-size="19" opacity="0.375">专注</text>
+<text class="chinese" x="877.2" y="522.9" font-size="16" opacity="0.860">未来</text>
+<text class="chinese" x="639.0" y="375.7" font-size="14" opacity="0.528">探索</text>
+<text class="chinese" x="178.9" y="731.6" font-size="14" opacity="0.749">准备</text>
+<text class="chinese" x="609.9" y="62.8" font-size="14" opacity="0.541">从容</text>
+<text class="chinese" x="626.4" y="804.0" font-size="14" opacity="0.452">求职</text>
+<text class="chinese" x="433.5" y="899.4" font-size="14" opacity="0.733">目标</text>
+<text class="chinese" x="724.4" y="340.6" font-size="15" opacity="0.521">行动</text>
+<text class="chinese" x="355.5" y="621.4" font-size="16" opacity="0.325">探索</text>
+<text class="chinese" x="512.6" y="503.6" font-size="14" opacity="0.677">未来</text>
+<text class="english" x="894.4" y="779.0" font-size="18" opacity="0.620">AI</text>
+<text class="chinese" x="726.6" y="28.7" font-size="15" opacity="0.699">机会</text>
+<text class="chinese" x="1179.0" y="781.5" font-size="15" opacity="0.752">突破</text>
+<text class="chinese" x="619.9" y="622.7" font-size="17" opacity="0.860">准备</text>
+<text class="chinese" x="470.6" y="917.3" font-size="14" opacity="0.728">专注</text>
+<text class="chinese" x="573.1" y="673.9" font-size="13" opacity="0.643">梦想</text>
+<text class="chinese" x="630.2" y="437.9" font-size="18" opacity="0.800">机会</text>
+<text class="chinese" x="290.0" y="389.5" font-size="13" opacity="0.586">专注</text>
+<text class="chinese" x="492.5" y="358.4" font-size="16" opacity="0.424">未来</text>
+<text class="chinese" x="708.4" y="687.1" font-size="15" opacity="0.507">突破</text>
+<text class="chinese" x="829.2" y="435.2" font-size="13" opacity="0.860">学习</text>
+<text class="chinese" x="1032.2" y="675.8" font-size="15" opacity="0.700">实习</text>
+<text class="chinese" x="354.8" y="665.3" font-size="15" opacity="0.412">探索</text>
+<text class="chinese" x="787.8" y="230.2" font-size="13" opacity="0.055">发展</text>
+<text class="chinese" x="742.6" y="668.5" font-size="14" opacity="0.533">可能</text>
+<text class="chinese" x="251.8" y="554.6" font-size="17" opacity="0.626">机会</text>
+<text class="chinese" x="665.5" y="655.1" font-size="13" opacity="0.860">表达</text>
+<text class="chinese" x="835.8" y="382.6" font-size="13" opacity="0.601">突破</text>
+<text class="chinese" x="629.1" y="996.4" font-size="14" opacity="0.396">潜能</text>
+<text class="chinese" x="503.2" y="382.2" font-size="13" opacity="0.528">突破</text>
+<text class="chinese" x="925.7" y="637.3" font-size="15" opacity="0.665">从容</text>
+<text class="chinese" x="1009.1" y="1072.5" font-size="13" opacity="0.583">准备</text>
+<text class="english" x="695.5" y="556.3" font-size="14" opacity="0.860">AI</text>
+<text class="chinese" x="659.0" y="628.4" font-size="13" opacity="0.860">专注</text>
+<text class="chinese" x="706.1" y="1072.9" font-size="14" opacity="0.335">自信</text>
+<text class="chinese" x="384.9" y="443.2" font-size="14" opacity="0.641">潜能</text>
+<text class="chinese" x="765.4" y="1007.8" font-size="15" opacity="0.423">潜能</text>
+<text class="chinese" x="726.3" y="737.0" font-size="13" opacity="0.505">理想</text>
+<text class="chinese" x="638.5" y="854.3" font-size="19" opacity="0.610">准备</text>
+<text class="chinese" x="784.5" y="68.3" font-size="17" opacity="0.707">从容</text>
+<text class="chinese" x="557.1" y="882.0" font-size="18" opacity="0.578">简历</text>
+<text class="chinese" x="745.1" y="432.9" font-size="13" opacity="0.855">成长</text>
+<text class="chinese" x="898.3" y="605.7" font-size="15" opacity="0.595">求职</text>
+<text class="chinese" x="212.7" y="791.3" font-size="16" opacity="0.541">目标</text>
+<text class="chinese" x="973.5" y="886.4" font-size="16" opacity="0.385">探索</text>
+<text class="chinese" x="795.4" y="568.6" font-size="16" opacity="0.860">突破</text>
+<text class="chinese" x="642.8" y="509.5" font-size="13" opacity="0.834">探索</text>
+<text class="chinese" x="217.4" y="723.9" font-size="15" opacity="0.860">实践</text>
+<text class="chinese" x="403.2" y="354.7" font-size="13" opacity="0.860">学习</text>
+<text class="chinese" x="808.8" y="295.6" font-size="13" opacity="0.058">行动</text>
+<text class="chinese" x="780.8" y="851.9" font-size="13" opacity="0.760">发展</text>
+<text class="chinese" x="754.1" y="569.0" font-size="13" opacity="0.860">创造</text>
+<text class="chinese" x="601.6" y="116.8" font-size="18" opacity="0.412">创造</text>
+<text class="chinese" x="519.1" y="769.3" font-size="16" opacity="0.553">发展</text>
+<text class="chinese" x="498.4" y="326.6" font-size="14" opacity="0.860">专注</text>
+<text class="chinese" x="377.5" y="835.1" font-size="16" opacity="0.374">潜能</text>
+<text class="english" x="817.1" y="53.2" font-size="14" opacity="0.613">AI</text>
+<text class="chinese" x="808.8" y="732.5" font-size="13" opacity="0.708">选择</text>
+<text class="chinese" x="379.9" y="585.0" font-size="15" opacity="0.349">热爱</text>
+<text class="english" x="449.1" y="626.5" font-size="17" opacity="0.661">GROWTH</text>
+<text class="chinese" x="500.2" y="401.3" font-size="16" opacity="0.569">机会</text>
+<text class="chinese" x="1026.2" y="749.9" font-size="18" opacity="0.468">机会</text>
+<text class="chinese" x="767.6" y="1069.2" font-size="19" opacity="0.290">热爱</text>
+<text class="chinese" x="350.7" y="479.0" font-size="13" opacity="0.497">探索</text>
+<text class="english" x="402.3" y="422.0" font-size="17" opacity="0.432">AI</text>
+<text class="english" x="498.1" y="917.0" font-size="15" opacity="0.687">AI</text>
+<text class="chinese" x="267.1" y="789.9" font-size="15" opacity="0.797">从容</text>
+<text class="chinese" x="1108.2" y="755.2" font-size="17" opacity="0.357">沟通</text>
+<text class="chinese" x="602.2" y="383.0" font-size="14" opacity="0.739">成长</text>
+<text class="english" x="670.8" y="819.7" font-size="17" opacity="0.582">AI</text>
+<text class="chinese" x="1013.8" y="618.2" font-size="14" opacity="0.765">可能</text>
+<text class="chinese" x="397.7" y="526.5" font-size="16" opacity="0.364">自信</text>
+<text class="chinese" x="827.3" y="35.0" font-size="13" opacity="0.857">突破</text>
+<text class="english" x="1077.3" y="571.3" font-size="14" opacity="0.444">DREAM</text>
+<text class="chinese" x="761.7" y="956.6" font-size="17" opacity="0.533">突破</text>
+<text class="chinese" x="850.7" y="730.2" font-size="15" opacity="0.726">行动</text>
+<text class="chinese" x="554.7" y="311.1" font-size="14" opacity="0.860">专注</text>
+<text class="chinese" x="427.0" y="703.1" font-size="17" opacity="0.502">热爱</text>
+<text class="english" x="946.2" y="819.4" font-size="15" opacity="0.623">AI</text>
+<text class="english" x="1039.8" y="388.8" font-size="17" opacity="0.860">AI</text>
+<text class="chinese" x="523.3" y="562.3" font-size="14" opacity="0.795">可能</text>
+<text class="chinese" x="813.6" y="184.9" font-size="13" opacity="0.043">发展</text>
+<text class="chinese" x="1093.1" y="695.6" font-size="13" opacity="0.409">简历</text>
+<text class="chinese" x="677.2" y="338.1" font-size="14" opacity="0.334">自信</text>
+<text class="chinese" x="253.9" y="530.7" font-size="13" opacity="0.602">未来</text>
+<text class="chinese" x="1199.5" y="667.9" font-size="13" opacity="0.425">行动</text>
+<text class="chinese" x="424.7" y="805.4" font-size="17" opacity="0.382">沟通</text>
+<text class="chinese" x="708.3" y="428.6" font-size="17" opacity="0.860">热爱</text>
+<text class="chinese" x="1052.2" y="520.6" font-size="15" opacity="0.453">创造</text>
+<text class="chinese" x="837.7" y="512.6" font-size="13" opacity="0.814">实践</text>
+<text class="english" x="597.0" y="354.2" font-size="19" opacity="0.669">AI</text>
+<text class="chinese" x="753.2" y="233.9" font-size="15" opacity="0.034">创造</text>
+<text class="chinese" x="898.2" y="376.1" font-size="15" opacity="0.765">潜能</text>
+<text class="english" x="768.2" y="439.4" font-size="13" opacity="0.860">AI</text>
+<text class="chinese" x="760.8" y="733.3" font-size="18" opacity="0.738">理想</text>
+<text class="english" x="223.7" y="645.8" font-size="13" opacity="0.580">AI</text>
+<text class="english" x="1043.8" y="864.6" font-size="13" opacity="0.276">AI</text>
+<text class="chinese" x="1107.0" y="721.4" font-size="13" opacity="0.374">未来</text>
+<text class="chinese" x="597.4" y="862.4" font-size="13" opacity="0.552">可能</text>
+<text class="chinese" x="591.4" y="453.3" font-size="15" opacity="0.810">选择</text>
+<text class="chinese" x="585.4" y="723.8" font-size="13" opacity="0.802">准备</text>
+<text class="chinese" x="1090.7" y="663.7" font-size="15" opacity="0.357">突破</text>
+<text class="chinese" x="340.5" y="741.9" font-size="13" opacity="0.411">行动</text>
+<text class="chinese" x="923.9" y="656.3" font-size="13" opacity="0.789">向前</text>
+<text class="english" x="566.0" y="746.3" font-size="14" opacity="0.394">AI</text>
+<text class="chinese" x="644.5" y="97.6" font-size="16" opacity="0.550">机会</text>
+<text class="english" x="778.8" y="90.9" font-size="13" opacity="0.748">AI</text>
+<text class="chinese" x="1175.5" y="809.2" font-size="16" opacity="0.860">行动</text>
+<text class="english" x="973.2" y="735.6" font-size="15" opacity="0.537">CAREER</text>
+<text class="chinese" x="356.0" y="640.7" font-size="16" opacity="0.362">行动</text>
+<text class="chinese" x="718.0" y="204.9" font-size="14" opacity="0.027">选择</text>
+<text class="chinese" x="1078.6" y="610.8" font-size="14" opacity="0.322">未来</text>
+<text class="chinese" x="973.7" y="907.2" font-size="16" opacity="0.429">从容</text>
+<text class="chinese" x="674.2" y="508.0" font-size="14" opacity="0.840">职业</text>
+<text class="chinese" x="532.0" y="916.9" font-size="14" opacity="0.470">沟通</text>
+<text class="english" x="572.6" y="335.3" font-size="15" opacity="0.825">AI</text>
+<text class="chinese" x="226.9" y="617.6" font-size="13" opacity="0.860">行动</text>
+<text class="chinese" x="347.9" y="723.9" font-size="12" opacity="0.370">创造</text>
+<text class="chinese" x="529.9" y="705.1" font-size="10" opacity="0.735">热爱</text>
+<text class="english" x="759.5" y="415.7" font-size="13" opacity="0.860">AI</text>
+<text class="english" x="590.2" y="842.3" font-size="12" opacity="0.508">AI</text>
+<text class="chinese" x="1181.0" y="619.2" font-size="10" opacity="0.839">梦想</text>
+<text class="chinese" x="249.9" y="725.9" font-size="11" opacity="0.857">从容</text>
+<text class="chinese" x="881.6" y="721.6" font-size="10" opacity="0.855">求职</text>
+<text class="chinese" x="726.0" y="915.0" font-size="12" opacity="0.513">梦想</text>
+<text class="chinese" x="617.7" y="20.5" font-size="12" opacity="0.705">机会</text>
+<text class="chinese" x="350.4" y="353.9" font-size="11" opacity="0.860">潜能</text>
+<text class="chinese" x="807.5" y="203.4" font-size="13" opacity="0.072">潜能</text>
+<text class="chinese" x="528.4" y="620.6" font-size="12" opacity="0.561">目标</text>
+<text class="chinese" x="482.3" y="454.4" font-size="10" opacity="0.421">实习</text>
+<text class="chinese" x="438.9" y="683.5" font-size="10" opacity="0.496">选择</text>
+<text class="chinese" x="726.8" y="298.2" font-size="11" opacity="0.029">发展</text>
+<text class="chinese" x="1159.8" y="554.1" font-size="13" opacity="0.788">专注</text>
+<text class="chinese" x="981.0" y="1074.6" font-size="10" opacity="0.297">可能</text>
+<text class="chinese" x="857.2" y="933.9" font-size="10" opacity="0.420">潜能</text>
+<text class="english" x="893.8" y="652.8" font-size="13" opacity="0.376">AI</text>
+<text class="chinese" x="1034.1" y="715.8" font-size="10" opacity="0.639">突破</text>
+<text class="chinese" x="673.6" y="7.1" font-size="11" opacity="0.618">沟通</text>
+<text class="chinese" x="860.7" y="339.3" font-size="11" opacity="0.860">面试</text>
+<text class="english" x="1004.8" y="431.3" font-size="11" opacity="0.462">LEARN</text>
+<text class="chinese" x="486.5" y="758.4" font-size="10" opacity="0.555">探索</text>
+<text class="chinese" x="289.3" y="477.7" font-size="13" opacity="0.442">学习</text>
+<text class="english" x="262.0" y="463.6" font-size="12" opacity="0.349">AI</text>
+<text class="english" x="1073.2" y="464.9" font-size="10" opacity="0.468">DREAM</text>
+<text class="chinese" x="675.5" y="432.2" font-size="11" opacity="0.860">专注</text>
+<text class="chinese" x="993.9" y="477.8" font-size="12" opacity="0.408">求职</text>
+<text class="chinese" x="670.2" y="798.0" font-size="13" opacity="0.526">经验</text>
+<text class="chinese" x="941.1" y="678.3" font-size="13" opacity="0.742">表达</text>
+<text class="chinese" x="746.7" y="502.1" font-size="12" opacity="0.860">求职</text>
+<text class="english" x="793.4" y="382.2" font-size="11" opacity="0.544">AI</text>
+<text class="chinese" x="724.3" y="565.2" font-size="12" opacity="0.860">潜能</text>
+<text class="chinese" x="857.3" y="650.6" font-size="13" opacity="0.860">目标</text>
+<text class="chinese" x="291.5" y="531.0" font-size="10" opacity="0.598">实践</text>
+<text class="chinese" x="1037.1" y="693.4" font-size="11" opacity="0.525">可能</text>
+<text class="chinese" x="1082.5" y="828.5" font-size="10" opacity="0.361">准备</text>
+<text class="chinese" x="1135.9" y="422.2" font-size="11" opacity="0.775">梦想</text>
+<text class="chinese" x="1125.7" y="776.6" font-size="11" opacity="0.613">潜能</text>
+<text class="chinese" x="803.0" y="1065.4" font-size="10" opacity="0.262">面试</text>
+<text class="chinese" x="284.0" y="585.6" font-size="10" opacity="0.698">沟通</text>
+<text class="english" x="858.4" y="890.8" font-size="11" opacity="0.441">AI</text>
+<text class="chinese" x="558.3" y="500.6" font-size="12" opacity="0.764">突破</text>
+<text class="chinese" x="775.0" y="873.8" font-size="11" opacity="0.517">面试</text>
+<text class="chinese" x="1202.7" y="870.1" font-size="11" opacity="0.467">目标</text>
+<text class="chinese" x="617.5" y="1017.2" font-size="10" opacity="0.383">理想</text>
+<text class="chinese" x="871.7" y="462.1" font-size="10" opacity="0.860">求职</text>
+<text class="chinese" x="655.7" y="881.3" font-size="11" opacity="0.470">经验</text>
+<text class="chinese" x="256.3" y="676.3" font-size="10" opacity="0.474">发展</text>
+<text class="chinese" x="1113.1" y="865.3" font-size="10" opacity="0.705">学习</text>
+<text class="chinese" x="706.2" y="720.0" font-size="12" opacity="0.860">求职</text>
+<text class="chinese" x="783.1" y="422.0" font-size="12" opacity="0.860">可能</text>
+<text class="chinese" x="249.8" y="744.5" font-size="11" opacity="0.813">成长</text>
+<text class="chinese" x="699.9" y="145.2" font-size="11" opacity="0.450">未来</text>
+<text class="chinese" x="889.9" y="704.7" font-size="10" opacity="0.544">目标</text>
+<text class="chinese" x="740.0" y="48.4" font-size="10" opacity="0.590">行动</text>
+<text class="english" x="1022.0" y="387.8" font-size="10" opacity="0.766">AI</text>
+<text class="chinese" x="400.1" y="894.6" font-size="11" opacity="0.502">沟通</text>
+<text class="chinese" x="820.6" y="594.3" font-size="10" opacity="0.840">理想</text>
+<text class="chinese" x="585.1" y="619.9" font-size="11" opacity="0.598">成长</text>
+<text class="chinese" x="493.0" y="734.9" font-size="11" opacity="0.594">准备</text>
+<text class="chinese" x="446.2" y="483.5" font-size="13" opacity="0.376">探索</text>
+<text class="chinese" x="294.1" y="817.3" font-size="10" opacity="0.835">经验</text>
+<text class="chinese" x="667.6" y="684.9" font-size="11" opacity="0.860">探索</text>
+<text class="chinese" x="536.3" y="417.0" font-size="10" opacity="0.669">经验</text>
+<text class="chinese" x="1085.5" y="644.2" font-size="13" opacity="0.325">热爱</text>
+<text class="chinese" x="975.3" y="816.4" font-size="10" opacity="0.505">从容</text>
+<text class="chinese" x="765.6" y="457.8" font-size="12" opacity="0.860">探索</text>
+<text class="chinese" x="734.9" y="1070.4" font-size="10" opacity="0.294">职业</text>
+<text class="chinese" x="835.1" y="486.7" font-size="11" opacity="0.626">实践</text>
+<text class="chinese" x="480.1" y="1076.2" font-size="13" opacity="0.227">职业</text>
+<text class="chinese" x="935.5" y="505.2" font-size="12" opacity="0.860">行动</text>
+<text class="chinese" x="725.7" y="148.4" font-size="10" opacity="0.369">简历</text>
+<text class="chinese" x="907.7" y="506.5" font-size="10" opacity="0.860">求职</text>
+<text class="chinese" x="744.0" y="685.9" font-size="11" opacity="0.442">选择</text>
+<text class="chinese" x="702.5" y="411.4" font-size="10" opacity="0.860">准备</text>
+<text class="chinese" x="263.1" y="873.8" font-size="10" opacity="0.395">经验</text>
+<text class="chinese" x="275.7" y="897.4" font-size="11" opacity="0.356">专注</text>
+<text class="chinese" x="1131.1" y="406.9" font-size="10" opacity="0.748">创造</text>
+<text class="chinese" x="867.2" y="381.2" font-size="11" opacity="0.736">创造</text>
+<text class="chinese" x="898.7" y="588.3" font-size="10" opacity="0.560">自信</text>
+<text class="chinese" x="738.6" y="281.4" font-size="10" opacity="0.030">面试</text>
+<text class="chinese" x="799.7" y="91.5" font-size="11" opacity="0.671">热爱</text>
+<text class="chinese" x="755.6" y="332.8" font-size="10" opacity="0.490">自信</text>
+<text class="chinese" x="1148.6" y="530.0" font-size="11" opacity="0.662">未来</text>
+<text class="chinese" x="373.6" y="864.3" font-size="10" opacity="0.860">面试</text>
+<text class="chinese" x="664.5" y="562.4" font-size="12" opacity="0.860">向前</text>
+<text class="chinese" x="516.2" y="671.4" font-size="10" opacity="0.549">职业</text>
+<text class="chinese" x="233.3" y="851.9" font-size="11" opacity="0.379">表达</text>
+<text class="chinese" x="656.8" y="899.0" font-size="11" opacity="0.437">专注</text>
+<text class="chinese" x="1174.0" y="757.1" font-size="10" opacity="0.760">学习</text>
+<text class="chinese" x="811.1" y="701.6" font-size="10" opacity="0.765">自信</text>
+<text class="chinese" x="419.8" y="655.4" font-size="13" opacity="0.491">梦想</text>
+<text class="english" x="1030.9" y="649.1" font-size="11" opacity="0.810">AI</text>
+<text class="chinese" x="804.3" y="514.2" font-size="12" opacity="0.860">面试</text>
+<text class="english" x="982.6" y="614.2" font-size="10" opacity="0.860">AI</text>
+<text class="chinese" x="596.0" y="747.4" font-size="10" opacity="0.490">自信</text>
+<text class="chinese" x="521.1" y="789.1" font-size="10" opacity="0.636">面试</text>
+<text class="chinese" x="714.1" y="8.4" font-size="11" opacity="0.826">向前</text>
+<text class="chinese" x="1005.3" y="776.1" font-size="13" opacity="0.475">发展</text>
+<text class="chinese" x="621.3" y="747.4" font-size="10" opacity="0.328">专注</text>
+<text class="chinese" x="321.9" y="357.8" font-size="13" opacity="0.722">面试</text>
+<text class="chinese" x="554.1" y="461.3" font-size="11" opacity="0.796">选择</text>
+<text class="english" x="955.8" y="577.0" font-size="10" opacity="0.811">RESUME</text>
+<text class="chinese" x="524.8" y="366.5" font-size="10" opacity="0.772">目标</text>
+<text class="chinese" x="326.8" y="790.8" font-size="10" opacity="0.513">理想</text>
+<text class="chinese" x="1085.8" y="490.4" font-size="10" opacity="0.545">行动</text>
+<text class="chinese" x="1194.1" y="647.6" font-size="10" opacity="0.591">从容</text>
+<text class="english" x="866.5" y="399.0" font-size="12" opacity="0.738">AI</text>
+<text class="chinese" x="591.1" y="981.4" font-size="11" opacity="0.379">实践</text>
+<text class="chinese" x="683.6" y="182.5" font-size="10" opacity="0.028">经验</text>
+<text class="chinese" x="507.0" y="813.4" font-size="10" opacity="0.442">热爱</text>
+<text class="chinese" x="603.2" y="671.9" font-size="11" opacity="0.860">表达</text>
+<text class="chinese" x="1018.1" y="509.8" font-size="12" opacity="0.380">创造</text>
+<text class="english" x="714.2" y="500.7" font-size="10" opacity="0.752">AI</text>
+<text class="chinese" x="1043.4" y="730.2" font-size="10" opacity="0.511">专注</text>
+<text class="chinese" x="391.4" y="814.2" font-size="10" opacity="0.381">专注</text>
+<text class="english" x="863.3" y="164.5" font-size="10" opacity="0.326">AI</text>
+<text class="chinese" x="820.5" y="957.4" font-size="13" opacity="0.455">学习</text>
+<text class="chinese" x="499.3" y="629.1" font-size="11" opacity="0.644">职业</text>
+<text class="chinese" x="177.9" y="788.9" font-size="12" opacity="0.465">求职</text>
+<text class="chinese" x="647.3" y="977.3" font-size="11" opacity="0.484">发展</text>
+<text class="chinese" x="1166.2" y="490.1" font-size="10" opacity="0.480">从容</text>
+<text class="chinese" x="1022.0" y="867.2" font-size="10" opacity="0.289">专注</text>
+<text class="chinese" x="590.5" y="961.9" font-size="10" opacity="0.330">经验</text>
+<text class="chinese" x="332.2" y="497.6" font-size="11" opacity="0.764">探索</text>
+<text class="chinese" x="925.1" y="488.4" font-size="11" opacity="0.860">学习</text>
+<text class="chinese" x="286.3" y="569.5" font-size="10" opacity="0.592">理想</text>
+<text class="chinese" x="749.2" y="653.1" font-size="10" opacity="0.860">突破</text>
+<text class="chinese" x="321.0" y="473.7" font-size="11" opacity="0.478">未来</text>
+<text class="chinese" x="498.9" y="608.4" font-size="10" opacity="0.698">自信</text>
+<text class="english eye" x="672.0" y="212.5" font-size="9" letter-spacing="1.2" transform="rotate(16.1 672.0 212.5)">AI FUTURE</text>
+<text class="english eye" x="783.5" y="211.5" font-size="9" letter-spacing="1.2" transform="rotate(-16.6 783.5 211.5)">AI FUTURE</text>
+<use href="#helmet-left" fill="none" stroke="white" stroke-width="8"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#helmet-left" startOffset="1%" data-size="13"></textPath></text>
+<use href="#helmet-right" fill="none" stroke="white" stroke-width="8"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#helmet-right" startOffset="1%" data-size="13"></textPath></text>
+<use href="#visor" fill="none" stroke="white" stroke-width="14"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#visor" startOffset="1%" data-size="13"></textPath></text>
+<use href="#face-left" fill="none" stroke="white" stroke-width="12"/>
+<text class="chinese contour" font-size="12" dominant-baseline="central"><textPath href="#face-left" startOffset="1%" data-size="12"></textPath></text>
+<use href="#face-right" fill="none" stroke="white" stroke-width="12"/>
+<text class="chinese contour" font-size="12" dominant-baseline="central"><textPath href="#face-right" startOffset="1%" data-size="12"></textPath></text>
+<use href="#collar" fill="none" stroke="white" stroke-width="16"/>
+<text class="chinese contour" font-size="14" dominant-baseline="central"><textPath href="#collar" startOffset="1%" data-size="14"></textPath></text>
+<use href="#shoulder-left" fill="none" stroke="white" stroke-width="14"/>
+<text class="chinese contour" font-size="15" dominant-baseline="central"><textPath href="#shoulder-left" startOffset="1%" data-size="15"></textPath></text>
+<use href="#shoulder-right" fill="none" stroke="white" stroke-width="14"/>
+<text class="chinese contour" font-size="15" dominant-baseline="central"><textPath href="#shoulder-right" startOffset="1%" data-size="15"></textPath></text>
+<use href="#arm-left" fill="none" stroke="white" stroke-width="12"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#arm-left" startOffset="1%" data-size="13"></textPath></text>
+<use href="#arm-right" fill="none" stroke="white" stroke-width="12"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#arm-right" startOffset="1%" data-size="13"></textPath></text>
+<use href="#wrist-left" fill="none" stroke="white" stroke-width="13"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#wrist-left" startOffset="1%" data-size="13"></textPath></text>
+<use href="#wrist-right" fill="none" stroke="white" stroke-width="13"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#wrist-right" startOffset="1%" data-size="13"></textPath></text>
+<use href="#globe" fill="none" stroke="white" stroke-width="17"/>
+<text class="chinese contour" font-size="16" dominant-baseline="central"><textPath href="#globe" startOffset="1%" data-size="16"></textPath></text>
+<use href="#globe-bottom" fill="none" stroke="white" stroke-width="12"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#globe-bottom" startOffset="1%" data-size="13"></textPath></text>
+<use href="#thumb-left" fill="none" stroke="white" stroke-width="28"/>
+<text class="chinese contour" font-size="15" dominant-baseline="central"><textPath href="#thumb-left" startOffset="1%" data-size="15"></textPath></text>
+<use href="#thumb-right" fill="none" stroke="white" stroke-width="28"/>
+<text class="chinese contour" font-size="15" dominant-baseline="central"><textPath href="#thumb-right" startOffset="1%" data-size="15"></textPath></text>
+<use href="#finger-left-1" fill="none" stroke="white" stroke-width="26"/>
+<text class="chinese contour" font-size="14" dominant-baseline="central"><textPath href="#finger-left-1" startOffset="1%" data-size="14"></textPath></text>
+<use href="#finger-left-2" fill="none" stroke="white" stroke-width="26"/>
+<text class="chinese contour" font-size="14" dominant-baseline="central"><textPath href="#finger-left-2" startOffset="1%" data-size="14"></textPath></text>
+<use href="#finger-left-3" fill="none" stroke="white" stroke-width="25"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#finger-left-3" startOffset="1%" data-size="13"></textPath></text>
+<use href="#finger-left-4" fill="none" stroke="white" stroke-width="23"/>
+<text class="chinese contour" font-size="12" dominant-baseline="central"><textPath href="#finger-left-4" startOffset="1%" data-size="12"></textPath></text>
+<use href="#finger-right-1" fill="none" stroke="white" stroke-width="26"/>
+<text class="chinese contour" font-size="14" dominant-baseline="central"><textPath href="#finger-right-1" startOffset="1%" data-size="14"></textPath></text>
+<use href="#finger-right-2" fill="none" stroke="white" stroke-width="26"/>
+<text class="chinese contour" font-size="14" dominant-baseline="central"><textPath href="#finger-right-2" startOffset="1%" data-size="14"></textPath></text>
+<use href="#finger-right-3" fill="none" stroke="white" stroke-width="25"/>
+<text class="chinese contour" font-size="13" dominant-baseline="central"><textPath href="#finger-right-3" startOffset="1%" data-size="13"></textPath></text>
+<use href="#finger-right-4" fill="none" stroke="white" stroke-width="23"/>
+<text class="chinese contour" font-size="12" dominant-baseline="central"><textPath href="#finger-right-4" startOffset="1%" data-size="12"></textPath></text>
+      </g>
+    </svg>
+  </main>
+  <script>
+    // Set text along the traced contours using the browser's real font metrics.
+    document.fonts.ready.then(() => {
+      const words = ['成长', '探索', '未来', '机会', '学习', '向前', '潜能', '创造', '自信', '突破'];
+      document.querySelectorAll('textPath').forEach((line, index) => {
+        const path = document.querySelector(line.getAttribute('href'));
+        const length = path.getTotalLength() * .96;
+        let copy = '';
+        for (let i = 0; i < 100; i++) {
+          const next = copy + (i ? '  ' : '') + words[(i + index) % words.length];
+          line.textContent = next;
+          if (line.getComputedTextLength() > length) break;
+          copy = next;
+        }
+        line.textContent = copy;
+        line.setAttribute('textLength', length.toFixed(1));
+        line.setAttribute('lengthAdjust', 'spacing');
+      });
+    });
+  </script>
+</body>
+</html>

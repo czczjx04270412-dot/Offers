@@ -9,7 +9,8 @@
   "workspaces": [
     "packages/*",
     "server",
-    "frontend"
+    "frontend",
+    "ai-resume-optimization"
   ],
   "scripts": {
     "build:shared": "npm run build --workspace @xiaochengzi/contracts && npm run build --workspace @xiaochengzi/auth",

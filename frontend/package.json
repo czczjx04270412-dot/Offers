@@ -29,7 +29,8 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-redux": "9.2.0",
-    "react-router": "7.10.1"
+    "react-router": "7.10.1",
+    "@knowvia/ai-resume-optimization": "0.1.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

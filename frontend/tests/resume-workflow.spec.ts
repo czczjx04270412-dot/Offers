@@ -7,7 +7,8 @@ const originalDescription = '梳理报名流程，完成原型设计并记录测
 const jobDescription = '参与需求分析、原型设计和用户反馈整理，具备团队协作能力。'
 
 async function importResume(page: Page) {
-  await page.goto('/resume')
+  await page.goto('/')
+  await page.getByRole('link', { name: 'AI\u7b80\u5386\u4f18\u5316', exact: true }).click()
   await page.locator('input[type=file]').setInputFiles(fixture('original-resume.docx'))
   await expect(page.getByRole('heading', { name: '选择简历样式', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '使用极简模板', exact: true }).click()
@@ -43,6 +44,35 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({ json: { requestId: input.requestId, sourceSnapshotHash: input.sourceSnapshotHash, optimizedSnapshotHash: input.optimizedSnapshotHash, requirements: [] } })
   })
   page.on('dialog', dialog => { void dialog.accept() })
+})
+
+test('简历各步骤保留四个顶部导航入口，窄屏也可访问', async ({ page }) => {
+  await page.route('**/api/catalog/v1/jobs?**', route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }))
+  await page.goto('/resume')
+  const navigation = page.getByRole('navigation', { name: '主要功能' })
+  const entries = [
+    ['AI简历优化', '/resume'], ['AI辅助面试', '/interview-assistant'],
+    ['AI模拟面试', '/interview'], ['AI网申投递', '/applications'],
+  ] as const
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(navigation).toBeVisible()
+    for (const [name, href] of entries) await expect(navigation.getByRole('link', { name, exact: true })).toHaveAttribute('href', href)
+    await expect(navigation.getByRole('link', { name: 'AI简历优化', exact: true })).toHaveAttribute('aria-current', 'page')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.locator('input[type=file]').setInputFiles(fixture('original-resume.docx'))
+  await expect(page.getByRole('heading', { name: '选择简历样式', exact: true })).toBeVisible()
+  await expect(navigation).toBeVisible()
+  await page.getByRole('button', { name: '使用极简模板', exact: true }).click()
+  await expect(page.getByTestId('resume-preview')).toBeVisible()
+  await expect(navigation).toBeVisible()
+  await page.getByRole('button', { name: 'AI 简历优化', exact: true }).click()
+  await expect(page.getByTestId('optimization-page')).toBeVisible()
+  await expect(navigation).toBeVisible()
+  await navigation.getByRole('link', { name: 'AI网申投递', exact: true }).click()
+  await expect(page).toHaveURL(/\/applications$/)
 })
 
 test('上传内容用于八套模板，原件下载字节保持一致', async ({ page }, testInfo) => {
@@ -538,7 +568,7 @@ test('手机宽度下顶部品牌和 AI 入口可见，上传区占满可用宽�
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/resume')
   await expect(page.getByRole('heading', { name: '简历优化', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: '返回简历上传', exact: true })).toBeInViewport()
+  await expect(page.getByRole('link', { name: '返回 KNOWVIA 首页', exact: true })).toBeInViewport()
   await expect(page.getByRole('complementary')).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '求职功能' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'AI 简历优化', exact: true })).toBeInViewport()

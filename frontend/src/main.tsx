@@ -1,19 +1,16 @@
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter } from 'react-router'
 import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import '@fontsource-variable/geist/index.css'
 import 'github-markdown-css/github-markdown.css'
-import './styles/theme.less'
-import './index.less'
-import './local-preview.css'
-import store, { LOCAL_PREVIEW_USER_ID } from './store'
-import { loadUserResumes } from './store/modules/resumeStore'
-import CareerLayout from './pages/Career/Layout'
-import { ResumeImport, ResumeTemplates } from './pages/Resume/Workflow'
-import Workbench from './pages/Resume/components/Workbench'
-import OptimizePage from './pages/Resume/OptimizePage'
+import '@/shared/styles/theme.less'
+import '@/shared/styles/index.less'
+import '@/shared/styles/local-preview.css'
+import store, { LOCAL_PREVIEW_USER_ID } from '@/shared/store'
+import { loadUserResumes } from '@resume/store/resumeStore'
+import AppRoutes from '@/app/routes'
 
 async function startPreview() {
   localStorage.setItem('userId', LOCAL_PREVIEW_USER_ID)
@@ -22,16 +19,7 @@ async function startPreview() {
     <Provider store={store}>
       <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#2e5995', borderRadius: 8 } }}>
         <BrowserRouter>
-          <Routes>
-            <Route path="/" element={<Navigate to="/resume" replace />} />
-            <Route element={<CareerLayout />}>
-              <Route path="/resume" element={<ResumeImport />} />
-              <Route path="/resume/:id/templates" element={<ResumeTemplates />} />
-              <Route path="/resume/:id" element={<Workbench />} />
-              <Route path="/resume/:id/optimize" element={<OptimizePage />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <AppRoutes />
         </BrowserRouter>
       </ConfigProvider>
     </Provider>,
