@@ -1,0 +1,20 @@
+import type { RouteObject } from 'react-router'
+import WorkspaceLayout from './WorkspaceLayout'
+import { GreetingsPage, InterviewsPage, OverviewPage, ResumesPage } from './pages/WorkspacePages'
+import EmailPage from './pages/EmailPage'
+import ApplicationsPage from './pages/ApplicationsPage'
+
+export const workspaceRoutes: RouteObject[] = [
+  {
+    path: '/workspace',
+    element: <WorkspaceLayout />,
+    children: [
+      { index: true, element: <OverviewPage /> },
+      { path: 'applications', element: <ApplicationsPage /> },
+      { path: 'email', element: <EmailPage /> },
+      { path: 'greetings', element: <GreetingsPage /> },
+      { path: 'interviews', element: <InterviewsPage /> },
+      { path: 'resumes', element: <ResumesPage /> },
+    ],
+  },
+]
