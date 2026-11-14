@@ -1,16 +1,16 @@
-# KNOWVIA · 模拟面试
+# KNOWVIA 模拟面试
 
-本分支维护 `ai-mock-interview/`；完整官网在 `main`，工作台不在本次上传范围内。
+本分支保存 `ai-mock-interview/` 及官网接入回归。
 
 | 目录 | 内容 |
 | --- | --- |
-| ai-mock-interview/apps/web | 模拟面试网页、记录、报告和设置 |
-| ai-mock-interview/apps/agent | Python 面试、语音和模型服务 |
-| ai-mock-interview/consumer | 官网 /interview 入口及 /mock-interview 同源接入 |
-| ai-mock-interview/packages、cli | 共享代码和原型工具 |
+| `ai-mock-interview/apps/web` | 模拟面试网页、准备、面试记录和报告 |
+| `ai-mock-interview/apps/agent` | Python 面试、语音、模型和评分服务 |
+| `ai-mock-interview/consumer` | 官网 `/interview` 与同源 `/mock-interview` 接入 |
+| `ai-mock-interview/packages` | 共享契约和组件 |
+| `website/frontend/tests/mock-interview.spec.ts` | 官网入口合成回归 |
 
-在模块目录使用 pnpm 11.5.2 安装：`pnpm install --frozen-lockfile`。
-独立工程配置和启动见 `ai-mock-interview/README.md`，语音依赖按模块说明使用 uv 安装。
-官网模式在 main 根目录运行 `npm run interview:dev`（3001），同时运行 `npm run dev`（5186）。
-服务端配置从 `.env.example` 自行填写；真实 `.env`、录音、会话记录与模型密钥不上传。
-网页测试：在模块目录运行 `pnpm --filter @deepinterview/web test`。
+在模块目录使用 `pnpm install --frozen-lockfile` 安装依赖，配置参考 `.env.example`。
+Python 和语音依赖按模块 README 使用 uv 安装。官网集成沿用 `main` 的公共应用入口，
+在完整官网根目录运行 `npm run interview:dev` 与 `npm run dev`。
+网页测试在模块目录运行 `pnpm --filter @deepinterview/web test`。

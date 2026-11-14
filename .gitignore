@@ -12,6 +12,7 @@ test-results/
 playwright-report/
 .boss_profile/
 .deepinterview/
+.relay/
 .env
 .env.*
 !.env.example
@@ -21,4 +22,3 @@ playwright-report/
 *.db
 *.sqlite*
 *.zip
-workspace/

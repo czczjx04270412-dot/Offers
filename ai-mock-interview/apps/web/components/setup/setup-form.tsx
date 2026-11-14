@@ -26,10 +26,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { DeviceCheck } from "@/components/setup/device-check";
 import { SetupWizard } from "@/components/setup/setup-wizard";
+import { resumeFileType } from "@/lib/resume-file";
 import styles from "@/components/setup/setup-wizard.module.css";
 
 const OFFERED: Language[] = (
@@ -101,7 +101,9 @@ export function SetupForm({ r2Configured }: { r2Configured: boolean }) {
           "{count}",
           String(Math.floor(MAX_CV_BYTES / (1024 * 1024))),
         )
-      : null;
+      : !resumeFileType(file)
+        ? t(messages, "setup.cvUnsupported")
+        : null;
   const jdError =
     jdLen === 0
       ? t(messages, "setup.needJd")
@@ -307,13 +309,6 @@ export function SetupForm({ r2Configured }: { r2Configured: boolean }) {
           file,
           text: cvText,
           error: cvError,
-          onTextChange: (value) => {
-            setCvText(value);
-            if (value.trim()) {
-              setFile(null);
-              if (fileInputRef.current) fileInputRef.current.value = "";
-            }
-          },
           onChoose: () => fileInputRef.current?.click(),
           onRemove: () => {
             setFile(null);
@@ -447,20 +442,6 @@ export function SetupForm({ r2Configured }: { r2Configured: boolean }) {
               />
             </div>
 
-            <div>
-              <Label htmlFor="cvText">
-                {t(messages, "setup.cvPasteLabel")}
-              </Label>
-              <Textarea
-                id="cvText"
-                rows={5}
-                placeholder={t(messages, "setup.cvPasteHint")}
-                value={cvText}
-                onChange={(e) => setCvText(e.target.value)}
-                onBlur={() => setCvTouched(true)}
-                aria-invalid={cvTouched && Boolean(cvError)}
-              />
-            </div>
             {cvTouched && cvError && (
               <p className="text-[13px] text-accent" role="alert">
                 {cvError}

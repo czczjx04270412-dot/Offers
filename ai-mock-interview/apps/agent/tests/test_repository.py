@@ -327,7 +327,7 @@ def test_supabase_get_session_view_selects_migration_columns_and_maps_row() -> N
     assert select_cols == "id,status,progress,prep_warnings,context,scorecard,transcript"
     migration_files = sorted(_MIGRATIONS_DIR.glob("*.sql"))
     assert migration_files, f"no migrations found under {_MIGRATIONS_DIR}"
-    migrations_sql = "".join(p.read_text() for p in migration_files)
+    migrations_sql = "".join(p.read_text(encoding="utf-8") for p in migration_files)
     for col in select_cols.split(","):
         assert col in migrations_sql, f"selected column {col!r} not defined by any migration"
 
