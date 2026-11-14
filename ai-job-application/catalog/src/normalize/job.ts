@@ -1,5 +1,6 @@
 import { JobSchema, SourceConfigSchema, type Job, type SourceConfig } from '../../contracts/index.ts';
 import { assertMetadataSourceUrls, METADATA_PARSER } from '../config/internship-profiles.ts';
+import { assertReviewedOfficialJob, hasReviewedSnapshot } from '../config/reviewed-official.ts';
 
 export const MAX_INGEST_RECORDS = 1_000;
 export type ReviewReason = 'MISSING_LOCATION' | 'UNSUPPORTED_MARKUP' | 'INVALID_TEXT_ENCODING' | 'EDUCATION_UNCERTAIN';
@@ -80,11 +81,11 @@ function containsMarkup(value: string): boolean {
 export function jobReviewReasons(job: Job): ReviewReason[] {
   const reasons = new Set<ReviewReason>();
   const texts = [job.company, job.title, job.responsibilities, job.requirements, job.applicationInstructions,
-    job.locationRaw, job.educationRaw, job.salaryRaw].filter((value): value is string => value !== null);
+    job.locationRaw, job.educationRaw, job.salaryRaw, ...Object.values(job.reviewedMetadata ?? {})].filter((value): value is string => typeof value === 'string');
   if (texts.some(value => /\uFFFD|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\uD800-\uDFFF]/u.test(value))) reasons.add('INVALID_TEXT_ENCODING');
   // Detect only; keep literal source text, including mathematical '<x' and unsupported markup, unchanged.
   if (texts.some(containsMarkup)) reasons.add('UNSUPPORTED_MARKUP');
-  if (job.educationRaw !== null && job.minimumDegree === undefined) reasons.add('EDUCATION_UNCERTAIN');
+  if (job.educationRaw !== null && job.minimumDegree === undefined && !hasReviewedSnapshot(job)) reasons.add('EDUCATION_UNCERTAIN');
   if (job.locationRaw === null) reasons.add('MISSING_LOCATION');
   return [...reasons];
 }
@@ -115,6 +116,11 @@ function salary(raw: string | null): Job['salary'] {
 }
 
 export function assertSourceUrls(job: Job, source: SourceConfig): void {
+  if (job.reviewedMetadata && source.adapter !== 'reviewed-official') throw new NormalizeError('SOURCE_MISMATCH');
+  if (source.adapter === 'reviewed-official') {
+    try { assertReviewedOfficialJob(job, source); }
+    catch { throw new NormalizeError('SOURCE_MISMATCH'); }
+  }
   if (source.adapter === 'internship-metadata') {
     try { assertMetadataSourceUrls(job, source); }
     catch { throw new NormalizeError('SOURCE_URL_INVALID'); }
@@ -122,7 +128,8 @@ export function assertSourceUrls(job: Job, source: SourceConfig): void {
   const urls = [job.sourceUrl, job.detailUrl, job.applyUrl, ...job.evidence.map(item => item.sourceUrl)].filter((value): value is string => value !== null);
   for (const value of urls) {
     const url = new URL(value);
-    if (url.protocol !== 'https:' || url.port || !source.allowedHosts.includes(url.hostname)) throw new NormalizeError('SOURCE_URL_INVALID');
+    const reviewedGovernmentHttp = source.adapter === 'reviewed-official' && url.protocol === 'http:' && url.hostname.endsWith('.gov.cn');
+    if ((url.protocol !== 'https:' && !reviewedGovernmentHttp) || url.port || !source.allowedHosts.includes(url.hostname)) throw new NormalizeError('SOURCE_URL_INVALID');
   }
   if (source.adapter === 'tencent') {
     if (!/^[0-9]{1,64}$/.test(job.sourceJobId)) throw new NormalizeError('INVALID_JOB');

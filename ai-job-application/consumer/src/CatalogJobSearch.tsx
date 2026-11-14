@@ -3,24 +3,38 @@ import { ChevronLeft, ChevronRight, CircleHelp, LoaderCircle, MapPin, Search, X 
 import type { CatalogSearchResult } from '../../catalog/contracts/search'
 import { catalogErrorMessage, getCatalogPageDetails, searchCatalog } from './catalogClient'
 import { catalogCities, catalogPageSize, catalogQuery, catalogRow, channelLabels, degreeLabels, employmentLabels, emptyCatalogFilters, matchesSessionJob, sessionRow, type CatalogFilters, type SearchResultRow } from './catalogViewModel'
-import { sessionJobs } from './api'
+import { restoreAllCachedJobs, allSessionJobs } from './api'
 import { JobSearchHeader, JobSearchHeading, JobSourceSelector, type JobSourceMode } from './JobSearchChrome'
 import styles from './JobSearch.module.less'
 import JobResults from './JobResults'
+import OfficialAutofillAction from './OfficialAutofillAction'
+import { selectedApplicationTargets } from './jobActions'
+import { useJobSelection } from './useJobSelection'
 
 function LabelOptions({ labels }: { labels: Record<string, string> }) {
   return <><option value="">不限</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</>
 }
 
-export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude<JobSourceMode, 'boss'>; onModeChange: (mode: JobSourceMode) => void }) {
+export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude<JobSourceMode, 'boss' | 'liepin' | 'shixiseng'>; onModeChange: (mode: JobSourceMode) => void }) {
   const [draft, setDraft] = useState<CatalogFilters>({ ...emptyCatalogFilters })
   const [selection, setSelection] = useState({ filters: { ...emptyCatalogFilters }, page: 1, attempt: 0 })
+  const selectionScope = JSON.stringify([mode, selection.filters, selection.attempt])
+  const batchSelection = useJobSelection(selectionScope)
   const [result, setResult] = useState<CatalogSearchResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [databaseRows, setDatabaseRows] = useState<SearchResultRow[]>([])
+  const [cacheReady, setCacheReady] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    void restoreAllCachedJobs().then(() => { if (!cancelled) setCacheReady(true) })
+    return () => { cancelled = true }
+  }, [])
   const previousMode = useRef(mode)
-  const liveJobs = useMemo(() => mode === 'all' ? sessionJobs().filter(job => matchesSessionJob(job, selection.filters)) : [], [mode, selection])
+  const liveJobs = useMemo(() => mode === 'all' ? allSessionJobs().filter(job => matchesSessionJob(job, selection.filters)) : [], [mode, selection, cacheReady])
+  const bossCount = liveJobs.filter(job => !job.platform || job.platform === 'boss').length
+  const liepinCount = liveJobs.filter(job => job.platform === 'liepin').length
+  const shixisengCount = liveJobs.filter(job => job.platform === 'shixiseng').length
   const sourceKind = mode === 'catalog' ? 'enterprise' : mode
   useEffect(() => {
     if (previousMode.current !== mode) {
@@ -68,7 +82,7 @@ export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude
     <JobSearchHeader />
     <main className={styles.main}>
       <JobSearchHeading><div className={styles.connection}>
-        <span className={styles.connectionStatus}>{mode === 'all' ? '已收录岗位与本次浏览器结果' : mode === 'announcement' ? '已收录招聘公告' : '企业官网岗位 · 无需浏览器助手'}</span>
+        <span className={styles.connectionStatus}>{mode === 'all' ? '已收录岗位与本次浏览器结果' : mode === 'announcement' ? '已收录招聘公告' : '企业官网已收录岗位'}</span>
         {mode === 'all' && <button type="button" className={styles.secondaryButton} onClick={() => onModeChange('boss')}>连接平台并读取</button>}
       </div></JobSearchHeading>
       <section className={styles.searchPanel} aria-label="岗位搜索与筛选">
@@ -88,16 +102,22 @@ export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude
           <label className={styles.field}>招聘渠道<select value={draft.recruitmentChannel} onChange={event => change('recruitmentChannel', event.target.value as CatalogFilters['recruitmentChannel'])}><LabelOptions labels={channelLabels} /></select></label>
           {Object.values(draft).some(Boolean) && <button type="button" className={styles.resetButton} onClick={reset}><X size={14} />清除条件</button>}
         </div>
-        <p className={styles.filterHint}>{mode === 'all' ? '先查询数据库已收录岗位，并合并当前页面已读取的 BOSS 结果。选择 BOSS直聘，连接并登录后可读取新岗位。' : mode === 'announcement' ? '查询数据库已收录的公共招聘公告。' : '查询数据库已收录的企业官网岗位。'}关键词可点击搜索，调整筛选时也会一起生效。</p>
+        <p className={styles.filterHint}>{mode === 'all' ? '先查询数据库已收录岗位，并合并浏览器已读取的 BOSS、猎聘、实习僧结果。选择招聘平台，连接并登录后可读取新岗位。' : mode === 'announcement' ? '查询数据库已收录的公共招聘公告。' : '查询数据库已收录的企业官网岗位。'}关键词可点击搜索，调整筛选时也会一起生效。</p>
       </section>
       <JobSourceSelector mode={mode} onModeChange={onModeChange} />
       <section className={styles.results} aria-labelledby="job-results-heading" aria-busy={loading}>
-        <div className={styles.resultsToolbar}><div className={styles.resultTitle}><h2 id="job-results-heading">岗位列表</h2><span aria-live="polite">{loading ? '正在查询已收录岗位…' : error ? '本次查询未完成' : result ? mode === 'all' ? `找到 ${total} 个岗位 · 数据库 ${result.total} 个 · 本次 BOSS 读取 ${liveJobs.length} 个` : `当前已收录岗位中找到 ${result.total} 个岗位` : ''}</span></div></div>
+        <div className={styles.resultsToolbar}><div className={styles.resultsLead}>
+          {mode !== 'announcement' && <OfficialAutofillAction disabled={loading || !cacheReady || Boolean(error) || total === 0}
+            selectedCount={batchSelection.selectedRows.length} onCancel={batchSelection.cancel}
+            selection={() => ({ type: 'selected_jobs', jobs: selectedApplicationTargets(batchSelection.selectedRows) })} />}
+          <div className={styles.resultTitle}><h2 id="job-results-heading">岗位列表</h2><span aria-live="polite">{loading ? '正在查询已收录岗位…' : error ? '本次查询未完成' : result ? mode === 'all' ? `找到 ${total} 个岗位 · 数据库 ${result.total} 个 · 本次 BOSS 读取 ${bossCount} 个${liepinCount ? ` · 本次猎聘读取 ${liepinCount} 个` : ''}${shixisengCount ? ` · 本次实习僧读取 ${shixisengCount} 个` : ''}` : `当前已收录岗位中找到 ${result.total} 个岗位` : ''}</span></div>
+        </div></div>
         <div className={styles.searchSummary}><p>当前查询：{summary}</p></div>
         {loading && <div className={styles.empty} role="status"><LoaderCircle size={24} className={styles.spin} /><p>正在读取岗位…</p></div>}
         {error && <div className={styles.error} role="alert"><span>{error}</span><button type="button" onClick={() => setSelection(previous => ({ ...previous, attempt: previous.attempt + 1 }))}>重试查询</button></div>}
-        {error && liveJobs.length > 0 && <p className={styles.detailStatus}>数据库查询尚未完成，当前可查看本次 BOSS 已读取的 {liveJobs.length} 个匹配岗位。</p>}
-        {!loading && rows.length > 0 && <JobResults jobs={rows} />}
+        {error && liveJobs.length > 0 && <p className={styles.detailStatus}>数据库查询尚未完成，当前可查看平台已读取的 {liveJobs.length} 个匹配岗位。</p>}
+        {!loading && rows.length > 0 && <JobResults jobs={rows}
+          selection={mode !== 'announcement' ? { selectedKeys: batchSelection.selectedKeys, onChange: batchSelection.toggle } : undefined} />}
         {!loading && !error && result && rows.length === 0 && <div className={styles.empty}><Search size={28} /><h3>当前收录中没有符合条件的岗位</h3><p>可以调整筛选条件。这不表示来源网站没有相关岗位。</p><button type="button" className={styles.secondaryButton} onClick={reset}>清除筛选条件</button></div>}
         <div className={styles.resultsFooter}><p><CircleHelp size={16} aria-hidden="true" />点击投递地址，打开对应岗位的官方网页。</p>
           {pages > 1 && <nav className={styles.pagination} aria-label="岗位分页"><button type="button" aria-label="上一页" disabled={selection.page <= 1 || loading} onClick={() => setSelection(previous => ({ ...previous, page: previous.page - 1 }))}><ChevronLeft size={17} /></button><span>结果页 {selection.page} / {pages}</span><button type="button" aria-label="下一页" disabled={selection.page >= pages || loading} onClick={() => setSelection(previous => ({ ...previous, page: previous.page + 1 }))}><ChevronRight size={17} /></button></nav>}

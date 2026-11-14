@@ -52,3 +52,13 @@ Worker 在导入 Crawlee 前拒绝任何 `CRAWLEE_` / `APIFY_` 环境变量以�
 ## 离线清洗与入库（T07）
 
 `ingest` 只读取可信 T06 capture，不发起 HTTP。最大 8 MiB／1,000 条，来源按仓库固定配置核对；synthetic capture 不进入正式来源。每条记录规范校验后独立事务，重复运行不新增重复岗位，部分失败不丢成功项。同源锁内合并保留缺失旧值，明确改变的原文会撤销失效派生字段；学历、城市、用工及招聘渠道保持独立。不确定有效记录进入 review，结构拒绝只留报告，当前没有持久 review 队列或运营后台。容器命令、输入限制、计数语义、保真范围及数据库验证要求见 [ingestion.md](docs/ingestion.md)。
+
+## 原始附件与离线解析（T10）
+
+维护者在 `catalog` 目录运行 `node src/worker/import-artifact.ts --check --source tencent-native --source-url https://careers.tencent.com/attachment.pdf --observed-at 2026-11-11T02:00:00Z --input D:\reviewed\attachment.pdf --report D:\reviewed\attachment-report.json`。输入为本轮审查过的本地 PDF／XLSX，`--source` 选择仓库已有可信来源，HTTPS URL 主机匹配其 `allowedHosts`，`--observed-at` 填原始实际读取时间，缓存重导保留原时间。路径使用当前操作系统的规范绝对路径。报告文件排他创建并保存完整提取证据，标准输出仅含固定摘要。
+
+将 `--check` 改为 `--store` 并增加 `--root D:\catalog-artifacts`，完成解析后写入受控根下 `sha256/<前两位>/<完整hash>`，再以现有 writer 配置写元数据和来源引用。首次使用先应用 `202611110002_document_artifacts` 迁移。相同字节共用一个文件，相同来源、URL 和 hash 共用引用，原始观察时间只取明确提供的时间。数据库失败报告 `ARTIFACT_DATABASE_FAILED_BYTES_RETAINED` 并保留字节供 T17 处理。岗位发布仍通过现有独立流程执行。
+
+PDF.js 6.5.438 保留每页字符串、坐标、行和段落定位，重复表头与跨页续行均保留。无文字页报告 `needs_ocr`，OCR 后续由 T12 处理。ExcelJS 4.4.0 保留 sheet／行／列、空行、合并主格和范围、公式文本及已有缓存，链接只记录文本。XML 通过 saxes 5.0.1 预检，含 DTD、ExcelJS 会丢弃的 CDATA 或带前缀的 SpreadsheetML 核心元素时明确返回 `parse_failed`，保留原文件供后续核验。`r:id`、`xml:space` 等属性和非核心格式扩展沿用 ExcelJS 的识别范围。解析子进程禁用 native addon 和字符串代码生成，使用白名单环境，并按固定解析器的 required 依赖闭包逐个真实包目录授予读取权限，排除 workspace 链接及 optional native 包。PDF 只接收字节并拒绝外部字体、CMap、WASM 等资源读取。依赖安装使用根 `packageManager` 指定的 npm 11.18.0，并带 `--ignore-scripts`。
+
+默认上限为 20 MiB 输入、100 页、20 个工作表、合计 20,000 行／100,000 个矩形单元格、2,000,000 个文字字符、2,000 个 ZIP 条目、单条展开 16 MiB／累计 64 MiB、200 倍压缩比、20 秒、192 MiB V8 old-space 和 32 MiB 报告。ZIP 在 ExcelJS 加载前逐条实际有限展开，预检稀疏坐标与合并矩形面积。超限、超时、不支持格式或解析失败均明确报告，子进程强制终止并回收，结果不会标记完整。`documentLimits` 允许来源降低上限。V8 堆限制覆盖 JS old-space，进程 RSS 与禁网由部署容器的 OS 边界约束，宿主离线入口自身只执行本地解析。

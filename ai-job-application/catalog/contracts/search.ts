@@ -20,6 +20,7 @@ export interface CatalogJobSummary {
   locationRaw: string | null;
   cityCodes: string[];
   educationRaw: string | null;
+  reviewedMetadata?: NonNullable<Job['reviewedMetadata']>;
   minimumDegree: NonNullable<Job['minimumDegree']> | null;
   salaryRaw: string | null;
   salary: NonNullable<Job['salary']> | null;

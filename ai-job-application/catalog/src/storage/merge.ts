@@ -10,6 +10,7 @@ export class MergeEvidenceError extends Error {
 /** Called only after the source row has been locked and the current row read inside the write transaction. */
 export function mergeJobSnapshots(previous: Job, incoming: Job): Job {
   const merged: { -readonly [Key in keyof Job]: Job[Key] } = { ...incoming };
+  merged.reviewedMetadata = incoming.reviewedMetadata ?? previous.reviewedMetadata;
   for (const key of ['responsibilities', 'requirements', 'detailUrl', 'publishedAt', 'sourceUpdatedAt', 'deadlineAt', 'lastVerifiedAt'] as const) {
     if (incoming[key] === null) Object.assign(merged, { [key]: previous[key] });
   }
@@ -39,6 +40,9 @@ export function mergeJobSnapshots(previous: Job, incoming: Job): Job {
   merged.lastSeenAt = new Date(Math.max(Date.parse(previous.lastSeenAt), Date.parse(incoming.lastSeenAt))).toISOString();
   if (merged.lastVerifiedAt && previous.lastVerifiedAt && Date.parse(merged.lastVerifiedAt) < Date.parse(previous.lastVerifiedAt)) merged.lastVerifiedAt = previous.lastVerifiedAt;
   if (jobReviewReasons(merged).length) merged.visibility = 'review';
+  // A hidden retry of identical content does not revoke an existing publication decision.
+  if (previous.visibility === 'published' && merged.visibility === 'hidden'
+      && sameJobContent({ ...previous, visibility: 'hidden' }, merged)) merged.visibility = 'published';
   const ignored = new Set(['firstSeenAt', 'lastSeenAt', 'evidence']);
   const retainsPrevious = (Object.keys(merged) as Array<keyof Job>).some(key =>
     !ignored.has(key) && JSON.stringify(merged[key]) !== JSON.stringify(incoming[key]));

@@ -2,6 +2,7 @@ import { array, boolean, checked, count, enumeration, ensure, identifier, instan
 import { EvidenceSchema, JobReferenceSchema } from './records.ts';
 export * from './records.ts';
 export * from './search.ts';
+export * from './artifacts.ts';
 export { ContractError } from './validation.ts';
 
 export const StopReasonSchema = enumeration([

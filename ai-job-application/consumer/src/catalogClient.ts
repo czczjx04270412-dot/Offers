@@ -15,16 +15,34 @@ export class CatalogClientError extends Error {
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const nullableText = (value: unknown) => value === null || typeof value === 'string'
 const isDate = (value: unknown) => value === null || (isObject(value) && typeof value.raw === 'string' && nullableText(value.value))
-const jobId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const catalogJobId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+function isReviewedMetadata(value: unknown): boolean {
+  if (value === undefined) return true
+  if (!isObject(value)) return false
+  const fields = ['batchId', 'industry', 'companyType', 'graduateYear', 'graduateStatus', 'graduateQuote', 'graduateSourceUrl']
+  const nonblankText = (input: unknown): input is string => typeof input === 'string' && input.trim().length > 0
+  if (Object.keys(value).length !== fields.length || !Object.keys(value).every(key => fields.includes(key))
+    || !['batchId', 'industry', 'companyType', 'graduateYear', 'graduateStatus'].every(key => nonblankText(value[key]))
+    || value.batchId !== (value.batchId as string).trim()
+    || !(value.graduateQuote === null || nonblankText(value.graduateQuote))) return false
+  if (value.graduateSourceUrl === null) return true
+  const sourceUrl = value.graduateSourceUrl
+  if (typeof sourceUrl !== 'string' || !/^https:\/\//.test(sourceUrl) || /[\u0000-\u0020\u007f\\]/.test(sourceUrl)) return false
+  try {
+    const url = new URL(sourceUrl)
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password
+  } catch { return false }
+}
 function isSummary(value: unknown): value is CatalogJobSummary {
   if (!isObject(value)) return false
-  return typeof value.id === 'string' && jobId.test(value.id) && typeof value.sourceId === 'string'
+  return typeof value.id === 'string' && catalogJobId.test(value.id) && typeof value.sourceId === 'string'
     && ['enterprise', 'announcement'].includes(String(value.sourceKind))
     && typeof value.title === 'string' && typeof value.company === 'string'
     && ['internship', 'full_time', 'part_time', 'unknown'].includes(String(value.employmentType))
     && ['campus', 'social', 'unknown'].includes(String(value.recruitmentChannel))
     && (value.minimumDegree === null || ['none', 'secondary', 'associate', 'bachelor', 'master', 'doctorate'].includes(String(value.minimumDegree)))
     && nullableText(value.locationRaw) && nullableText(value.educationRaw) && nullableText(value.salaryRaw)
+    && isReviewedMetadata(value.reviewedMetadata)
     && Array.isArray(value.cityCodes) && value.cityCodes.every(code => typeof code === 'string' && /^\d{6}$/.test(code))
     && isDate(value.publishedAt) && isDate(value.sourceUpdatedAt) && isDate(value.deadlineAt)
     && ['open', 'closed', 'expired', 'unknown'].includes(String(value.recruitmentStatus))
@@ -79,7 +97,7 @@ export async function searchCatalog(query: CatalogSearchQuery, signal: AbortSign
   return result as unknown as CatalogSearchResult
 }
 export async function getCatalogJob(id: string, signal: AbortSignal): Promise<CatalogJobDetail> {
-  if (!jobId.test(id)) throw new CatalogClientError('JOB_NOT_FOUND')
+  if (!catalogJobId.test(id)) throw new CatalogClientError('JOB_NOT_FOUND')
   const result = await readJson(`/jobs/${encodeURIComponent(id)}`, signal, 160 * 1024)
   const item = isObject(result) ? result.item : undefined
   if (!isSummary(item) || !isObject(item) || item.id !== id || !nullableText(item.responsibilities) || !nullableText(item.requirements)

@@ -1,14 +1,19 @@
 import { classifyCompany } from './companies';
+import { isJobPlatform, platformJobLink, type JobPlatform } from './platforms';
+import { agentDevelopmentEvidence, isAgentDevelopmentSearch } from './jobKeywords';
+import { normalizeJobTime } from './jobTime';
 
 export interface Filters {
   keyword: string; city: string; education: string; industry: string; company_type: string; job_type: string;
   graduate_year: string; experience: string; salary_min: string; salary_max: string; salary_unit: string; sort: string;
 }
 export interface Job {
+  platform?: JobPlatform;
   id: string; title: string; company: string; salary: string; city: string; education: string; experience: string;
   industry: string; company_type: string; graduate_year: string; job_type: string; deadline: string;
   url: string; description: string; company_tags: string[]; company_source?: string; company_focus?: string;
   detail_security_id: string; detail_state: 'unread' | 'reading' | 'complete' | 'partial' | 'error'; detail_error?: string;
+  published_at?: string; updated_at?: string;
 }
 export const initialFilters: Filters = {
   keyword: '', city: '全国', education: '', industry: '', company_type: '', job_type: '', graduate_year: '',
@@ -18,7 +23,7 @@ type SalaryPeriod = '月' | '天' | '年' | '小时';
 const salaryWorkdaysPerMonth = 22;
 const salaryHoursPerDay = 8;
 const salaryMonthlyFactors: Record<SalaryPeriod, number> = { 月: 1, 天: salaryWorkdaysPerMonth, 年: 1 / 12, 小时: salaryWorkdaysPerMonth * salaryHoursPerDay };
-export const salaryConversionDescription = `跨单位筛选与排序按每月 ${salaryWorkdaysPerMonth} 天、每天 ${salaryHoursPerDay} 小时、每年 12 个月估算，不计额外薪数与奖金；展示保留 BOSS 原文，实际收入以招聘方约定为准。`;
+export const salaryConversionDescription = `跨单位筛选与排序按每月 ${salaryWorkdaysPerMonth} 天、每天 ${salaryHoursPerDay} 小时、每年 12 个月估算，不计额外薪数与奖金；展示保留招聘平台原文，实际收入以招聘方约定为准。`;
 export const salarySortDescription = `按薪资上限从高到低排列，上限相同时比较下限。${salaryConversionDescription}面议或无法比较的薪资排在最后。`;
 
 export function parseSalary(value: string): { min: number; max: number; unit: SalaryPeriod } | null {
@@ -43,11 +48,7 @@ export function compareSalaryDescending(a: Pick<Job, 'salary'>, b: Pick<Job, 'sa
     || right.min * salaryMonthlyFactors[right.unit] - left.min * salaryMonthlyFactors[left.unit];
 }
 export function jobLink(value: string) {
-  try {
-    const url = new URL(value, 'https://www.zhipin.com');
-    return url.protocol === 'https:' && url.hostname === 'www.zhipin.com' && !url.username && !url.password
-      && (!url.port || url.port === '443') && /^\/job_detail\/[\w-]+\.html$/.test(url.pathname) ? url.href : undefined;
-  } catch { return undefined; }
+  return platformJobLink(value, 'boss');
 }
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
 export function effectiveFilters(filters: Filters): Filters {
@@ -100,9 +101,11 @@ function descriptionDeadline(value: unknown) {
 export function normalizeJob(value: unknown): Job | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  let link = jobLink(text(raw.jobUrl)) || jobLink(text(raw.url));
+  if (raw.platform !== undefined && !isJobPlatform(raw.platform)) return null;
+  const platform = raw.platform ?? 'boss';
+  let link = platformJobLink(text(raw.jobUrl), platform) || platformJobLink(text(raw.url), platform);
   const key = text(raw.encryptJobId);
-  if (!link && /^[\w-]+$/.test(key)) {
+  if (!link && platform === 'boss' && /^[\w-]+$/.test(key)) {
     const url = new URL(`https://www.zhipin.com/job_detail/${key}.html`);
     for (const field of ['securityId', 'lid']) if (text(raw[field])) url.searchParams.set(field, text(raw[field]));
     link = url.href;
@@ -128,20 +131,24 @@ export function normalizeJob(value: unknown): Job | null {
     : '';
   const deadline = deadlineDate(raw.applicationDeadline) || descriptionDeadline(raw.postDescription);
   return {
+    ...(platform !== 'boss' ? { platform } : {}),
     id: new URL(link).pathname, title, company, salary: text(raw.salaryDesc) || text(raw.salary),
     city: text(raw.cityName) + text(raw.areaDistrict), education: text(raw.jobDegree), experience,
     industry: text(raw.brandIndustry), company_type: classification.label, company_tags: classification.tags,
     company_source: classification.reference?.source, company_focus: classification.reference?.focus,
     graduate_year: graduateYear,
     job_type: jobType, deadline,
+    published_at: normalizeJobTime(raw.published_at) || normalizeJobTime(raw.publishTime),
+    updated_at: normalizeJobTime(raw.updated_at) || normalizeJobTime(raw.updateTime),
     url: link, description: text(raw.postDescription), detail_security_id: text(raw.securityId) || new URL(link).searchParams.get('securityId') || '',
-    detail_state: graduateYear && deadline ? 'complete' : 'unread',
+    detail_state: (platform !== 'boss' && raw.detailRead === true) || (graduateYear && deadline) ? 'complete' : 'unread',
   };
 }
 export function applyJobDetails(job: Job, details: Record<string, unknown>): Job {
-  const parsed = normalizeJob({ url: job.url, jobName: job.title, jobExperience: job.experience,
+  const parsed = normalizeJob({ platform: job.platform, url: job.url, jobName: job.title, jobExperience: job.experience,
     jobTypeName: details.jobType == null ? job.job_type : '', ...details })!;
-  return { ...job, description: parsed.description || job.description,
+  return { ...job, title: parsed.title || job.title, salary: parsed.salary || job.salary, description: parsed.description || job.description,
+    published_at: parsed.published_at || job.published_at, updated_at: parsed.updated_at || job.updated_at,
     graduate_year: graduationRequirement(details) || job.graduate_year || parsed.graduate_year,
     deadline: parsed.deadline || job.deadline,
     job_type: parsed.job_type, detail_state: details.detailWarning ? 'partial' : 'complete', detail_error: text(details.detailWarning) || undefined };
@@ -156,7 +163,8 @@ const industryGroups: Record<string, string[]> = {
 };
 export function matchesJob(job: Job, filters: Filters) {
   filters = effectiveFilters(filters);
-  // Keyword/city matching belongs to the source. Do not apply an exact title substring filter again.
+  // Sources can match mentions in qualifications. Agent development needs actual duties.
+  if (job.platform && job.platform !== 'boss' && isAgentDevelopmentSearch(filters.keyword) && !agentDevelopmentEvidence(job, filters.keyword)) return false;
   if (filters.education && job.education.replace(/^(统招|全日制)/, '').replace(/及以上$/, '') !== filters.education) return false;
   if (filters.industry && !(industryGroups[filters.industry] || [filters.industry]).includes(job.industry)) return false;
   if (filters.company_type && !job.company_tags.includes(filters.company_type)) return false;

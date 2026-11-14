@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { SourceConfigSchema, type SourceConfig } from '../../contracts/index.ts';
 import { RuntimeConfigError } from '../runtime/config.ts';
 import { internshipProfiles, metadataSource } from './internship-profiles.ts';
+import { reviewedOfficialSources } from './reviewed-official.ts';
 
 export async function loadTencentSource(): Promise<SourceConfig> {
   const input: unknown = JSON.parse(await readFile(new URL('../../config/sources/initial.json', import.meta.url), 'utf8'));
@@ -55,7 +56,7 @@ export async function loadTencentInternshipSource(): Promise<SourceConfig> {
 
 /** Every production source is selected by a reviewed repository loader. */
 export async function loadTrustedSources(): Promise<SourceConfig[]> {
-  return [...await Promise.all([loadTencentSource(), loadTencentInternshipSource()]), ...internshipProfiles.map(metadataSource)];
+  return [...await Promise.all([loadTencentSource(), loadTencentInternshipSource()]), ...internshipProfiles.map(metadataSource), ...reviewedOfficialSources()];
 }
 
 export async function loadMetadataSource(sourceId: string): Promise<SourceConfig> {

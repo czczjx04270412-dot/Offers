@@ -1,10 +1,11 @@
-// Passed intact to executeScript; no closure, arbitrary endpoint, or account data.
-export async function readBossDetail({ jobId, securityId, needsGraduation = true, needsDeadline = true }) {
+// Runs in the extension service worker with browser-managed login cookies.
+export async function readBossDetail({ jobId, securityId, needsGraduation = true, needsDeadline = true }, parseHTML) {
+  const origin = 'https://www.zhipin.com';
   const path = `/job_detail/${jobId}.html`;
   try {
     if (!securityId) return { error: '该岗位缺少详情访问参数，请重新搜索后补全。' };
-    const response = await fetch(`/wapi/zpgeek/job/detail.json?${new URLSearchParams({ securityId })}`, {
-      credentials: 'include', signal: AbortSignal.timeout(12000),
+    const response = await fetch(`${origin}/wapi/zpgeek/job/detail.json?${new URLSearchParams({ securityId })}`, {
+      credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) return { error: response.status === 429
       ? 'BOSS 提示请求过于频繁（HTTP 429），已暂停读取，请勿连续重试。'
@@ -38,43 +39,58 @@ export async function readBossDetail({ jobId, securityId, needsGraduation = true
     }
     if ((!needsGraduation || hasGraduation) && (!needsDeadline || hasDeadline)) return result;
     try {
-      const page = await fetch(`${path}?${new URLSearchParams({ securityId })}`, {
-        credentials: 'include', signal: AbortSignal.timeout(12000),
+      const page = await fetch(`${origin}${path}?${new URLSearchParams({ securityId })}`, {
+        credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000),
       });
       if ([401, 403, 429].includes(page.status)) return { error: `BOSS 补充信息页拒绝访问（HTTP ${page.status}），已暂停读取，请查看 BOSS 页面提示，勿连续重试。` };
-      if (new URL(page.url).origin !== location.origin || new URL(page.url).pathname !== path) {
+      if (new URL(page.url).origin !== origin || new URL(page.url).pathname !== path) {
         return { error: 'BOSS 详情转入其他页面，已暂停读取。请查看 BOSS 是否要求登录或验证。' };
       }
       if (!page.ok) throw new Error('detail page unavailable');
       const html = await page.text();
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      if (/请完成验证|请先完成安全验证|访问异常|您的环境存在异常/.test(doc.body.textContent)) {
-        return { error: 'BOSS 补充信息页提示验证或访问环境异常，已暂停读取，请查看 BOSS 页面提示。' };
-      }
-      if (!doc.querySelector('h1')) throw new Error('detail page unavailable');
-      // BOSS puts campus requirements outside postDescription. Scope to this
-      // job's metadata, not recommendation cards or unrelated page dates.
-      const school = doc.querySelector('.job-detail-section .school-job-sec');
-      if (school) {
-        // BOSS can insert its source watermark inside metadata labels.
-        // Remove that fixed platform text before recognizing the field names.
-        const schoolText = school.textContent.replace(/来自\s*BOSS\s*直聘/gi, '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '');
-        const graduation = schoolText.match(/毕业(?:时间|年份|年度|届数)\s*[：:]\s*[^\n\r]+?(?:年|届)/)?.[0];
-        if (needsGraduation && graduation) result.graduateYear = graduation;
-        if (needsDeadline) result.applicationDeadline = schoolText.match(/(?:招聘|报名|投递)?截止(?:日期|时间)\s*[：:]\s*(20\d{2}\s*[-./年]\s*\d{1,2}\s*[-./月]\s*\d{1,2}(?:日)?|长期有效|长期招聘|招满即止|招满为止|额满即止)/)?.[1] || result.applicationDeadline || '';
-      }
-      for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
-        let parsed;
-        try { parsed = JSON.parse(script.textContent); } catch { continue; }
-        const nodes = (Array.isArray(parsed) ? parsed : [parsed]).flatMap(item => item?.['@graph'] || [item]);
-        for (const node of nodes) {
-          const identity = node?.url || node?.['@id'];
-          try { if (new URL(identity).origin !== location.origin || new URL(identity).pathname !== path) continue; }
-          catch { continue; }
-          if (needsDeadline && node['@type'] === 'JobPosting' && typeof node.validThrough === 'string') result.applicationDeadline ||= node.validThrough;
-        }
-      }
+      const metadata = await parseHTML({ html, jobId, needsGraduation, needsDeadline });
+      if (metadata.error) return metadata;
+      Object.assign(result, metadata);
     } catch { result.detailWarning = '岗位正文已读取，届数与截止时间所在的详情页未能读取。'; }
     return result;
   } catch { return { error: '岗位详情读取超时或连接中断，请稍后重试。' }; }
+}
+
+// Detached HTML parsing runs in the existing Knowvia tab, never a BOSS tab.
+export function parseBossDocument({ html, jobId, needsGraduation = true, needsDeadline = true }) {
+  const origin = 'https://www.zhipin.com';
+  const path = `/job_detail/${jobId}.html`;
+  const result = {};
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  if (/请完成(?:安全)?验证|请先完成安全验证|访问异常|您的环境存在异常/.test(doc.body.textContent)) {
+    return { error: 'BOSS 补充信息页提示验证或访问环境异常，已暂停读取，请查看 BOSS 页面提示。' };
+  }
+  if (!doc.querySelector('h1')) return { detailWarning: '岗位正文已读取，补充详情未能读取。' };
+  // BOSS puts campus requirements outside postDescription. Scope to this
+  // job's metadata, not recommendation cards or unrelated page dates.
+  const school = doc.querySelector('.job-detail-section .school-job-sec');
+  if (school) {
+    // BOSS can insert its source watermark inside metadata labels.
+    // Remove that fixed platform text before recognizing the field names.
+    const schoolText = school.textContent.replace(/来自\s*BOSS\s*直聘/gi, '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '');
+    const graduation = schoolText.match(/毕业(?:时间|年份|年度|届数)\s*[：:]\s*[^\n\r]+?(?:年|届)/)?.[0];
+    if (needsGraduation && graduation) result.graduateYear = graduation;
+    if (needsDeadline) result.applicationDeadline = schoolText.match(/(?:招聘|报名|投递)?截止(?:日期|时间)\s*[：:]\s*(20\d{2}\s*[-./年]\s*\d{1,2}\s*[-./月]\s*\d{1,2}(?:日)?|长期有效|长期招聘|招满即止|招满为止|额满即止)/)?.[1] || result.applicationDeadline || '';
+  }
+  for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    let parsed;
+    try { parsed = JSON.parse(script.textContent); } catch { continue; }
+    const nodes = (Array.isArray(parsed) ? parsed : [parsed]).flatMap(item => item?.['@graph'] || [item]);
+    for (const node of nodes) {
+      const identity = node?.url || node?.['@id'];
+      try { if (new URL(identity).origin !== origin || new URL(identity).pathname !== path) continue; }
+      catch { continue; }
+      if (node['@type'] === 'JobPosting') {
+        if (needsDeadline && typeof node.validThrough === 'string') result.applicationDeadline ||= node.validThrough;
+        if (typeof node.datePosted === 'string') result.publishTime ||= node.datePosted;
+        if (typeof node.dateModified === 'string') result.updateTime ||= node.dateModified;
+      }
+    }
+  }
+  return result;
 }

@@ -1,0 +1,69 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 8 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /Identity-H /DescendantFonts [5 0 R] /ToUnicode 7 0 R >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 6 0 R /DW 1000 >>
+endobj
+6 0 obj
+<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 80 >>
+endobj
+7 0 obj
+<< /Length 346 >>
+stream
+/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0000> <FFFF> <0000> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end
+endstream
+endobj
+8 0 obj
+<< /Length 1336 >>
+stream
+BT /F1 10 Tf 14 TL 50 800 Td <67975c0f6a59> Tj
+T* <6c42804c610f5411ff1a4ea754c17ecf74065b9e4e60751f> Tj
+T* <90ae7bb1ff1a006c0069006e0040006500780061006d0070006c0065002e0063006f006d> Tj
+T* <75358bddff1a00310033003800310032003300340035003600370038> Tj
+T* <655980b280cc666f> Tj
+T* <0032003000320032002e003000390020002d00200032003000320036002e00300036> Tj
+T* <793a4f8b59275b66> Tj
+T* <4e134e1aff1a4fe1606f7ba174064e0e4fe1606f7cfb7edf> Tj
+T* <672c79d1> Tj
+T* <4e3b4fee8bfe7a0bff1a6570636e5e9330014ea754c18bbe8ba130017edf8ba15b66> Tj
+T* <5de54f5c7ecf5386> Tj
+T* <0032003000320035002e003000330020002d00200032003000320035002e00300037> Tj
+T* <661f6cb379d1628067099650516c53f8> Tj
+T* <804c4f4dff1a4ea754c15b9e4e60751f> Tj
+T* <65747406752862378bbf8c088bb05f55ff0c53c24e0e97006c42658768634e0e6d417a0b56fe7f1651993002> Tj
+T* <987976ee7ecf5386> Tj
+T* <0032003000320035002e003000380020002d00200032003000320035002e00310030> Tj
+T* <682156ed6d3b52a862a5540d5e7353f0> Tj
+T* <89d28272ff1a4ea754c18bbe8ba1> Tj
+T* <68b3740662a5540d6d417a0bff0c5b8c6210539f578b8bbe8ba15e768bb05f556d4b8bd553cd99883002> Tj
+T* <4e134e1a628080fd> Tj
+T* <004600690067006d006130010045007800630065006cff0c719f608997006c42520667904e0e6d417a0b68b374063002> Tj
+T* <81ea62118bc44ef7> Tj
+T* <8ba4771f6574740695ee9898ff0c91cd89c6771f5b9e53cd9988ff0c80fd591f4e0e56e2961f534f4f5c3002> Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000378 00000 n 
+0000000563 00000 n 
+0000000733 00000 n 
+0000001130 00000 n 
+trailer << /Size 9 /Root 1 0 R >>
+startxref
+2518
+%%EOF

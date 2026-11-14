@@ -25,14 +25,17 @@
   },
   "dependencies": {
     "@crawlee/basic": "3.18.2",
-    "fastify": "5.12.8",
-    "@prisma/client": "7.10.1",
     "@prisma/adapter-pg": "7.10.1",
-    "pg": "8.23.1"
+    "@prisma/client": "7.10.1",
+    "exceljs": "4.4.0",
+    "fastify": "5.12.8",
+    "pdfjs-dist": "6.5.438",
+    "pg": "8.23.1",
+    "saxes": "5.0.1"
   },
   "devDependencies": {
     "@types/node": "24.10.4",
-    "typescript": "5.9.3",
-    "prisma": "7.10.1"
+    "prisma": "7.10.1",
+    "typescript": "5.9.3"
   }
 }
