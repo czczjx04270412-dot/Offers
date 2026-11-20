@@ -10,7 +10,7 @@ export interface LocalResumeReviewSummary {
 }
 export interface LocalResumeUnitReview {
   unitId: string;
-  action: 'rewrite' | 'keep';
+  action: ResumeEditorialPlan['action'];
   afterText: string | null;
   rationale: string;
 }
@@ -29,10 +29,10 @@ export interface ParsedLocalResumeReview {
 export function localResumeGenerationInstruction(): string {
   return [
     'Return one strict JSON object with exactly one key: reviews. 不输出 optimizationPlan、analysisItems 或 factGaps。fixedPlans 是已确定的逐段目标，不能更改目标、action 或降低完成条件。',
-    'Review EVERY entry in editingUnits exactly once, in input order, even when it should stay unchanged. Each reviews item has exactly unitId, action, afterText, rationale. action is rewrite or keep. For keep, afterText must be null. For rewrite, afterText is the COMPLETE replacement for only unit.text, as one line. Do not repeat its label, bullet marker, neighboring units, or whole block. The server preserves all other text and assembles complete BODY suggestions.',
+    'Review EVERY entry in editingUnits exactly once with unitId, action, afterText, rationale. Match fixedPlans.action. Use null for keep, an empty string for remove, and a complete single-line replacement of unit.text for rewrite. Keep labels, structure, and other units under server control.',
     '逐段检查，不自行抽样。每条必须给出改写或保留结论，并在 rationale 中具体说明如何落实编辑计划。事实已充分时仍需检查重复、主次、句长和阅读效率；不要因关键词覆盖就跳过表达优化。也不为凑修改数量改写，不把缺失真实数据误当成无法优化已有内容。',
     '岗位要求和差距判断只依据本次 JD 原文。岗位知识是写作参考，不能将知识源中的通用语言、框架、学历或工具建议当作该 JD 的招聘要求。',
-    '保真优先。每条经历独立改写，保留该条的工作对象、个人动作、技术方法、业务用途和已有验证或交付。requiredFacts 中的数量、技术名词、个人责任必须保留。不得新增数字、夸大参与程度、删掉其他经历、把多个个人优势合并成一条技术栈。',
+    'rewrite 保留所选句中的工作对象、个人动作、技术方法及相关验证或交付。requiredFacts 必须保真。remove 只针对已判定低相关或重复的正文，说明删减依据；直接岗位证据、个人职责限定及影响取舍的技术约束应保留。',
     '责任等级必须保持：参与不能升级为负责或主导，协助不能升级为独立。可用“作为团队成员”表达参与、用“接口”表达 API 等明确等义词，专有技术名称保留。引用其他段落的数字时必须来自同一经历块，保持数字对应对象、单位与含义。无法安全完成目标时说明原因，不得冒充目标已完成。',
     '先对照整份简历找已提供的事实，再判断缺口。已有测试用例数量、交付数量等信息时，不要再次询问其是否存在。无可靠效果数字时用原有测试、产物和交付表达结果，不编造提升率。',
     '按固定目标突出本人动作、具体实现和已有验证或交付，压缩空话。STAR 自然融入句子，不新增 STAR 标签、标题、括号说明或占位符。fixedPlans 中为 keep 的条目保留原句。',
@@ -70,9 +70,9 @@ export function parseLocalResumeReview(content: string, resumeDocument: AiResume
     if (matches.length !== 1) { pending.push({ unitId: unit.unitId, reason: matches.length ? 'DUPLICATE_REVIEW' : 'MISSING_REVIEW' }); continue; }
     const value = matches[0] as Record<string, unknown>;
     if (Object.keys(value).length !== 4 || !['unitId', 'action', 'afterText', 'rationale'].every(key => Object.hasOwn(value, key))
-      || (value.action !== 'rewrite' && value.action !== 'keep') || typeof value.rationale !== 'string'
+      || !['rewrite', 'keep', 'remove'].includes(String(value.action)) || typeof value.rationale !== 'string'
       || !value.rationale.trim() || value.rationale.length > 4000
-      || (value.action === 'keep' ? value.afterText !== null : typeof value.afterText !== 'string')) {
+      || (value.action === 'keep' ? value.afterText !== null : value.action === 'remove' ? value.afterText !== '' : typeof value.afterText !== 'string')) {
       pending.push({ unitId: unit.unitId, reason: 'INVALID_REVIEW' }); continue;
     }
     const plan = plans.get(unit.unitId);
@@ -85,9 +85,10 @@ export function parseLocalResumeReview(content: string, resumeDocument: AiResume
     }
     reviews.set(unit.unitId, value as unknown as LocalResumeUnitReview);
   }
-  const edits = [...reviews.values()].filter(review => review.action === 'rewrite')
+  const edits = [...reviews.values()].filter(review => review.action !== 'keep')
     .map(review => ({ unitId: review.unitId, afterText: review.afterText, rationale: review.rationale }));
-  const checked = assembleResumeUnitEdits(resumeDocument, edits, new Map([...plans].map(([id, plan]) => [id, plan.factUnitIds])));
+  const removals = new Set([...plans.values()].filter(plan => plan.action === 'remove').map(plan => plan.unitId));
+  const checked = assembleResumeUnitEdits(resumeDocument, edits, new Map([...plans].map(([id, plan]) => [id, plan.factUnitIds])), removals);
   for (const rejection of checked.rejectedUnits) { reviews.delete(rejection.unitId); pending.push(rejection); }
   for (const item of pending.filter(item => item.reason === 'PLAN_NOT_APPLIED')) {
     rejectedPlans.push(item);
@@ -136,7 +137,7 @@ export function finalizeLocalResumeReview(
     warnings.push({ factGapId, category: 'OTHER', relatedBlockId: unit.targetBlockId,
       description: `「${location}」未完成本次优化目标，已保留原文。目标：${review.plans.get(unit.unitId)?.goal ?? ''}。${review.planFeedback.get(unit.unitId) ?? '候选改写未通过事实或结构校验。'}` });
   }
-  const rewrites = [...decisions.values()].filter(item => item.action === 'rewrite');
+  const rewrites = [...decisions.values()].filter(item => item.action !== 'keep');
   if (rewrites.some(item => !review.quality.has(item.unitId) || review.quality.get(item.unitId)!.verdict === 'UNMET')) {
     throw new SceneExecutionError('RESUME_QUALITY_INVALID', 'resume changes lack independent quality acceptance', 502);
   }
@@ -145,7 +146,8 @@ export function finalizeLocalResumeReview(
     return { unitId: item.unitId, afterText: item.afterText,
       rationale: `${assessment.verdict === 'SUBSTANTIVE' ? '实质优化' : '措辞调整'} · 目标：${review.plans.get(item.unitId)!.goal}\n验收：${assessment.reason}`.slice(0, 4000) };
   });
-  const assembled = assembleResumeUnitEdits(resumeDocument, edits, new Map([...review.plans].map(([id, plan]) => [id, plan.factUnitIds])));
+  const removals = new Set(rewrites.filter(item => item.action === 'remove').map(item => item.unitId));
+  const assembled = assembleResumeUnitEdits(resumeDocument, edits, new Map([...review.plans].map(([id, plan]) => [id, plan.factUnitIds])), removals);
   const result = normalizeResumeOptimizationResult(base, JSON.stringify({
     analysisItems: review.analysisItems, suggestions: assembled.suggestions, factGaps: [...warnings, ...review.factGaps].slice(0, 100),
     kind: 'RESUME_OPTIMIZATION', sourceSnapshotHash, resumeDocument,

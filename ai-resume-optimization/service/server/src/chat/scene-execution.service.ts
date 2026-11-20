@@ -850,6 +850,7 @@ function retainValidResumeDocument(base: Record<string, unknown>, result: Record
       category: AI_RESUME_FACT_GAP_CATEGORIES.includes(gap.category as typeof AI_RESUME_FACT_GAP_CATEGORIES[number]) ? gap.category : 'OTHER',
       description: gap.description,
       relatedBlockId: relatedBlockId && targetIds.has(relatedBlockId) ? relatedBlockId : null,
+      ...('jobFocus' in gap ? { jobFocus: gap.jobFocus } : {}),
     };
     try {
       assertAiSceneExecutionResponse({ ...base, result: { ...withDocument, suggestions: [], factGaps: [...retained, candidate] } });

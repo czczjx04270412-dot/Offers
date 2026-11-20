@@ -1,0 +1,305 @@
+.container {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-color);
+
+  // 下拉菜单样式覆盖
+  :global {
+    .ant-dropdown-menu {
+      padding: 6px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .ant-dropdown-menu-item {
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+
+      &:hover {
+        background-color: #f5f5f5;
+      }
+
+      .anticon {
+        font-size: 16px;
+        margin-right: 8px;
+      }
+    }
+  }
+}
+
+.historyToggle { display: none; }
+.sessionLink { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text-color); font: inherit; font-size: 15px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.sessionLink[aria-current="page"] { color: var(--primary-color); }
+.projectSessionTitle { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.55; }
+.sessionMenu { border: 0; background: transparent; padding: 3px 5px; color: var(--text-secondary); cursor: pointer; border-radius: 5px; }
+.careerHistoryError { padding: 10px; font-size: 12px; color: var(--text-secondary); span { display: block; margin-bottom: 8px; } }
+@media (max-width: 700px) {
+  .careerMode { flex-direction: column; align-items: stretch; position: relative; }
+  .careerMode .historyToggle { display: block; align-self: flex-start; margin: 8px 16px 0; flex-shrink: 0; }
+  .careerMode .left { display: none; }
+  .careerMode .historyOpen { display: flex; position: absolute; z-index: 5; top: 44px; left: 0; bottom: 0; width: 240px; height: auto; box-shadow: 4px 0 16px #0002; }
+}
+
+.left {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 16%;
+  flex-shrink: 0;
+  overflow: auto;
+  height: calc(100dvh - 134px);
+  background-color: var(--bg-chatHistory-color);
+  padding: 10px;
+
+  .newChatWrap {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: center;
+    padding-bottom: 10px;
+    background-color: var(--bg-chatHistory-color);
+  }
+
+  .newChat {
+    box-sizing: border-box;
+    width: 80%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px;
+    color: var(--text-color);
+    border-radius: 25px;
+    background-color: var(--bg-color);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+  }
+
+  .historyChat {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-top: 0;
+    overflow: auto;
+
+    .historyList {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .historyTitle {
+      padding: 0 10px;
+      font-size: 15px;
+      color: #96999f;
+      user-select: none;
+    }
+
+    .historyCard {
+      display: flex;
+      flex-direction: column;
+
+      .renameSessionTitle {
+        width: 90%;
+        border-radius: 10px;
+        padding: 8.5px 9.5px;
+        color: #1d1d1f;
+        background-color: #ECF2FB;
+        font-size: 15px;
+        overflow: hidden; // 超出部分隐藏
+        white-space: nowrap; // 不换行
+        border: 1px solid var(--primary-color);
+        outline: none;
+      }
+
+      .historyItem {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-radius: 10px;
+        padding: 6px 10px;
+        cursor: pointer;
+
+        .historySessionTitle {
+          width: 85%;
+          color: var(--text-color);
+          font-size: 15px;
+          overflow: hidden; // 超出部分隐藏
+          white-space: nowrap; // 不换行
+
+          &.historyActive {
+            color: var(--primary-color);
+          }
+        }
+
+        .historyBtn {
+          padding: 3px 5px;
+          color: var(--text-secondary);
+          font-size: 16px;
+          border-radius: 50%;
+          transition: background 0.3s ease 0s;
+
+          &:hover {
+            background-color: #dcdfe2;
+          }
+        }
+
+        &:hover {
+          background: var(--chat-history-item-hover);
+        }
+
+        &.historyActive {
+          background-color: #ECF2FB;
+        }
+      }
+    }
+  }
+}
+
+.right {
+  width: 84%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 30px;
+
+  .introductory {
+    display: flex;
+    gap: 10px;
+    font-size: 23px;
+    font-weight: 600;
+    color: var(--text-color);
+  }
+
+  .chatBox {
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    width: 60%;
+    height: auto;
+    border: 0.5px solid rgba(197, 196, 196, 0.6);
+    border-radius: 20px;
+    box-shadow: var(--shadow-sm);
+    cursor: text;
+
+    [data-theme="dark"] & {
+      border: none;
+      background: #192645b2;
+    }
+
+    .chatInput {
+      width: 97%;
+      height: auto;
+      overflow: hidden;
+      padding: 5px 10px;
+      border: none;
+      outline: none;
+      resize: none;
+      font-size: 1.0rem;
+      color: var(--text-color);
+      background-color: var(--bg-color);
+      font-family: inherit; // 继承页面主体字体
+
+      [data-theme="dark"] & {
+        border: none;
+        background: #16223D;
+      }
+
+      &::placeholder {
+        color: #636363;
+      }
+    }
+
+    .chatSubmit {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 0 10px;
+      position: relative;
+
+      .chatThinking {
+        border: 1px solid var(--border-color);
+        border-radius: 30px;
+        padding: 5px 10px;
+        cursor: pointer;
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        transition: background-color 0.3s ease;
+        transition-delay: 0s;
+        user-select: none;
+
+        &:hover {
+          background-color: var(--theme-color-hover);
+        }
+
+        &.active {
+          background-color: var(--active-bg);
+          color: var(--accent-color);
+          border-color: var(--accent-color);
+        }
+      }
+
+      .llmMode {
+        font-size: 14px;
+        padding: 5px 10px;
+        border-radius: 5px;
+        color: var(--text-color);
+        cursor: pointer;
+        transition: background 0.2s ease 0s;
+
+        &:hover {
+          background-color: var(--chat-model-hover);
+        }
+      }
+
+      .submitImg {
+        position: absolute;
+        right: 10px;
+        top: 0px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 35px;
+        height: 35px;
+        background: var(--primary-color);
+        border-radius: 50%;
+        font-size: 20px;
+        color: #fff;
+        cursor: pointer;
+
+        &.inputActive {
+          color: #fff;
+          background: #a6bfd3;
+          cursor: not-allowed; // 显示禁止光标
+        }
+      }
+    }
+  }
+}
+
+// 悬浮
+.apikeyConfig {
+  position: fixed;
+  top: 100px;
+  right: 20px;
+  background: var(--primary-color);
+  color: #ffffff;
+  border-radius: 5px;
+  padding: 10px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s ease 0s;
+
+  &:hover {
+    background: var(--primary-color-hover);
+  }
+}

@@ -61,7 +61,9 @@ function buildPrefill(text: string): { prefill: Partial<ResumeData>; needsReview
   let recognizedSections = 0
   for (const line of text.split('\n').map(value => value.trim())) {
     const plain = plainText(line)
-    const heading = plain.match(HEADING)
+    // A printed heading can use tracking that PDF readers expose as spaces.
+    const joined = plain.replace(/\s+/g, '')
+    const heading = (Object.hasOwn(SECTION_NAMES, joined) ? joined : plain).match(HEADING)
     const customHeading = /^#\s+/.test(line) && recognizedSections > 0 && plain.length <= 24
     if (heading || customHeading) {
       const title = heading?.[1] || plain
@@ -160,7 +162,11 @@ export async function readResume(file: File, signal: AbortSignal): Promise<{ par
         signal.throwIfAborted()
         const page = await document.getPage(number)
         const content = await page.getTextContent()
-        const parsed = parsePdfPage(content.items.filter(item => 'str' in item))
+        // Some PDF fonts map ordinary Chinese characters to equivalent Kangxi radicals.
+        const items = content.items.filter(item => 'str' in item).map(item => ({
+          ...item, str: item.str.replace(/[\u2f00-\u2fd5]/gu, char => char.normalize('NFKC')),
+        }))
+        const parsed = parsePdfPage(items)
         paragraphs.push(parsed.text)
         fontSizes.push(parsed.bodySize * 794 / page.getViewport({ scale: 1 }).width)
         page.cleanup()

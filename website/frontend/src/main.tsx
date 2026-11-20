@@ -10,7 +10,14 @@ import '@/shared/styles/index.less'
 import '@/shared/styles/local-preview.css'
 import store, { LOCAL_PREVIEW_USER_ID } from '@/shared/store'
 import { loadUserResumes } from '@resume/store/resumeStore'
+import { registerAutofillProfiles } from '@jobs/autofillProfiles'
+import { createJobAutofillProvider } from '@/app/jobAutofill'
+import { registerGreetingResumeSource } from '@jobs/greetings'
+import { createJobGreetingSource } from '@/app/jobGreetings'
 import AppRoutes from '@/app/routes'
+
+registerAutofillProfiles(createJobAutofillProvider(store.getState, store.subscribe))
+registerGreetingResumeSource(createJobGreetingSource(store.getState))
 
 async function startPreview() {
   localStorage.setItem('userId', LOCAL_PREVIEW_USER_ID)

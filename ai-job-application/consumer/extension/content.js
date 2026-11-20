@@ -6,7 +6,10 @@
   // Remove the old, invalidated listener before installing the replacement.
   const replaced = 'knowvia-jobs-bridge-replaced';
   document.dispatchEvent(new Event(replaced));
-  const commands = new Set(['PING', 'OPEN_BOSS', 'PREPARE', 'FETCH_PAGE', 'FETCH_DETAIL', 'READ_METADATA']);
+  const commands = new Set(['PING', 'OPEN_BOSS', 'OPEN_LIEPIN', 'OPEN_SHIXISENG', 'PREPARE', 'FETCH_PAGE', 'FETCH_DETAIL', 'READ_METADATA',
+    'SEND_GREETING', 'FOCUS_GREETING', 'FINISH_GREETING_BATCH',
+    'READ_BOSS_APPLICATIONS', 'READ_FOLLOWUP', 'CONNECT_FOLLOWUP', 'DISCONNECT_FOLLOWUP', 'ACK_FOLLOWUP', 'OPEN_JOB', 'JOB_OPEN_STATUS', 'FOCUS_JOB',
+    'AUTOFILL_START', 'AUTOFILL_STATUS', 'AUTOFILL_CANCEL', 'AUTOFILL_FOCUS']);
   const receive = async event => {
     const message = event.data;
     if (event.source !== window || event.origin !== location.origin || message?.channel !== 'knowvia-jobs-request'
@@ -17,6 +20,8 @@
     window.postMessage({ channel: 'knowvia-jobs-response', version: 1, id: message.id, ...response }, location.origin);
   };
   window.addEventListener('message', receive);
-  document.addEventListener(replaced, () => window.removeEventListener('message', receive), { once: true });
+  document.addEventListener(replaced, () => {
+    window.removeEventListener('message', receive);
+  }, { once: true });
   window.postMessage({ channel: 'knowvia-jobs-ready', version: 1 }, location.origin);
 })();

@@ -5,18 +5,18 @@ import type { Plugin } from 'vite'
 // Vite's fs.allow/deny comparison is lexical. Resolve physical ancestors before
 // serving so Windows short names, junctions and generated .map URLs cannot turn
 // the workspace package link into a backend source download.
-export function catalogFileBoundary(catalogRoot: string): Plugin {
+export function catalogFileBoundary(...backendRoots: string[]): Plugin {
   const comparable = (value: string) => {
     const normal = value.startsWith('\\\\?\\') ? value.slice(4) : value
     return process.platform === 'win32' ? normal.toLowerCase() : normal
   }
-  const protectedRoot = comparable(realpathSync.native(catalogRoot))
+  const protectedRoots = backendRoots.map(root => comparable(realpathSync.native(root)))
   function isProtected(candidate: string): boolean {
     let ancestor = path.resolve(candidate)
     while (true) {
       try {
         const physical = comparable(realpathSync.native(ancestor))
-        return physical === protectedRoot || physical.startsWith(protectedRoot + path.sep)
+        return protectedRoots.some(root => physical === root || physical.startsWith(root + path.sep))
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code
         if (code !== 'ENOENT' && code !== 'ENOTDIR') return true

@@ -1,0 +1,81 @@
+.page { min-height: 0; height: 100%; flex: 1; }
+.coachHeader {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(0, 2.6fr) minmax(110px, 1fr);
+  align-items: center;
+  width: 100%;
+  min-height: 68px;
+  padding: 8px 16px;
+  gap: 12px;
+  box-sizing: border-box;
+}
+.resumeTitle { grid-column: 2; grid-row: 1; text-align: center; overflow-wrap: anywhere; }
+.score { grid-column: 1; grid-row: 1; width: 100%; max-width: 162px; font-variant-numeric: tabular-nums; }
+.scoreHeading, .scoreCaption { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+.scoreHeading { color: var(--text-color); font-size: 12px; white-space: nowrap; }
+.scoreHeading strong { font-size: 15px; color: var(--primary-color); }
+.scoreHeading small, .scoreCaption { color: var(--text-secondary); font-size: 11px; font-weight: 400; }
+.scoreTrack { position: relative; height: 5px; margin: 4px 0; background: var(--border-color); border-radius: 3px; overflow: hidden; }
+.scoreFill { display: block; height: 100%; background: var(--primary-color); border-radius: inherit; transition: width .45s ease-out; }
+.scoreBaseline { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--bg-color); transform: translateX(-1px); }
+@media (prefers-reduced-motion: reduce) { .scoreFill { transition: none; } }
+.progressRail { position: absolute; z-index: 2; left: 10px; top: 88px; bottom: 12px; width: 42px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.progressCount { color: var(--text-secondary); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.progressMarks { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto; }
+.progressMarks::-webkit-scrollbar { display: none; }
+.progressButton { width: 40px; height: 22px; display: flex; align-items: center; justify-content: flex-start; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.progressMark { display: block; width: 20px; height: 3px; border-radius: 1px; background: #c8cdd3; transition: width .15s ease, background .15s ease; }
+.progressButton[aria-current="step"] .progressMark { width: 28px; background: #7e8793; }
+.progressButton[data-state="confirmed"] .progressMark { background: #2d9864; }
+.progressButton:hover, .progressButton:focus-visible { background: var(--bg-chatHistory-color); outline: 2px solid var(--primary-color); outline-offset: -2px; }
+.progressTooltip { max-width: 320px; line-height: 1.65; color: #fff; }
+.progressTooltip strong { font-size: 12px; }
+.progressTooltip p { margin: 5px 0 0; white-space: normal; overflow-wrap: anywhere; color: inherit; }
+.feedback { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 8px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.65; }
+.page > .feedback { align-self: center; max-width: 92%; }
+.feedback a, .feedback button { color: var(--primary-color); background: transparent; border: 0; padding: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+.actionError { border-left: 3px solid #cd5c52; padding: 4px 10px; margin: 8px 0; color: var(--text-color); font-size: 14px; }
+.jumpToBottom { position: absolute; bottom: 8px; }
+.assistant { width: var(--message-width); }
+.analysis { font-size: 14px; line-height: 1.8; padding-bottom: 8px; }
+.analysis > p { margin: 0 0 6px; }
+.analysis > p > span { color: var(--text-secondary); font-size: 12px; }
+.analysis details { margin: 8px 0; }
+.analysis summary { cursor: pointer; color: var(--text-secondary); }
+.analysis blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid var(--border-color); color: var(--text-secondary); }
+.contextActions { display: flex; gap: 18px; align-items: center; margin-top: 10px; font-size: 12px; }
+.contextActions button, .contextActions a { border: 0; padding: 0; background: transparent; color: var(--text-secondary); font: inherit; text-decoration: none; cursor: pointer; }
+.directionPicker { display: grid; gap: 14px; font-size: 14px; line-height: 1.65; }
+.directionPicker summary { color: var(--primary-color); cursor: pointer; }
+.directionOption { padding: 12px 16px; border: 1px solid var(--border-color); border-radius: 12px; }
+.directionOption p, .directionGroup p { margin: 0 0 8px; }
+.directionGroup { margin-top: 12px; }
+.directionGroup .actions { margin-top: 0; }
+.draft { font-size: 16px; line-height: 1.7; }
+.draft > p { margin-top: 0; }
+.draft blockquote { margin: 14px 0; padding: 12px 18px; border-left: 3px solid #9fb7da; background: var(--bg-chatHistory-color); white-space: pre-wrap; }
+.draft textarea { font-size: 15px; line-height: 1.8; }
+.draft details { color: var(--text-secondary); font-size: 12px; margin-top: 12px; }
+.draft summary, .learning summary { cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.learning { color: var(--text-secondary); font-size: 14px; line-height: 1.8; }
+.learning p { white-space: pre-wrap; }
+.result { padding: 16px 0; font-size: 16px; line-height: 1.8; }
+.resultNote { color: var(--text-secondary); font-size: 12px; }
+.thinking { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--text-secondary); padding: 12px 0; min-height: 32px; }
+.dots { display: flex; gap: 4px; flex-shrink: 0; }
+.dots i { display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--primary-color); animation: pulse 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes pulse { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+.footer { font-size: 12px; font-weight: 300; text-align: center; margin: 5px 0; color: var(--text-secondary); }
+@media (max-width: 700px) {
+  .coachHeader { grid-template-columns: minmax(132px, 34%) minmax(0, 1fr); padding: 6px 12px; gap: 10px; }
+  .resumeTitle { font-size: 14px; }
+  .page { height: auto; }
+  .progressRail { left: 1px; width: 34px; }
+  .progressButton { width: 32px; padding: 0 5px; }
+  .progressMark { width: 14px; }
+  .progressButton[aria-current="step"] .progressMark { width: 22px; }
+  .page .conversation { --message-left: 38px; --message-width: calc(100% - 50px); }
+}

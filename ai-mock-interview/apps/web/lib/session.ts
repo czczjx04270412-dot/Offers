@@ -12,6 +12,7 @@ import { InterviewContextSchema, ScoreCardSchema } from "@deepinterview/shared";
  */
 export const SessionViewSchema = z.object({
   session_id: z.string(),
+  created_at: z.string().nullish(),
   // "no_answers": interview produced no answers; scoring was skipped and no
   // scorecard written, so the report shows an honest empty state (not zeros).
   status: z.enum([

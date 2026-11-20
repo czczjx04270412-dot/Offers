@@ -23,8 +23,8 @@ export async function runLocalResumeReview(document: AiResumeDocument, generate:
   const audit = async (review: ParsedLocalResumeReview) => {
     const candidates = units.flatMap(unit => {
       const decision = review.reviews.get(unit.unitId);
-      return decision?.action === 'rewrite' ? [{ unitId: unit.unitId, goal: planning.plans.get(unit.unitId)!.goal,
-        before: unit.text, after: decision.afterText! }] : [];
+      return decision && decision.action !== 'keep' ? [{ unitId: unit.unitId, goal: planning.plans.get(unit.unitId)!.goal,
+        before: unit.text, after: decision.afterText!, ...(decision.action === 'remove' ? { removal: true } : {}) }] : [];
     });
     if (!candidates.length) return;
     review.quality = parseResumeQuality(await generate('quality', resumeQualityInstruction, { candidates }), candidates);

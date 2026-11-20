@@ -271,6 +271,7 @@ export interface AiResumeFactGap {
   category: AiResumeFactGapCategory;
   description: string;
   relatedBlockId: string | null;
+  jobFocus?: { jdQuote: string; ruleIds: string[]; question: string };
 }
 export interface AiResumeContact { type: 'PHONE' | 'EMAIL' | 'LOCATION' | 'LINK' | 'OTHER'; label: string | null; value: string; }
 export interface AiResumeBullet { blockId: string; text: string; }
@@ -592,9 +593,16 @@ function assertResumeOptimizationResult(value: Record<string, unknown>): void {
   const relatedFactTargets = new Set<string>();
   const factGapIds = new Set<string>();
   for (const gap of value.factGaps) {
-    if (!isRecord(gap) || !exactKeys(gap, ['factGapId', 'category', 'description', 'relatedBlockId']) || !safeContractId(gap.factGapId)
+    if (!isRecord(gap) || !exactKeys(gap, ['factGapId', 'category', 'description', 'relatedBlockId', ...('jobFocus' in gap ? ['jobFocus'] : [])]) || !safeContractId(gap.factGapId)
       || factGapIds.has(gap.factGapId) || !enumValue(gap.category, AI_RESUME_FACT_GAP_CATEGORIES) || !isBoundedText(gap.description, 1, 4_000)
       || (gap.relatedBlockId !== null && (!safeContractId(gap.relatedBlockId) || !targets.has(gap.relatedBlockId)))) throw new AiSceneContractError('invalid resume fact gap');
+    if ('jobFocus' in gap) {
+      const focus = gap.jobFocus;
+      if (!isRecord(focus) || !exactKeys(focus, ['jdQuote', 'ruleIds', 'question'])
+        || !isBoundedText(focus.jdQuote, 1, 3000) || !isBoundedText(focus.question, 1, 400)
+        || !Array.isArray(focus.ruleIds) || focus.ruleIds.length > 5
+        || focus.ruleIds.some(id => typeof id !== 'string' || !/^(?:PM|DEV|OPS)-\d{2}$/u.test(id))) throw new AiSceneContractError('invalid resume fact gap');
+    }
     factGapIds.add(gap.factGapId);
     if (typeof gap.relatedBlockId === 'string') relatedFactTargets.add(gap.relatedBlockId);
   }
@@ -605,7 +613,8 @@ function assertResumeOptimizationResult(value: Record<string, unknown>): void {
       || !safeContractId(suggestion.suggestionId) || suggestionIds.has(suggestion.suggestionId)
       || !enumValue(suggestion.category, AI_RESUME_SUGGESTION_CATEGORIES) || !safeContractId(suggestion.targetBlockId) || target === undefined
       || !enumValue(suggestion.targetField, AI_RESUME_SUGGESTION_TARGET_FIELDS)
-      || !isBoundedText(suggestion.beforeText, 0, 30_000) || !isBoundedText(suggestion.afterText, 1, 30_000)
+      || !isBoundedText(suggestion.beforeText, 0, 30_000)
+      || !isBoundedText(suggestion.afterText, suggestion.targetField === 'BODY' && suggestion.beforeText ? 0 : 1, 30_000)
       || !isBoundedText(suggestion.rationale, 1, 4_000) || typeof suggestion.factGap !== 'boolean'
       || resumeTargetText(target, suggestion.targetField) !== suggestion.beforeText
       || (suggestion.factGap && !relatedFactTargets.has(suggestion.targetBlockId))) throw new AiSceneContractError('invalid resume suggestion');

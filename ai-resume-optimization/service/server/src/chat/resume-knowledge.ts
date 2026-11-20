@@ -57,6 +57,7 @@ export interface ResumeKnowledgeSelection {
     ruleIds: string[];
   }>;
   instruction: string;
+  ruleCards?: { id: string; title: string; content: string }[];
 }
 
 const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
@@ -103,6 +104,7 @@ export class LocalResumeKnowledge {
     const status = !jd.trim() ? 'missing-jd' : candidates.length > 1 ? 'ambiguous' : candidates.length ? 'matched' : 'unmatched';
     const roles: ResumeKnowledgeSelection['roles'] = [];
     const contexts: string[] = [];
+    const ruleCards: NonNullable<ResumeKnowledgeSelection['ruleCards']> = [];
     for (const document of candidates) {
       const applicableDirections = document.directions.filter(direction => aiRelevant || !/\bai\b/iu.test(direction.name));
       const directions = applicableDirections.map(direction => ({ direction,
@@ -119,6 +121,7 @@ export class LocalResumeKnowledge {
         .filter((rule, index, all) => all.findIndex(item => item.id === rule.id) === index);
       roles.push({ id: document.definition.id, documentId: `ROLE-${document.definition.prefix}`, sourceFile: document.definition.fileName,
         version: document.version, hash: document.hash, directions: directions.map(direction => direction.name), ruleIds: selected.map(rule => rule.id) });
+      ruleCards.push(...selected.map(({ id, title, content }) => ({ id, title, content })));
       contexts.push([
         `## ${document.definition.label}岗位参考 · ROLE-${document.definition.prefix} · ${document.version}`,
         directions.length ? `### JD 对应方向\n${directions.map(direction => direction.content).join('\n')}` : 'JD 未明确细分方向，逐项核对实际任务。',
@@ -133,7 +136,7 @@ export class LocalResumeKnowledge {
         : status === 'missing-jd' ? '未找到明确的 JD 字段或标记段落。仅按已知事实作通用检查，并提示补充目标岗位要求。'
           : 'JD 与现有三类岗位知识没有明确对应。按 STAR 和已有事实作通用检查，岗位专属结论需要补充适用规则。';
     return {
-      status, revision: this.revision, roles,
+      status, revision: this.revision, roles, ruleCards,
       instruction: [
         '# 本地岗位知识与 STAR 编辑方法',
         '这些是编辑参考。候选人事实证据取自输入简历及用户确认材料。规则编号可用于解释建议依据，输出严格遵循执行契约。',
@@ -145,6 +148,20 @@ export class LocalResumeKnowledge {
 
   instructionFor(messages: readonly AiSceneMessage[]): string {
     return this.select(extractResumeJobDescription(messages)).instruction;
+  }
+
+  forDirection(role: string, references: string[]) {
+    const document = this.documents.find(item => item.definition.id === role);
+    if (!document || !references.length) return undefined;
+    const directions = references.map(name => document.directions.find(direction => direction.name === name));
+    if (directions.some(direction => !direction)) return undefined;
+    return {
+      guidance: directions.map(direction => {
+        const [name, , evidence, validation] = direction!.content.split('|').slice(1, -1).map(cell => cell.trim());
+        return `${name}：${evidence}。可验证的产物：${validation}。`;
+      }),
+      ruleCards: document.rules.map(({ id, title, content }) => ({ id, title, content })),
+    };
   }
 }
 

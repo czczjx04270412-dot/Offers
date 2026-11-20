@@ -1,5 +1,19 @@
 # T04 依赖与隔离审查记录
 
+## 2026-11-11 T10增补
+
+附件模块精确依赖为ExcelJS4.4.0、PDF.js6.5.438和saxes5.0.1。ExcelJS的uuid通过根override固定11.1.1，实际加载版本和package-lock一致，修复本次新增链的两项moderate审计告警。生命周期脚本在安装过程中禁用。
+
+原npm11.6.2的工作区link override传播及隐藏锁元数据造成实际安装树与声明失真，经官方npm11.18.0固定包完整性和修复代码复核后，以临时工具读取真实安装树并按主锁校准。项目已声明npm>=11.18.0和packageManager固定版本。原有锁条目的版本变化数为0。
+
+本轮新增执行路径的已知审计告警为0。主项目原有8条告警仍在，包含@babel/core低危及lodash-es、nanoid、postcss、react-router、rollup、source-map-js、vite高危，相关锁条目与本轮安装前一致。这些项记录在本轮root-audit-final.json，生产部署验收按主方案3.5及T22继续闭合。
+
+独立源码review发现并修复workspace源码读取越界、ZIP Unicode Path及XML语义预检绕过、CDATA/命名空间原句丢失、child结果契约与损坏状态误分类。解析器按真实依赖逐包授权，拒绝workspace及optional native目录，禁用addon与字符串代码生成，环境变量采用白名单。Node24文件权限与容器网络、RSS和进程边界共同提供当前运行约束。
+
+实际验收包含最终Linux16/16、UID1000、全部cap为0、NoNewPrivs=1、768MiB cgroup内存、1CPU、96PIDs、外网/元数据地址/DNS访问拒绝，正常CLI check的strace记录无INET socket或connect调用。批处理强杀及成功后子进程资源0。首次Windows绑定目录叠加strace的超时记录保留，常规回归使用已审依赖的Linux只读卷，独立strace覆盖正常CLI，生产超时上限沿用既定配置。
+
+完整材料位于outputs/catalog-mainline-next-2026-11-11，包含原始锁基线、供应链审查、初审及修复、代码与规格review、运行profile、trace摘要、数据库及CLI回执。此处记录当前本地T10范围。
+
 T06 补充：Tencent 适配器和受控 HTTP 使用 Node 标准库，没有新增依赖。正式网络路径不调用 got-scraping/sendRequest；使用独立 Agent、固定 TLS 校验、经 DNS 验证并绑定的 IPv4，以及连接实际地址核验。实现与回归边界见 [tencent-adapter.md](tencent-adapter.md)；T06 独立审查和实际隔离记录由主任务另行补充，本段不扩张下文 T04 的已验证范围。
 
 日期：2026-11-09。状态：依赖研究及首次隔离验证已完成；T04 整体验收见 reviews/T04.md。

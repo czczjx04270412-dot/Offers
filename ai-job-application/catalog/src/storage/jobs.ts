@@ -34,6 +34,7 @@ function jobData(job: Job) {
     detailUrl: job.detailUrl, applyUrl: job.applyUrl, applicationMethod: job.applicationMethod,
     locationRaw: job.locationRaw, cityCodes: job.cityCodes ?? [],
     educationRaw: job.educationRaw, minimumDegree: job.minimumDegree ?? null,
+    reviewedMetadata: nullableJson(job.reviewedMetadata),
     salaryRaw: job.salaryRaw, salary: nullableJson(job.salary),
     publishedAt: nullableJson(job.publishedAt), sourceUpdatedAt: nullableJson(job.sourceUpdatedAt),
     deadlineAt: nullableJson(job.deadlineAt),
@@ -55,6 +56,7 @@ export function storedJob(row: JobRow): StoredJob {
       cityCodes: fields.cityCodes.length ? fields.cityCodes : undefined,
       minimumDegree: fields.minimumDegree ?? undefined,
       salary: fields.salary ?? undefined,
+      reviewedMetadata: fields.reviewedMetadata ?? undefined,
       firstSeenAt: fields.firstSeenAt.toISOString(), lastSeenAt: fields.lastSeenAt.toISOString(),
       lastVerifiedAt: fields.lastVerifiedAt?.toISOString() ?? null,
       closedAt: fields.closedAt?.toISOString() ?? null,
@@ -98,7 +100,8 @@ async function writeJob(client: PrismaClient, sourceInput: unknown, jobInput: un
       }
       await tx.source.update({ where: { id: source.sourceId }, data: sourceData(source) });
       const previous = existing ? storedJob(existing).job : null;
-      const next = merge && previous ? mergeJobSnapshots(previous, job) : job;
+      const observed = JobSchema.parse({ ...job, reviewedMetadata: job.reviewedMetadata ?? previous?.reviewedMetadata });
+      const next = merge && previous ? mergeJobSnapshots(previous, observed) : observed;
       const outcome = previous === null ? 'inserted' : sameJobContent(previous, next) ? 'duplicate' : 'updated';
       const data = jobData(JobSchema.parse(next));
       data.firstSeenAt = firstSeenAt;

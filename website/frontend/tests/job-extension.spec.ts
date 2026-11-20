@@ -1,14 +1,21 @@
 import { chromium, expect, test } from '@playwright/test'
+import { expectCompletedDetails } from './read-job-diagnostics'
 import { mkdtemp, rm, readFile, cp, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 // The extension is plain JS so it can be loaded unpacked without a build step.
 import { authorizedSender, searchParameters, detailParameters } from '../../../ai-job-application/consumer/extension/protocol.js'
 import { selectSearchTab } from '../../../ai-job-application/consumer/extension/connection.js'
 import { createUpdater } from '../../../ai-job-application/consumer/extension/updates.js'
-import { readBossDetail } from '../../../ai-job-application/consumer/extension/detail.js'
+import { parseBossDocument } from '../../../ai-job-application/consumer/extension/detail.js'
 import { applyJobDetails, normalizeJob } from '../../../ai-job-application/consumer/src/model'
-import { readRenderedMetadata } from '../../../ai-job-application/consumer/extension/rendered.js'
+
+// Replay the original modules so Playwright's transformed import bindings do
+// not become unresolved variables when this code runs inside the browser.
+const detailModules = ['platform-access.js', 'boss-access.js', 'detail.js'].map(name => readFileSync(path.resolve(import.meta.dirname,
+  '../../../ai-job-application/consumer/extension', name), 'utf8').replace(/^import .*\r?\n/gm, '').replace(/^export /gm, '')).join('\n')
+const detailScript = (params: unknown) => `(async () => { ${detailModules}; return readBossDetail(${JSON.stringify(params)}, parseBossDocument); })()`
 
 test('后台MCP观察到的校招节点结构回放，拆分span仍能提取毕业时间和截止日期', async ({ page }) => {
   // Replays the platform text observed through MCP using synthetic nested spans.
@@ -26,7 +33,7 @@ test('后台MCP观察到的校招节点结构回放，拆分span仍能提取毕�
       </p></div><aside>推荐岗位：毕业时间：2028年</aside><p>公司成立日期：2023-07-05</p>`,
   }))
   await page.goto('https://www.zhipin.com/web/geek/job')
-  const result = await page.evaluate(readBossDetail, { jobId, securityId: 'synthetic' })
+  const result = await page.evaluate(detailScript({ jobId, securityId: 'synthetic' }))
   expect(result).toMatchObject({ graduateYear: '毕业时间：2026年', applicationDeadline: '2026.10.31' })
   const job = normalizeJob({ encryptJobId: jobId, jobName: '合成校招岗位', jobExperience: '在校/应届' })!
   expect(applyJobDetails(job, result)).toMatchObject({ graduate_year: '2026', deadline: '2026-10-31' })
@@ -42,26 +49,27 @@ test('详情失败保留HTTP状态和业务码，不把不同错误统一判成�
   })
   await page.goto('https://www.zhipin.com/web/geek/job')
   const params = { jobId: 'diagnostic-fixture', securityId: 'secret-fixture-not-for-error-output' }
-  const limited = await page.evaluate(readBossDetail, params)
-  expect(limited.error).toContain('HTTP 429')
-  expect(limited.error).toContain('请求过于频繁')
+  const limited = await page.evaluate(detailScript(params))
+  expect(limited.error).toContain('请求较频繁')
+  expect(limited.platformAccess).toEqual({ state: 'rate_limited', httpStatus: 429 })
   response = { status: 200, contentType: 'application/json', body: JSON.stringify({ code: 37, message: 'synthetic denial', zpData: { privateData: 'must-not-leak' } }) }
-  const denied = await page.evaluate(readBossDetail, params)
-  expect(denied.error).toContain('HTTP 200')
-  expect(denied.error).toContain('业务码 37')
+  const denied = await page.evaluate(detailScript(params))
+  expect(denied.error).toContain('检查网络或平台提示')
+  expect(denied.platformAccess).toEqual({ state: 'unavailable', httpStatus: 200, businessCode: 37 })
+  expect(denied.error).not.toMatch(/HTTP|业务码|200|37/)
   expect(JSON.stringify(denied)).not.toContain('must-not-leak')
   expect(JSON.stringify(denied)).not.toContain(params.securityId)
   response.body = JSON.stringify({ code: 37, message: '您的环境存在异常.' })
-  const environment = await page.evaluate(readBossDetail, params)
-  expect(environment.error).toContain('访问环境异常')
-  expect(environment.error).toContain('业务码 37')
-  expect(environment.error).not.toContain('登录')
+  const environment = await page.evaluate(detailScript(params))
+  expect(environment.error).toContain('查看提示')
+  expect(environment.platformAccess).toEqual({ state: 'verification_required', httpStatus: 200, businessCode: 37 })
+  expect(environment.error).not.toMatch(/HTTP|业务码|200|37/)
   expect(attempts).toHaveLength(3)
 })
 
 test('详情接口已给出缺失字段时省略HTML，补充页明确拒绝时返回暂停', async ({ page }) => {
   await page.route('https://www.zhipin.com/web/geek/job', route => route.fulfill({ contentType: 'text/html', body: '<h1>合成搜索页</h1>' }))
-  let job = { encryptId: 'metadata-fixture', graduateYear: 2027, applicationDeadline: '2027-06-30' }
+  let job = { encryptId: 'metadata-fixture', graduateYear: 2027, applicationDeadline: '2027-06-30', postDescription: '合成岗位正文。' }
   let htmlStatus = 429, htmlBody = 'limited', htmlRequests = 0
   await page.route('https://www.zhipin.com/wapi/zpgeek/job/detail.json*', route => route.fulfill({ json: { code: 0, zpData: { jobInfo: job } } }))
   await page.route('https://www.zhipin.com/job_detail/metadata-fixture.html*', route => {
@@ -70,38 +78,36 @@ test('详情接口已给出缺失字段时省略HTML，补充页明确拒绝时�
   })
   await page.goto('https://www.zhipin.com/web/geek/job')
   const params = { jobId: 'metadata-fixture', securityId: 'synthetic' }
-  const complete = await page.evaluate(readBossDetail, params)
+  const complete = await page.evaluate(detailScript(params))
   expect(complete).toMatchObject({ graduateYear: 2027, applicationDeadline: '2027-06-30' })
   expect(htmlRequests).toBe(0)
   job = { ...job, applicationDeadline: '' }
-  expect(await page.evaluate(readBossDetail, params)).toMatchObject({ error: expect.stringContaining('HTTP 429') })
+  expect(await page.evaluate(detailScript(params))).toMatchObject({ postDescription: '合成岗位正文。', graduateYear: 2027,
+    detailWarning: expect.stringContaining('请求较频繁'), detailAccess: { state: 'rate_limited', httpStatus: 429 } })
   expect(htmlRequests).toBe(1)
   htmlStatus = 200; htmlBody = '<h1>请完成验证</h1>'
-  expect(await page.evaluate(readBossDetail, params)).toMatchObject({ error: expect.stringContaining('已暂停读取') })
+  expect(await page.evaluate(detailScript(params))).toMatchObject({ postDescription: '合成岗位正文。',
+    detailWarning: expect.stringContaining('已暂停读取'), detailAccess: { state: 'verification_required' } })
   expect(htmlRequests).toBe(2)
-  const knownDeadline = await page.evaluate(readBossDetail, { ...params, needsDeadline: false })
+  const knownDeadline = await page.evaluate(detailScript({ ...params, needsDeadline: false }))
   expect(knownDeadline).toMatchObject({ graduateYear: 2027 })
   expect(htmlRequests).toBe(2)
 })
 
-test('渲染页面核验只读取当前岗位区域，缺失字段与验证跳转分别处理', async ({ page }) => {
-  await page.route('https://www.zhipin.com/**', route => route.fulfill({ contentType:'text/html; charset=utf-8', body:`
-    <h1>合成岗位</h1><section class="job-detail-section"><h3>职位描述</h3>
-      <p class="school-job-sec"><span>毕业时<span style="display:none">来自BOSS直聘</span>间：2026年</span><span>招聘截止日期：2026.10.31</span></p>
-      <div class="job-sec-text">面向2026届学生。</div>
-    </section><aside>推荐岗位：毕业时间：2028年</aside>` }))
-  await page.goto('https://www.zhipin.com/job_detail/rendered-fixture.html')
-  const result = await page.evaluate(readRenderedMetadata, {jobId:'rendered-fixture'})
-  expect(result).toMatchObject({graduateYear:'毕业时间：2026年',applicationDeadline:'2026.10.31',postDescription:'面向2026届学生。'})
+test('BOSS静态元数据只解析当前岗位，不执行脚本或读取推荐岗位', async ({ page }) => {
+  await page.goto('http://127.0.0.1:5197/')
+  const html = `<h1>合成岗位</h1><section class="job-detail-section">
+    <p class="school-job-sec"><span>毕业时<span style="display:none">来自BOSS直聘</span>间：2026年</span><span>招聘截止日期：2026.10.31</span></p>
+    </section><aside>推荐岗位：毕业时间：2028年</aside><script>window.remoteExecuted=true</script>`
+  const result = await page.evaluate(parseBossDocument, { html, jobId: 'metadata-fixture' })
+  expect(result).toMatchObject({ graduateYear: '毕业时间：2026年', applicationDeadline: '2026.10.31' })
   expect(JSON.stringify(result)).not.toContain('2028')
-  await page.locator('.school-job-sec').evaluate(element => { element.textContent = '' })
-  expect(await page.evaluate(readRenderedMetadata, {jobId:'rendered-fixture'})).toEqual({pending:true})
-  await page.locator('.school-job-sec').evaluate(element => element.remove())
-  expect(await page.evaluate(readRenderedMetadata, {jobId:'rendered-fixture'})).toEqual({pending:true})
-  expect(await page.evaluate(readRenderedMetadata, {jobId:'rendered-fixture',allowMissingMetadata:true}))
-    .toMatchObject({graduateYear:'',applicationDeadline:'',postDescription:'面向2026届学生。'})
-  await page.goto('https://www.zhipin.com/web/user/')
-  expect(await page.evaluate(readRenderedMetadata, {jobId:'rendered-fixture'})).toMatchObject({error:expect.stringContaining('已暂停读取')})
+  expect(await page.evaluate(() => (window as any).remoteExecuted)).toBeUndefined()
+  const structured = await page.evaluate(parseBossDocument, { jobId: 'metadata-fixture', html: `<h1>岗位</h1>
+    <script type="application/ld+json">{"@type":"JobPosting","url":"https://www.zhipin.com/job_detail/metadata-fixture.html","validThrough":"2027-06-30","datePosted":"2026-11-12"}</script>` })
+  expect(structured).toMatchObject({ applicationDeadline: '2027-06-30', publishTime: '2026-11-12' })
+  expect(await page.evaluate(parseBossDocument, { html: '<p>请完成安全验证</p>', jobId: 'metadata-fixture' }))
+    .toMatchObject({ error: expect.stringContaining('已暂停读取') })
 })
 
 test('BOSS 连接识别独立打开的搜索页，隔离隐身、其他官网会话和非搜索页面', () => {
@@ -150,7 +156,7 @@ test('扩展边界：只接受本地官网顶层页面，不能传入任意 URL 
   expect(detailParameters({ jobId: 'valid-id', securityId: 'test', url: 'https://evil.example' })).toEqual({ jobId: 'valid-id', securityId: 'test' })
 })
 
-test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连接和搜索', async () => {
+test('真实扩展后台链路：关闭BOSS后读取，保留并发、缓存、更新与失败保护', async () => {
   test.setTimeout(90_000)
   const sourceExtension = path.resolve(import.meta.dirname, '../../../ai-job-application/consumer/extension')
   const profile = await mkdtemp(path.join(os.tmpdir(), 'knowvia-extension-test-'))
@@ -165,18 +171,22 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
   })
   try {
     const manifest = JSON.parse(await readFile(path.join(extension, 'manifest.json'), 'utf8'))
-    expect(manifest.permissions).toEqual(['scripting'])
+    expect(manifest.permissions).toEqual(['scripting', 'storage', 'alarms'])
+    expect(manifest.incognito).toBe('split')
     const requests: string[] = []
+    const listParameters: URLSearchParams[] = []
     let listDenied = false
-    let holdDetails = false
-    let releaseDetail: (() => void) | undefined
-    let dynamicMetadata = false
+    let holdList = false
+    let releaseList: (() => void) | undefined
     let backgroundMetadataVisits = 0
-    let foregroundDuringMetadata = ''
     await context.route('https://www.zhipin.com/**', async route => {
       const url = route.request().url()
       requests.push(url)
       if (url.includes('/wapi/zpgeek/search/joblist.json')) {
+        if (holdList) await new Promise<void>(resolve => { releaseList = resolve })
+        expect(route.request().method()).toBe('POST')
+        expect(route.request().headers()['content-type']).toBe('application/x-www-form-urlencoded')
+        listParameters.push(new URLSearchParams(route.request().postData() || ''))
         if (listDenied) {
           await route.fulfill({ json: { code: 37, message: '您的环境存在异常.' } })
           return
@@ -187,26 +197,10 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
           { encryptJobId: 'non-intern', jobName: 'AI产品经理（有实习经历优先）', jobType: 0, brandName: '不应出现的全职企业', jobDegree: '本科' },
         ] } } })
       } else if (url.includes('/wapi/zpgeek/job/detail.json')) {
-        if (holdDetails) await new Promise<void>(resolve => { releaseDetail = resolve })
         await route.fulfill({ json: { code: 0, zpData: { jobInfo: { encryptId: 'extension-fixture', jobType: 4,
           postDescription: '用户研究，产品规划，每周4天。', jobStatusDesc: '最新', privateAccountData: 'must-not-leak' }, bossInfo: { activeTimeDesc: '今日活跃' } } } })
       } else if (url.includes('/job_detail/extension-fixture.html')) {
-        if (dynamicMetadata && !route.request().isNavigationRequest()) {
-          await route.fulfill({contentType:'text/html',body:'<h1>AI产品经理</h1><section class="job-detail-section"><div class="job-sec-text">合成岗位职责。</div></section>'})
-          return
-        }
-        if (dynamicMetadata && route.request().isNavigationRequest()) {
-          backgroundMetadataVisits++
-          foregroundDuringMetadata = await page.evaluate(() => document.visibilityState)
-          await route.fulfill({ contentType:'text/html; charset=utf-8', body:`<h1>AI产品经理</h1>
-            <section class="job-detail-section"><div class="job-sec-text">合成岗位职责。</div></section>
-            <script>setTimeout(() => {
-              const school = document.createElement('p'); school.className = 'school-job-sec';
-              school.textContent = '毕业时间：2027年 招聘截止日期：2027.06.30';
-              document.querySelector('.job-detail-section').prepend(school);
-            }, 1000)</script>` })
-          return
-        }
+        if (route.request().isNavigationRequest()) backgroundMetadataVisits++
         await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<h1>AI产品经理</h1>
           <div class="job-detail-section"><p class="school-job-sec"><span>毕业时间：2027年</span><span>招聘截止日期：2027.06.30</span></p></div>
           <script type="application/ld+json">{"@id":"https://www.zhipin.com/job_detail/extension-fixture.html","upDate":"2026-11-06T20:05:39"}</script>
@@ -218,20 +212,19 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
     await existingBoss.goto('https://www.zhipin.com/web/geek/job')
     const firstWebsite = await context.newPage()
     await firstWebsite.goto('http://127.0.0.1:5197/applications?source=boss')
-    await expect(firstWebsite.getByText('当前浏览器已连接', { exact: true })).toBeVisible()
+    await expect(firstWebsite.getByText('助手已连接，平台状态待确认', { exact: true })).toBeVisible()
     await firstWebsite.close()
     const page = await context.newPage()
     await page.goto('http://127.0.0.1:5197/applications?source=boss')
-    await expect(page.getByText('当前浏览器已连接', { exact: true })).toBeVisible()
+    await expect(page.getByText('助手已连接，平台状态待确认', { exact: true })).toBeVisible()
     await expect.poll(() => context.pages().filter(tab => tab.url().startsWith('https://www.zhipin.com/')).length).toBe(1)
     await page.getByLabel('岗位或公司关键词').fill('AI产品经理实习')
     await page.getByRole('combobox', { name: '学历要求', exact: true }).selectOption('本科')
     await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
     await expect(page.getByRole('table').getByText('合成测试企业')).toBeVisible()
     await expect(page.getByRole('table').getByRole('link', { name: '前往 BOSS', exact: true })).toHaveAttribute('href', /job_detail\/extension-fixture\.html\?securityId=fixture-security&lid=fixture-lid$/)
-    const request = requests.find(url => url.includes('/wapi/'))!
-    expect(new URL(request).searchParams.get('degree')).toBe('203')
-    expect(new URL(request).searchParams.get('jobType')).toBe('1902')
+    expect(listParameters[0].get('degree')).toBe('203')
+    expect(listParameters[0].get('jobType')).toBe('1902')
     await expect(page.getByRole('group', { name: '招聘类型' }).getByRole('button', { name: '实习', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('table')).not.toContainText('不应出现的全职企业')
     await expect(page.getByRole('button', { name: '补全本页详情' })).toHaveCount(0)
@@ -241,10 +234,11 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
     await expect(page.getByRole('table')).not.toContainText('2028')
     await expect(page.getByRole('table')).not.toContainText('2026/11/6')
     await expect(page.getByRole('table')).not.toContainText('2020/1/1')
-    await expect(page.getByText('全部 1 个岗位详情已自动读取', { exact: false })).toBeVisible()
+    await expectCompletedDetails(page, 1)
     await expect(page.locator('body')).not.toContainText('must-not-leak')
     const boss = context.pages().find(tab => tab.url().startsWith('https://www.zhipin.com/'))!
-    expect(new URL(boss.url()).searchParams.get('query')).toBe('AI产品经理实习')
+    expect(boss.url()).toBe('https://www.zhipin.com/web/geek/job')
+    await boss.close()
     await page.screenshot({ path: '../.local-preview/job-search-extension-desktop.png', fullPage: true })
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole('article')).toContainText('2027届')
@@ -252,22 +246,22 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
     await expect(page.getByRole('article')).toContainText('2027-06-30')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: '../.local-preview/job-search-details-mobile.png', fullPage: true })
-    dynamicMetadata = true
-    await page.bringToFront()
-    await page.getByRole('button', {name:'搜索岗位',exact:true}).click()
-    await expect(page.getByText('全部 1 个岗位详情已自动读取',{exact:false})).toBeVisible({timeout:15000})
+    // Closing every platform tab still permits another complete read.
+    const pagesBeforeRefresh = listParameters.length
+    await page.getByRole('button', {name:'读取最新',exact:true}).click()
+    await expect.poll(() => listParameters.length).toBe(pagesBeforeRefresh + 1)
+    await expect(page.getByRole('button', {name:'停止读取',exact:true})).toHaveCount(0)
+    await expectCompletedDetails(page, 1, 15000)
     await expect(page.getByRole('article')).toContainText('2027届')
-    expect(backgroundMetadataVisits).toBe(1)
-    expect(foregroundDuringMetadata).toBe('visible')
-    await expect.poll(()=>context.pages().filter(tab=>tab.url().startsWith('https://www.zhipin.com/')).length).toBe(1)
-    dynamicMetadata = false
+    expect(backgroundMetadataVisits).toBe(0)
+    expect(context.pages().filter(tab=>tab.url().startsWith('https://www.zhipin.com/'))).toHaveLength(0)
     // Two website tabs share a browser profile. A second search must not navigate
-    // the first task's BOSS page while its detail request is still running.
+    // the first task's BOSS page while its list request is still running.
     const otherWebsite = await context.newPage()
     await otherWebsite.goto('http://127.0.0.1:5197/applications?source=boss')
-    holdDetails = true
-    await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
-    await expect.poll(() => Boolean(releaseDetail)).toBe(true)
+    holdList = true
+    await page.getByRole('button', { name: '读取最新', exact: true }).click()
+    await expect.poll(() => Boolean(releaseList)).toBe(true)
     const conflict = await otherWebsite.evaluate(() => new Promise<{ ok: boolean; error?: string }>(resolve => {
       const id = crypto.randomUUID()
       const receive = (event: MessageEvent) => {
@@ -279,8 +273,9 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
         payload: { keyword: '第二个搜索任务', city: '100010000', page: 1 } }, location.origin)
     }))
     expect(conflict).toMatchObject({ ok: false, error: expect.stringContaining('另一个 Knowvia 页面正在读取') })
-    holdDetails = false; releaseDetail!()
-    await expect(page.getByText('全部 1 个岗位详情已自动读取', { exact: false })).toBeVisible()
+    holdList = false; releaseList!()
+    await expect(page.getByRole('button', {name:'停止读取',exact:true})).toHaveCount(0)
+    await expectCompletedDetails(page, 1)
     await otherWebsite.close()
     // Update the test-owned unpacked copy. No browser click/reload or website refresh.
     const nextVersion = manifest.version.replace(/\d+$/, (patch: string) => String(Number(patch) + 1))
@@ -309,9 +304,28 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
     expect(replies[0]).toMatchObject({ ok: true, data: { version: nextVersion } })
     listDenied = true
     const previousDetails = requests.filter(url => url.includes('/wapi/zpgeek/job/detail.json')).length
-    await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
-    await expect(page.getByText('业务码 37', { exact: false })).toBeVisible()
+    await page.getByRole('button', { name: '读取最新', exact: true }).click()
+    await expect(page.getByText('请在 BOSS 查看访问提示。', { exact: false })).toBeVisible()
+    await expect(page.getByText('BOSS 访问受限，请查看平台提示', { exact: true })).toBeVisible()
+    await expect(page.locator('main')).not.toContainText('业务码')
+    await expect(page.locator('main')).not.toContainText('HTTP')
     expect(requests.filter(url => url.includes('/wapi/zpgeek/job/detail.json'))).toHaveLength(previousDetails)
+    const dialog = page.getByRole('dialog', { name: '请前往 BOSS 完成安全验证' })
+    await expect(dialog).toBeVisible()
+    const searchTab = await context.newPage()
+    await searchTab.goto('https://www.zhipin.com/web/geek/job')
+    const challenge = await context.newPage()
+    await challenge.goto('https://www.zhipin.com/web/passport/zp/security.html')
+    await page.bringToFront()
+    const pageCount = context.pages().length
+    const requestsBeforeVerify = listParameters.length
+    await dialog.getByRole('button', { name: '前往 BOSS 验证' }).click()
+    await expect(dialog).toBeHidden()
+    const worker = context.serviceWorkers().at(-1)!
+    await expect.poll(() => worker.evaluate(async () => (await (globalThis as any).chrome.tabs.query({ active: true }))[0]?.url))
+      .toBe(challenge.url())
+    expect(context.pages()).toHaveLength(pageCount)
+    expect(listParameters).toHaveLength(requestsBeforeVerify)
   } finally {
     await context.close()
     // Only the new test-owned temporary directory; no user browser profile is touched.

@@ -5,6 +5,7 @@ export function publicJobSummary(id: string, job: Job, source: SourceConfig): Ca
   return { id, sourceId: job.sourceId, sourceKind: source.kind,
     company: job.company, title: job.title, employmentType: job.employmentType, recruitmentChannel: job.recruitmentChannel,
     locationRaw: job.locationRaw, cityCodes: job.cityCodes ?? [], educationRaw: job.educationRaw,
+    ...(job.reviewedMetadata ? { reviewedMetadata: job.reviewedMetadata } : {}),
     minimumDegree: job.minimumDegree ?? null, salaryRaw: job.salaryRaw, salary: job.salary ?? null,
     publishedAt: job.publishedAt, sourceUpdatedAt: job.sourceUpdatedAt, deadlineAt: job.deadlineAt,
     recruitmentStatus: job.recruitmentStatus, lastVerifiedAt: job.lastVerifiedAt! };

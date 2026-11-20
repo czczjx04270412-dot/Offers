@@ -4,11 +4,13 @@ import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { changedContent, contentFingerprint, optimizeResume } from '@resume/api/resume-optimization'
 import { matchResume } from '@resume/api/resume-match'
+import { createCareerTask } from '@learning/api/career'
+import { createResumeSnapshot } from '@resume/api/resume-ai-document'
 import store from '@/shared/store'
 import { useAppDispatch, useAppSelector } from '@/shared/store/hooks'
 import { replaceResume, setActiveResume, setActiveSection } from '@resume/store/resumeStore'
 import { confirmOptimization, resetOptimizationResult, setOptimizationJob, setOptimizationMatch, setOptimizationResult, type CompletedOptimization } from '@resume/store/optimizationStore'
-import JobMatchPanel from '@resume/pages/JobMatchPanel'
+import JobMatchDialog from '@resume/pages/JobMatchDialog'
 import OptimizationReview from '@resume/pages/OptimizationReview'
 import PreviewPanel from '@resume/components/PreviewPanel'
 import styles from '@resume/pages/OptimizePage.module.less'
@@ -22,32 +24,42 @@ export default function OptimizePage() {
   const completed = session?.completed
   const jobDescription = session?.jobDescription || ''
   const [busy, setBusy] = useState(false)
-  const [matching, setMatching] = useState(false)
+  const [openingGeneral, setOpeningGeneral] = useState(false)
+  const [matchAttempt, setMatchAttempt] = useState<number | null>(null)
+  const [matchOpen, setMatchOpen] = useState(false)
   const [error, setError] = useState('')
   const generation = useRef<AbortController | null>(null)
   const analysis = useRef<AbortController | null>(null)
+  const generalHandoff = useRef<AbortController | null>(null)
   useEffect(() => {
     if (resume) dispatch(setActiveResume(id))
-    return () => { generation.current?.abort(); analysis.current?.abort() }
+    return () => { generation.current?.abort(); analysis.current?.abort(); generalHandoff.current?.abort() }
   }, [id, dispatch, !!resume])
 
   const analyze = async (result: CompletedOptimization) => {
     analysis.current?.abort()
     const request = new AbortController()
     analysis.current = request
-    setMatching(true)
+    setMatchAttempt(0)
     try {
-      const requirements = await matchResume(result.original, result.optimized, jobDescription, request.signal)
+      const requirements = await matchResume(result.original, result.optimized, jobDescription, request.signal, attempt => {
+        if (analysis.current === request && !request.signal.aborted) setMatchAttempt(attempt)
+      })
       request.signal.throwIfAborted()
-      if (store.getState().optimization.sessions[id]?.completed?.original.updatedAt !== result.original.updatedAt) return
+      if (store.getState().optimization.sessions[id]?.completed?.result !== result.result) return
       dispatch(setOptimizationMatch({ id, requirements }))
     } catch (failure) {
       if (!request.signal.aborted) dispatch(setOptimizationMatch({ id, error: failure instanceof Error ? failure.message : '岗位匹配暂未完成，请重试。' }))
-    } finally { if (analysis.current === request) setMatching(false) }
+    } finally {
+      if (analysis.current === request) {
+        analysis.current = null
+        setMatchAttempt(null)
+      }
+    }
   }
   useEffect(() => {
-    if (completed && !completed.requirements && !completed.matchError && !analysis.current) void analyze(completed)
-  }, [completed])
+    if (matchOpen && completed && !completed.requirements && !completed.matchError && !analysis.current) void analyze(completed)
+  }, [completed, matchOpen])
 
   if (!resume) return <Navigate to="/resume" replace />
 
@@ -55,8 +67,40 @@ export default function OptimizePage() {
     generation.current?.abort(); analysis.current?.abort()
     navigate(`/resume/${id}`)
   }
+  const openGeneral = async () => {
+    if (busy || generalHandoff.current) return
+    const request = new AbortController()
+    generalHandoff.current = request
+    setOpeningGeneral(true)
+    setError('')
+    try {
+      const current = structuredClone(resume)
+      const snapshot = createResumeSnapshot(current)
+      const task = await createCareerTask({
+        mode: 'general', resume: current, document: snapshot.document,
+        targets: [...snapshot.targets].map(([blockId, { section, itemId, customSectionId, text }]) =>
+          ({ blockId, section, itemId, customSectionId, text })),
+      }, request.signal)
+      request.signal.throwIfAborted()
+      if (!task.sessionUuid) throw new Error('项目会话尚未准备好，请再试一次。')
+      navigate(`/agent-learning/chat/${encodeURIComponent(task.sessionUuid)}`)
+    } catch (failure) {
+      if (!request.signal.aborted) setError(failure instanceof Error ? failure.message : '暂时无法开启通用简历优化，请重试。')
+    } finally {
+      if (generalHandoff.current === request) {
+        generalHandoff.current = null
+        setOpeningGeneral(false)
+      }
+    }
+  }
+  const closeMatch = () => {
+    analysis.current?.abort()
+    analysis.current = null
+    setMatchAttempt(null)
+    setMatchOpen(false)
+  }
   const submit = async () => {
-    if (busy) return
+    if (busy || generalHandoff.current) return
     const jd = jobDescription.trim()
     if (jd.length < 10) { setError('请填写完整的岗位职责或任职要求，至少 10 个字。'); return }
     const request = new AbortController()
@@ -70,6 +114,7 @@ export default function OptimizePage() {
       const current = store.getState().resume.resumes.find(item => item.id === id)
       if (!current || contentFingerprint(current) !== fingerprint) throw new Error('简历内容已变化，请基于当前内容重新优化。')
       dispatch(setOptimizationResult({ id, completed: { original, optimized: changedContent(original, result.changes), result, confirmed: false } }))
+      setMatchOpen(true)
     } catch (failure) {
       if (!request.signal.aborted) setError(failure instanceof Error ? failure.message : '优化未完成，请重试。')
     } finally { if (generation.current === request) setBusy(false) }
@@ -108,10 +153,10 @@ export default function OptimizePage() {
             rows={18} maxLength={12000} showCount disabled={busy} placeholder="粘贴招聘信息中的岗位职责、任职要求……" />
           <p>尽量粘贴完整 JD，保留学历、技能和经历要求。</p>
         </div>}
-      </section>
-      <section className={styles.analysisColumn} aria-label="岗位匹配">
-        <JobMatchPanel requirements={completed?.requirements} error={completed?.matchError} busy={matching}
-          onRetry={() => completed && void analyze(completed)} original={completed?.original || resume} optimized={completed?.optimized || resume} />
+        <div className={styles.generalEntry}>
+          <Button disabled={busy} loading={openingGeneral} onClick={() => void openGeneral()}>通用简历优化</Button>
+          <p>还没有确定岗位？从现有经历出发，按求职方向优化简历。</p>
+        </div>
       </section>
       <section className={styles.resumeColumn} aria-label="简历内容">
         {completed ? <OptimizationReview completed={completed} /> : <>
@@ -123,10 +168,15 @@ export default function OptimizePage() {
     </div>
     <footer className={styles.footer}>
       <p>{completed ? '确认后应用优化内容，模板、颜色和间距可继续调整。' : '请核对生成内容是否符合真实经历，编辑完成后及时导出。'}</p>
-      <div>{completed ? <Button type="primary" size="large" onClick={confirm}>确认并调整样式<ArrowRight size={16} /></Button> : <>
+      <div>{completed ? <>
+        <Button size="large" onClick={() => setMatchOpen(true)}>查看岗位匹配</Button>
+        <Button type="primary" size="large" onClick={confirm}>确认并调整样式<ArrowRight size={16} /></Button>
+      </> : <>
         <Button onClick={cancel}>{busy ? '取消优化' : '返回编辑器'}</Button>
-        <Button type="primary" size="large" icon={<Sparkles size={16} />} loading={busy} onClick={() => void submit()}>{busy ? '正在优化' : '开始优化'}</Button>
+        <Button type="primary" size="large" icon={<Sparkles size={16} />} disabled={openingGeneral} loading={busy} onClick={() => void submit()}>{busy ? '正在优化' : '开始优化'}</Button>
       </>}</div>
     </footer>
+    {completed && <JobMatchDialog open={matchOpen} completed={completed} jobDescription={jobDescription} matchAttempt={matchAttempt}
+      onRetry={() => void analyze(completed)} onClose={closeMatch} />}
   </section>
 }

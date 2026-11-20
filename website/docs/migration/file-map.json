@@ -1,0 +1,1373 @@
+{
+  "date": "2026-11-07",
+  "sourceRoot": "D:\\Xiaochengzi\\website\\resume",
+  "targetRoot": "D:\\knownai",
+  "sourceBranch": "codex/resume-local-preview",
+  "sourceCommit": "6b14602eead665ba1c7f35e6884c3b21a65927be",
+  "files": [
+    {
+      "source": "zhitu/src/api/resume-ai-document.ts",
+      "target": "ai-resume-optimization/src/api/resume-ai-document.ts",
+      "sourceSha256": "c7751da4712f94d069b355b3b419a325d22e032cd5d7c8e6a5bce4a0a261c07b",
+      "copiedSha256": "76c23123af6686a681859ed82571a0ca98edd37f51c582d6de00100e58f40465",
+      "importPathsRewritten": true,
+      "targetSha256": "4e80bbc3e791dab71ac6e2bbabcf9e71cf39fbc5ce474f807dc03e47325868ce",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/api/resume-match.ts",
+      "target": "ai-resume-optimization/src/api/resume-match.ts",
+      "sourceSha256": "c183d6b4939a635fe1d9b06c08ff6877d48b5eb5df5a2b63e957a2dd0cf6c95b",
+      "copiedSha256": "cb77189abb39b38d790f4b361187e9a108c8cdc22f061bcf51248267f0b8f91d",
+      "importPathsRewritten": true,
+      "targetSha256": "e87219e812d858c2507e67111b5a56118541aa4f2cbe3212d4fca07dc1306523",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/api/resume-optimization.ts",
+      "target": "ai-resume-optimization/src/api/resume-optimization.ts",
+      "sourceSha256": "f710f6074a30de24f2172720d4657b13ef6354e1319879d23aa5ad074029516a",
+      "copiedSha256": "2f2464aa8d6de6f1f4b45e15a8c7b45cc91416df4fb59513a50c2c3376a78f13",
+      "importPathsRewritten": true,
+      "targetSha256": "b6a7992948914a4dd101b1f10e72433615c9085513b0f67377ff9e910bf355ed",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/api/resume.ts",
+      "target": "ai-resume-optimization/src/api/resume.ts",
+      "sourceSha256": "b6ba8e87cd7f51dd1bc2ed888d06373559489467aa9289ac5c7ab53a9d545b9d",
+      "copiedSha256": "35a486b00a65df4ed20259dd6ff944dbebf6f0b8890d7612d1f31becd544b7b3",
+      "importPathsRewritten": true,
+      "targetSha256": "d805c62f8b972c600911e7dff0ed64ce683da61780db261c597d817f929fb531",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/components/PersonalStorage/ResumeSaveStatus.tsx",
+      "target": "ai-resume-optimization/src/components/PersonalStorage/ResumeSaveStatus.tsx",
+      "sourceSha256": "61bad3c17e03a8e8dccfd410022392f0f9c923dcf483579247d2c6509149ec5e",
+      "copiedSha256": "61bad3c17e03a8e8dccfd410022392f0f9c923dcf483579247d2c6509149ec5e",
+      "importPathsRewritten": false,
+      "targetSha256": "61bad3c17e03a8e8dccfd410022392f0f9c923dcf483579247d2c6509149ec5e",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/hooks/useCarouselControls.tsx",
+      "target": "ai-resume-optimization/src/hooks/useCarouselControls.tsx",
+      "sourceSha256": "837a7b4d64a53e9016c777761b419cd6566b84c23d2025e80512df080599dbcd",
+      "copiedSha256": "837a7b4d64a53e9016c777761b419cd6566b84c23d2025e80512df080599dbcd",
+      "importPathsRewritten": false,
+      "targetSha256": "837a7b4d64a53e9016c777761b419cd6566b84c23d2025e80512df080599dbcd",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/index.less",
+      "target": "website/frontend/src/shared/styles/index.less",
+      "sourceSha256": "ca93e9785877b1165c1b1c15cd0527be5e84dc18c0e82e786ec772eaa450cecd",
+      "copiedSha256": "ca93e9785877b1165c1b1c15cd0527be5e84dc18c0e82e786ec772eaa450cecd",
+      "importPathsRewritten": false,
+      "targetSha256": "ca93e9785877b1165c1b1c15cd0527be5e84dc18c0e82e786ec772eaa450cecd",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/lib/original-documents.ts",
+      "target": "ai-resume-optimization/src/lib/original-documents.ts",
+      "sourceSha256": "058b5e5983029e7b12dbc2583929c8400bf7d4d1de20417b7f49c6b79a897c96",
+      "copiedSha256": "058b5e5983029e7b12dbc2583929c8400bf7d4d1de20417b7f49c6b79a897c96",
+      "importPathsRewritten": false,
+      "targetSha256": "058b5e5983029e7b12dbc2583929c8400bf7d4d1de20417b7f49c6b79a897c96",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/lib/resume-comparison.ts",
+      "target": "ai-resume-optimization/src/lib/resume-comparison.ts",
+      "sourceSha256": "7e969f9224ef8143a7472ab40df0c92c8c4665e75f9439ee85f9c33a7789b4f5",
+      "copiedSha256": "cc24dedcfff160dca9ebb3b5a7f1f31238cc69775f15e1e9eb3c9342b8bb0c3f",
+      "importPathsRewritten": true,
+      "targetSha256": "f954e09a5a2cdd9beedb86a76d941ef83c31966bb3130923e69fd0a53539fbf4",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/lib/resume-document-structure.ts",
+      "target": "ai-resume-optimization/src/lib/resume-document-structure.ts",
+      "sourceSha256": "ad1937a516e573e4a015641dc20bf0edb6edfba0edf49d3f5e1a0db11097f5e4",
+      "copiedSha256": "91ac6fd11b633d8a2417d676f08bcdda613f99d6c6a4b987abc3ab72c53d6047",
+      "importPathsRewritten": true,
+      "targetSha256": "0751a5fc7cd6935baa435ecd06ecec583dc15811efc90c490378190f0efcf71e",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/lib/resume-export.ts",
+      "target": "ai-resume-optimization/src/lib/resume-export.ts",
+      "sourceSha256": "2260370f1e0cc836f2e1d2809e8f77ec862545e586fd4b98dd829ee503e87ba9",
+      "copiedSha256": "2260370f1e0cc836f2e1d2809e8f77ec862545e586fd4b98dd829ee503e87ba9",
+      "importPathsRewritten": false,
+      "targetSha256": "2260370f1e0cc836f2e1d2809e8f77ec862545e586fd4b98dd829ee503e87ba9",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/lib/resume-import.ts",
+      "target": "ai-resume-optimization/src/lib/resume-import.ts",
+      "sourceSha256": "f9c573e32c0c925c1c6d1c71c674acb569e08b560cd407fefd461f202df2eee2",
+      "copiedSha256": "9a96bd72d88bc2f79ed8f137e17553a7915ddbf3ff005abdf1b7801903656d4a",
+      "importPathsRewritten": true,
+      "targetSha256": "1b71d94cc493759b08aa11c4ff3b8208d56b7322b3871d03b4a313b47e64c685",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/local-preview.css",
+      "target": "website/frontend/src/shared/styles/local-preview.css",
+      "sourceSha256": "766081c5399051c7f92e350dc7957d5fe5f6b63435473091eee62a7dfbffaa2b",
+      "copiedSha256": "766081c5399051c7f92e350dc7957d5fe5f6b63435473091eee62a7dfbffaa2b",
+      "importPathsRewritten": false,
+      "targetSha256": "766081c5399051c7f92e350dc7957d5fe5f6b63435473091eee62a7dfbffaa2b",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/main.tsx",
+      "target": "website/frontend/src/main.tsx",
+      "sourceSha256": "36366ae44aafdfcac9c595e4a64ca477b7f47d4dba093510043cfccf49817c1d",
+      "copiedSha256": "95f6103f14d16224bfaaac5cafa081af0032ca5bc275882f3983beedfdb5ebf1",
+      "importPathsRewritten": true,
+      "targetSha256": "4dd8104d0b3b1e26599856ada7d2b7e9a33587bf13e9c01f864cdb873aa52f3e",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Career/Layout.module.less",
+      "target": "ai-resume-optimization/src/layouts/ResumeLayout.module.less",
+      "sourceSha256": "a3bd6f3531f52a6c78233f7e7c2f2141db5bb33bb18fc2cdaaea8d5d63d7ddc6",
+      "copiedSha256": "a3bd6f3531f52a6c78233f7e7c2f2141db5bb33bb18fc2cdaaea8d5d63d7ddc6",
+      "importPathsRewritten": false,
+      "targetSha256": "87da5b9b436faca837915bd95f4e11cab219e6593252c0195556750917dc9811",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Career/Layout.tsx",
+      "target": "ai-resume-optimization/src/layouts/ResumeLayout.tsx",
+      "sourceSha256": "bbc3975bbb63f3d5aa98cf20b7647591f34705371f2da862525ff67dacf1d4fe",
+      "copiedSha256": "1c5bd0de1fe22895edbe8cd5b405823a3e45e3e756beff1c5a785840caaf5178",
+      "importPathsRewritten": true,
+      "targetSha256": "34fe36b6ff58e8942dea52e4c18d037781ac3ee280220a2729616d3abe91b636",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Home/HomeContent.module.less",
+      "target": "website/frontend/src/modules/website/pages/Home/HomeContent.module.less",
+      "sourceSha256": "b04a86c645aa2d7e344a7d019662d337f928a1f741d11289d064b02eaee3636c",
+      "copiedSha256": "b04a86c645aa2d7e344a7d019662d337f928a1f741d11289d064b02eaee3636c",
+      "importPathsRewritten": false,
+      "targetSha256": "b04a86c645aa2d7e344a7d019662d337f928a1f741d11289d064b02eaee3636c",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Home/HomeContent.tsx",
+      "target": "website/frontend/src/modules/website/pages/Home/HomeContent.tsx",
+      "sourceSha256": "75c3a331df39095d75b64681dac80f6ecf65d85e0e67ec0e66cecde086c1b7ff",
+      "copiedSha256": "52461cfa8d4e69d9c8078951c952cd55dfb722a5407e546fd5a16bc7ccf1948c",
+      "importPathsRewritten": true,
+      "targetSha256": "52461cfa8d4e69d9c8078951c952cd55dfb722a5407e546fd5a16bc7ccf1948c",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Home/index.module.less",
+      "target": "website/frontend/src/modules/website/pages/Home/index.module.less",
+      "sourceSha256": "042badf3c89688099af50e8d34d47002818e32c176e460fcbaae96503b502b82",
+      "copiedSha256": "042badf3c89688099af50e8d34d47002818e32c176e460fcbaae96503b502b82",
+      "importPathsRewritten": false,
+      "targetSha256": "042badf3c89688099af50e8d34d47002818e32c176e460fcbaae96503b502b82",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Home/index.tsx",
+      "target": "website/frontend/src/modules/website/pages/Home/index.tsx",
+      "sourceSha256": "d569aca269018568786a66d857b2ecb49f04520988b53b3a35426232eff2ae82",
+      "copiedSha256": "1b5c332d7d9cfc15ebf3bf6d9afd228ad9584435344daa2833b474d06ed26590",
+      "importPathsRewritten": true,
+      "targetSha256": "1b5c332d7d9cfc15ebf3bf6d9afd228ad9584435344daa2833b474d06ed26590",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Home/WordGlobe.tsx",
+      "target": "website/frontend/src/modules/website/pages/Home/WordGlobe.tsx",
+      "sourceSha256": "cdd5ffde2ecb245ca0803d9f19c304c2ade2daf1be145e3bc3bd6656cfa27e83",
+      "copiedSha256": "cdd5ffde2ecb245ca0803d9f19c304c2ade2daf1be145e3bc3bd6656cfa27e83",
+      "importPathsRewritten": false,
+      "targetSha256": "cdd5ffde2ecb245ca0803d9f19c304c2ade2daf1be145e3bc3bd6656cfa27e83",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/EditorHeader/index.module.less",
+      "target": "ai-resume-optimization/src/components/EditorHeader/index.module.less",
+      "sourceSha256": "f29b302d8a1e92b78393be90e6a658fb48b225d5eeac8e40589c6944e8620951",
+      "copiedSha256": "f29b302d8a1e92b78393be90e6a658fb48b225d5eeac8e40589c6944e8620951",
+      "importPathsRewritten": false,
+      "targetSha256": "f29b302d8a1e92b78393be90e6a658fb48b225d5eeac8e40589c6944e8620951",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/EditorHeader/index.tsx",
+      "target": "ai-resume-optimization/src/components/EditorHeader/index.tsx",
+      "sourceSha256": "599503a5ba4deb0b804d1ba139954e6002977658dcb060a24cdf40ee3f27fe2b",
+      "copiedSha256": "ed8f6043c77defb72b76d4800aa687b7c354404222f93ec48499240d512407c1",
+      "importPathsRewritten": true,
+      "targetSha256": "80d2da5c5376c1daef45dd949e02af791fa079d38cbd26420e012911246eea83",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/EditPanel/index.module.less",
+      "target": "ai-resume-optimization/src/components/EditPanel/index.module.less",
+      "sourceSha256": "06f0457ca9a12a6a4eb906f82e979c2f4d323c2a30d2f4943c183b76b30f08f7",
+      "copiedSha256": "06f0457ca9a12a6a4eb906f82e979c2f4d323c2a30d2f4943c183b76b30f08f7",
+      "importPathsRewritten": false,
+      "targetSha256": "06f0457ca9a12a6a4eb906f82e979c2f4d323c2a30d2f4943c183b76b30f08f7",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/EditPanel/index.tsx",
+      "target": "ai-resume-optimization/src/components/EditPanel/index.tsx",
+      "sourceSha256": "e17e373bb8f326362dc53ce4c529a28ecf1f920b5e7e5cf751aeebc03f08d167",
+      "copiedSha256": "1f7c4b8cb0c56ee927bdc66cd4eb1f684fc78b9aaad889622072e459720ce4d1",
+      "importPathsRewritten": true,
+      "targetSha256": "20eec0987504d0b732930d4ef3ef6ca5a69a155b5e393f4cba5ded9c48277a3f",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/LeftPanel/index.module.less",
+      "target": "ai-resume-optimization/src/components/LeftPanel/index.module.less",
+      "sourceSha256": "07c02048c825532e5c90df4455844096ee4c51e25ea889a820e65eb1fbecbb75",
+      "copiedSha256": "07c02048c825532e5c90df4455844096ee4c51e25ea889a820e65eb1fbecbb75",
+      "importPathsRewritten": false,
+      "targetSha256": "07c02048c825532e5c90df4455844096ee4c51e25ea889a820e65eb1fbecbb75",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/LeftPanel/index.tsx",
+      "target": "ai-resume-optimization/src/components/LeftPanel/index.tsx",
+      "sourceSha256": "76846f7840a7a6964aee0a812a295b2504ae26294ec7c0e1668dfa1e9f05a46f",
+      "copiedSha256": "1dad2fac05e320f2cb636d11d7d8670981f85a47316d92e4291c30766f7ec155",
+      "importPathsRewritten": true,
+      "targetSha256": "22571fa33bf27ed5eca1c32ac8c7dda39b06ee80f3c47b6cc2c7c1517a046cf7",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/PreviewPanel/index.module.less",
+      "target": "ai-resume-optimization/src/components/PreviewPanel/index.module.less",
+      "sourceSha256": "0a74c9ba0ee90c45f1ec8e8224094e5e1926e152bacde81e094935378ee35ad1",
+      "copiedSha256": "0a74c9ba0ee90c45f1ec8e8224094e5e1926e152bacde81e094935378ee35ad1",
+      "importPathsRewritten": false,
+      "targetSha256": "0a74c9ba0ee90c45f1ec8e8224094e5e1926e152bacde81e094935378ee35ad1",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/PreviewPanel/index.tsx",
+      "target": "ai-resume-optimization/src/components/PreviewPanel/index.tsx",
+      "sourceSha256": "ce4f7320cb47ef05a7a97e218c26d049fbe7c68396044f71f90887c5e1950b52",
+      "copiedSha256": "0f7d575714f2ba0c52f112296641ffc67817280c2a73b77006d0a2bbcd52c90a",
+      "importPathsRewritten": true,
+      "targetSha256": "1ed63e8bf6f0dd5d0c4fc4005b7586cb20bfb6855a3a9ac42f21b685a7b6540f",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/SettingsPanel/index.module.less",
+      "target": "ai-resume-optimization/src/components/SettingsPanel/index.module.less",
+      "sourceSha256": "9cc9d3abc85480af2d26090f904566fa5ba8d3815b7e2806b89c865707e0bdef",
+      "copiedSha256": "9cc9d3abc85480af2d26090f904566fa5ba8d3815b7e2806b89c865707e0bdef",
+      "importPathsRewritten": false,
+      "targetSha256": "9cc9d3abc85480af2d26090f904566fa5ba8d3815b7e2806b89c865707e0bdef",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/SettingsPanel/index.tsx",
+      "target": "ai-resume-optimization/src/components/SettingsPanel/index.tsx",
+      "sourceSha256": "0c442127692aeecc208af701d6db905cd5146039cb7efa1c135dc265a12957e2",
+      "copiedSha256": "6d06e4b010e964c46921cc35b41884fdc95bdc7d697a1e5dcdbb32bc502b3be0",
+      "importPathsRewritten": true,
+      "targetSha256": "2f43e4e9853d88a8642536fe09c231b846ce9671d76ccd572a83e409eeb4072b",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/SidePanel/index.module.less",
+      "target": "ai-resume-optimization/src/components/SidePanel/index.module.less",
+      "sourceSha256": "73aedd9fc80d8d7364b0e9d02f5a764653bec4d521618d37817b4497d794f598",
+      "copiedSha256": "73aedd9fc80d8d7364b0e9d02f5a764653bec4d521618d37817b4497d794f598",
+      "importPathsRewritten": false,
+      "targetSha256": "73aedd9fc80d8d7364b0e9d02f5a764653bec4d521618d37817b4497d794f598",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/SidePanel/index.tsx",
+      "target": "ai-resume-optimization/src/components/SidePanel/index.tsx",
+      "sourceSha256": "c89aa18322b4bc34b327b083c8aae62e1d5650788e96bc2b91cf04b5ff959c09",
+      "copiedSha256": "8cdd6e8f92d31b162ad43291ca5b5daa9000e4e65c90c5a58b320ebce99fc1d6",
+      "importPathsRewritten": true,
+      "targetSha256": "7c194da2ad8c993e7b2fc809d82e3d13727adbd3c7573d34dc7ca1928894518c",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/classic/BasicSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/classic/BasicSection.tsx",
+      "sourceSha256": "b43469f5b414b8495d59d182baee2536de265a6beeae8e26b7c88205c41dc369",
+      "copiedSha256": "00281d540ed5932768a9a3a47076eb1e3f283de3352107f8bb6531b2d7b7ed08",
+      "importPathsRewritten": true,
+      "targetSha256": "024e3d2d838f2d7af9de1140b2d2c4a59281769dc7009d16b962fa72e7f866b5",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/classic/EducationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/classic/EducationSection.tsx",
+      "sourceSha256": "f09e58c0f32effab2cc8d8007818b3b877e1af91269219c1a5c8f84e9b06824c",
+      "copiedSha256": "af011bf18ea0134a0e7816b8bbd3287f2b1719c14b709f66b439a7d4878f4ea2",
+      "importPathsRewritten": true,
+      "targetSha256": "b15096834e15c18cde7108ec5462087a32f8eb75b43879cf95732226917987af",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/classic/ExperienceSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/classic/ExperienceSection.tsx",
+      "sourceSha256": "42225e6fb2e8f07f3d27b439c3c72842afca35248de36033bf728280fd019472",
+      "copiedSha256": "28070365b3f0d3c93bbf13e135944f62b043429d24e349f2121e1a6e3d48d847",
+      "importPathsRewritten": true,
+      "targetSha256": "de7df6c4dd1f001627967fcf6bddcca037509201056a04b33a37a6dd8ed7fe70",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/classic/index.tsx",
+      "target": "ai-resume-optimization/src/components/templates/classic/index.tsx",
+      "sourceSha256": "49faa01e917eaf61474afaf43265d87d8ca2ba8b20efe4f13b239d30f786872d",
+      "copiedSha256": "ec1b2db3f943c8e9089b08dbe9bbb3da42ad73045411941b165affbcebeb9514",
+      "importPathsRewritten": true,
+      "targetSha256": "f748da7e1b8b48e44cd3a3784cf455f9589987f1ca02985f80df418566ec82d6",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/classic/ProjectSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/classic/ProjectSection.tsx",
+      "sourceSha256": "df725ecd582083ab9b9882b87db030d42f665abc0b74c8c17ee34d8bc66c671e",
+      "copiedSha256": "a039c9407561059f969a359b635b8378724564449618f7e29ee32a713b3f34a8",
+      "importPathsRewritten": true,
+      "targetSha256": "016f072ff72e146bf46d877f8143668784cfd67046fc01abc145be3106de0652",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/classic/SectionTitle.tsx",
+      "target": "ai-resume-optimization/src/components/templates/classic/SectionTitle.tsx",
+      "sourceSha256": "f1d3448a5046f949720366ae597c73bbe511dfddd1c39de292cf09e84383ee5f",
+      "copiedSha256": "122769f470cfd84b6bbc0c54c67835282c565bcc68e10fd3ce3812baf51e0376",
+      "importPathsRewritten": true,
+      "targetSha256": "01a43f40d6aadc3e0ed583f47d9f7726b2449861cf0de76a5941b7dd1662d1c9",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/classic/SelfEvaluationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/classic/SelfEvaluationSection.tsx",
+      "sourceSha256": "b760c28bc2262adc51b6b89588d3537603862ccda6060874d18c88a9df81da21",
+      "copiedSha256": "c0865b1b7b4a095ac040558ab43dcc81430e1ced774a6d80ed4e3d5c964c8511",
+      "importPathsRewritten": true,
+      "targetSha256": "51490419225b007120859cd77f3ebe4c2d8b3e2c2c6ea9480a41bec474918df2",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/classic/SkillSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/classic/SkillSection.tsx",
+      "sourceSha256": "bb3ad50d984bd1fc45ea0789cdf1a0dc9638c62af5b8efa8ea4978de66fbb3d3",
+      "copiedSha256": "d2a90c8ad79f0a3e47b56ea8dea4ec64b053bb469019f05affbba8500bb3cc98",
+      "importPathsRewritten": true,
+      "targetSha256": "256741e3234647303e11d7d296366a99ea770bbbc1164d2c936bcfc701f34c2a",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/creative/BasicSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/creative/BasicSection.tsx",
+      "sourceSha256": "e0db7a2207f3e3f3d99f63648360b19a0392cdef165df1ae570613115a9fd025",
+      "copiedSha256": "cb13d457b0cfa41422b23fd9a737075d3d2e736809cb4d5305bb1c87df960803",
+      "importPathsRewritten": true,
+      "targetSha256": "8a764aad7ed14454014b2d0c5efbd16899fd3478703cae39cb270df631870540",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/creative/EducationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/creative/EducationSection.tsx",
+      "sourceSha256": "e210c821995d22f70cadfa693381bcf4cdb8ff9c0339380eba3f9f119131edba",
+      "copiedSha256": "1017e009894eea476726b868c78ba176c33006c28d8f56a6fc57f74bc774c99c",
+      "importPathsRewritten": true,
+      "targetSha256": "73570f2d24d4a537eddb71819b3ca4c96523d3170b90e1a70eeda63c305ac79d",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/creative/ExperienceSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/creative/ExperienceSection.tsx",
+      "sourceSha256": "27f056411cabc5440b4407edb0c5b4674272ae67992b4be5678d8b0fdcb1219e",
+      "copiedSha256": "35e85414bf92bcd0d2483ac772ee3199bc742c23e667eee5fd03ace6b5105835",
+      "importPathsRewritten": true,
+      "targetSha256": "d0060c6c25077c57f01d5836cc03a8aabc9ae7f6e65e98f51cda63a313f74a17",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/creative/index.tsx",
+      "target": "ai-resume-optimization/src/components/templates/creative/index.tsx",
+      "sourceSha256": "faca84ec45206c8b59cf7d8cf3ff4e6d380a62e6b0fee154426b5585b07c53c7",
+      "copiedSha256": "2680c4c57bf5685c109792b7e4008c6e3e8dbe005f716a08650fe2d7e1c89b1b",
+      "importPathsRewritten": true,
+      "targetSha256": "8e87d35ec2f9b2e5202565d1949cd3d9e7701947c616884b9bb0748f544ca25a",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/creative/ProjectSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/creative/ProjectSection.tsx",
+      "sourceSha256": "7c9c5d5913ea6e520300cefeb7ccef742cb68bc93104022e3d516dd08138c94e",
+      "copiedSha256": "44c462dfa9e6c8519038cb9dcc22eb4fcdf72462f34b67843be8b0974139486e",
+      "importPathsRewritten": true,
+      "targetSha256": "05e493fdfe403733f26734f83ca30cf412a3b1e0d6698422a98d6e3700d67a3f",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/creative/SectionTitle.tsx",
+      "target": "ai-resume-optimization/src/components/templates/creative/SectionTitle.tsx",
+      "sourceSha256": "6014c8ab404b11775a662bffd20aefc93065120713a02b0e5e1b1afeb35ad637",
+      "copiedSha256": "e7a4801607f9fbb58c8f97e15c917f4a33f304131ee56c6e2f8654a02721eb50",
+      "importPathsRewritten": true,
+      "targetSha256": "f2cac1ec00ebf80e03955706c27c594d92555b47a6aeb0d26763d3ebda516551",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/creative/SelfEvaluationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/creative/SelfEvaluationSection.tsx",
+      "sourceSha256": "b760c28bc2262adc51b6b89588d3537603862ccda6060874d18c88a9df81da21",
+      "copiedSha256": "cdc83c9c97aa08acb55d3887ca319509dd853e9b2112cda188720f38e369ebf1",
+      "importPathsRewritten": true,
+      "targetSha256": "84743b8ece2341627c2570bbfda807a493d36e89416ea3708c15f7baec24dbb9",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/creative/SkillSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/creative/SkillSection.tsx",
+      "sourceSha256": "bb3ad50d984bd1fc45ea0789cdf1a0dc9638c62af5b8efa8ea4978de66fbb3d3",
+      "copiedSha256": "eb52f4b27ff2c01d8fd54b4f6adf9188da8048c97bb0a068d94589a8ea82d8d1",
+      "importPathsRewritten": true,
+      "targetSha256": "9a8e07e3065ad2e7fe985ee70a31b4cff9c319b9438a7a5052c460e6596e18cc",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/editorial/BasicSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/editorial/BasicSection.tsx",
+      "sourceSha256": "d11be5c84a4eb7e77e1cc240f09d3fce36ed7a6c0df8407301501c7e8c8442a3",
+      "copiedSha256": "6dbb31ba788b38248c779bf68c69fc92ade6b1edc0c83034ce6467fc7980641a",
+      "importPathsRewritten": true,
+      "targetSha256": "a5aa99863338ec0a92ee971ef129e57082830f35879ab77593df2175f15ea98e",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/editorial/EducationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/editorial/EducationSection.tsx",
+      "sourceSha256": "0571da6d1bcb655c5708eaac457f79197d4763d67e43b85f34c849eaa8e99687",
+      "copiedSha256": "90b9705ebef7854298092e07e571cdbc7c80b4bcc2617c61736936ae59c63359",
+      "importPathsRewritten": true,
+      "targetSha256": "2fda2ca38c65c48d6a8c94b64c9a6d8ff2c4d8404455d005454a399e22d45ebc",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/editorial/ExperienceSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/editorial/ExperienceSection.tsx",
+      "sourceSha256": "7aaebf8d4c6442060407b9870f4526d41be0eb2ee064fca6499e0e9bed7bcae2",
+      "copiedSha256": "6d3d878d5e947d1539a733ed82e3cd7decd89e024d81ea91b7c3d9250d106e88",
+      "importPathsRewritten": true,
+      "targetSha256": "7b82afc025363d80c170b38e272d5f3327794943ae41d19a2417b78a273b9d68",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/editorial/index.tsx",
+      "target": "ai-resume-optimization/src/components/templates/editorial/index.tsx",
+      "sourceSha256": "02700f6d8257e146bdfffa35d6821d5f8aec39d23254b3b6c1801cdca4f8b82a",
+      "copiedSha256": "187a9e67442622c39e02bbe31fd8fdfa6def8db07577c103ee47da0f4118128b",
+      "importPathsRewritten": true,
+      "targetSha256": "28b7c0ae2b72584d8eae897e74335d18a7d2d31f5bb7cd5cb5c4ce1c23d50c01",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/editorial/ProjectSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/editorial/ProjectSection.tsx",
+      "sourceSha256": "da833757cb9a807caac47855171497b8fd01f302e88e69d04b98565f3ee8c979",
+      "copiedSha256": "9f602dba761319a91f12effbc5345ed40fdc02fd64124e5feca10c1c8dc6dbd4",
+      "importPathsRewritten": true,
+      "targetSha256": "fb76eeca903b5f1324011a7b7451c2a9f4d088915facd5b546a6ff5f0b1626b6",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/editorial/SectionTitle.tsx",
+      "target": "ai-resume-optimization/src/components/templates/editorial/SectionTitle.tsx",
+      "sourceSha256": "970e41f37c5e9aa21447315c27782b9b10046165a0c427364f2b400441c396e6",
+      "copiedSha256": "877a71d93838ab8d3d010848fc451341231c56f3f61a37888d0306cce46d9d5c",
+      "importPathsRewritten": true,
+      "targetSha256": "ffda6012da0d7b26c65d0d1401dbc14af7f2b2ffd9ad36b9dbdbc6966b3a3f93",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/editorial/SelfEvaluationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/editorial/SelfEvaluationSection.tsx",
+      "sourceSha256": "c2f135f86363c0af2d05e35a0c74349c9ba171d8cad919033a548c38d884db0c",
+      "copiedSha256": "2a3b7c590ca34473107d9c28613a05600c48340a60d99de47036137f6df0bde4",
+      "importPathsRewritten": true,
+      "targetSha256": "4f7c4a66cdfcfe80b6304c758fdd56623e9b4cbcd04c06284c9385e66435ff0b",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/editorial/SkillSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/editorial/SkillSection.tsx",
+      "sourceSha256": "c8388de108ea3e0f3c7891bfc95b0fb46d642d519b80aee1472ae6061ddb8987",
+      "copiedSha256": "86acc34ccc9510f41a9787ac85c5d8d98ce46603adada9243c4a63b430555ccc",
+      "importPathsRewritten": true,
+      "targetSha256": "383311155efa7af15e491387e7f96534e91dae5e2ff4acc63823fc2389a987d3",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/elegant/BasicSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/elegant/BasicSection.tsx",
+      "sourceSha256": "6d4f4373c61dc457eb8af0fc1043d9630726bfd704c21606621facc704ab50b2",
+      "copiedSha256": "72a550311b812ac62c00df0119ddcee48433932f1dde40320237347de4557a0c",
+      "importPathsRewritten": true,
+      "targetSha256": "6a180ff0f8dea0fc4cb3c05df0f439c0a57d095e00e72e7e61ffb9345f3aff15",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/elegant/EducationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/elegant/EducationSection.tsx",
+      "sourceSha256": "e210c821995d22f70cadfa693381bcf4cdb8ff9c0339380eba3f9f119131edba",
+      "copiedSha256": "163aa839a482fcfb79c9fc18a2d3b84f1de3f83b051dc6da45d02d56b7802fa4",
+      "importPathsRewritten": true,
+      "targetSha256": "0a9569edf76e2d6015579e3c3bb406ce26144d7ccc07eeb64074b72ea6111e90",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/elegant/ExperienceSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/elegant/ExperienceSection.tsx",
+      "sourceSha256": "27f056411cabc5440b4407edb0c5b4674272ae67992b4be5678d8b0fdcb1219e",
+      "copiedSha256": "1b55a1b84db0afef12aaffc9d1c8d900c5ef9c565b5a0dd7a163390b047f82ae",
+      "importPathsRewritten": true,
+      "targetSha256": "2459b5378f77ef13a775d0171141cda400d63c7d2091d4cdf78fd5c6b297fbcb",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/elegant/index.tsx",
+      "target": "ai-resume-optimization/src/components/templates/elegant/index.tsx",
+      "sourceSha256": "973cb217b20dc2517ec889edb3dc320d8c05b5eca398ccc71b80c23ce77b520c",
+      "copiedSha256": "4d62ef1797d7258028cae0e43f4b133cc5f35724942152d5ad6ad7b71e1946e3",
+      "importPathsRewritten": true,
+      "targetSha256": "52a7699cf58bd94b563610e1b0ba445ed699a129f3af808d59df7b40ff51a42e",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/elegant/ProjectSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/elegant/ProjectSection.tsx",
+      "sourceSha256": "7c9c5d5913ea6e520300cefeb7ccef742cb68bc93104022e3d516dd08138c94e",
+      "copiedSha256": "f81e34b18515957f33e8642636c00643ec548ce92cd8fc84cba60b19f3ed7c79",
+      "importPathsRewritten": true,
+      "targetSha256": "bb68925db5dc4aef0a0461bdc034fe3d118f3ed49477fc4535e5f71f38a786f4",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/elegant/SectionTitle.tsx",
+      "target": "ai-resume-optimization/src/components/templates/elegant/SectionTitle.tsx",
+      "sourceSha256": "3ee17ed7c5e0cf8ed1c8c8b85c48d676daaebf311d9da2074144a76d241999af",
+      "copiedSha256": "c3561cea8e20369d301156b4bfeb174c2c3784b6d99a13b8425c3102da5269a0",
+      "importPathsRewritten": true,
+      "targetSha256": "06f3847a6abe471d5922fd4eff889578079a6afe7471906e38da75c2739808ea",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/elegant/SelfEvaluationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/elegant/SelfEvaluationSection.tsx",
+      "sourceSha256": "b760c28bc2262adc51b6b89588d3537603862ccda6060874d18c88a9df81da21",
+      "copiedSha256": "df05a4153ca0bb0e134bff9dedae6a457951202fb19d05eff6b31e54455a6130",
+      "importPathsRewritten": true,
+      "targetSha256": "836e831002aba5bfe2b5cbc0d16bd54cf354c153d72211b7c57d40bb858bfd8b",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/elegant/SkillSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/elegant/SkillSection.tsx",
+      "sourceSha256": "bb3ad50d984bd1fc45ea0789cdf1a0dc9638c62af5b8efa8ea4978de66fbb3d3",
+      "copiedSha256": "3e1c11497472813e4650c06367cfa3304f3e7880ce41b4673c8b6328ba77e28a",
+      "importPathsRewritten": true,
+      "targetSha256": "f26cf29fc8ff197a274677ac0b04259b669700b16f14b4b799b82840ce5d24a8",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/index.ts",
+      "target": "ai-resume-optimization/src/components/templates/index.ts",
+      "sourceSha256": "2ab3dbc1442b186887901fa18be448e9e74fc31ad9e50e44a815458abb637b4a",
+      "copiedSha256": "dbd2bf3fc89e36cfb8a156875a2c2c877f4e2374d19e11e9508b2c5e0cbbe737",
+      "importPathsRewritten": true,
+      "targetSha256": "111d16878f6250a0966713cb814a687fb3f7b51ffd9ff2920e41c6540b82e8d3",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/leftRight/BasicSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/leftRight/BasicSection.tsx",
+      "sourceSha256": "7de2e219ef806425574f54486b0c9a98d1002d2a5b1a2605885c4903b353f50e",
+      "copiedSha256": "96515d510cca4f4d3518567d6b32c20b66232e5353a2ff62d5415819dbbe177f",
+      "importPathsRewritten": true,
+      "targetSha256": "dc1e669cf8fdf88011441a7fd5d9558783d9f33f28746197b1147a26b6308b9a",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/leftRight/EducationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/leftRight/EducationSection.tsx",
+      "sourceSha256": "e210c821995d22f70cadfa693381bcf4cdb8ff9c0339380eba3f9f119131edba",
+      "copiedSha256": "9b9bb49fecc6bb8d1e1f0af06ca42ed085029b348d459d9587cd9e5f30fa6168",
+      "importPathsRewritten": true,
+      "targetSha256": "f88eb07f47d75d02ba60df39d4a531e2118af4f38b20077023f7e6d8221b11e7",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/leftRight/ExperienceSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/leftRight/ExperienceSection.tsx",
+      "sourceSha256": "27f056411cabc5440b4407edb0c5b4674272ae67992b4be5678d8b0fdcb1219e",
+      "copiedSha256": "8d3cb7ab1f563c5c4ee3178a57be6e6a680c0d5afb36c0872dcef93668924485",
+      "importPathsRewritten": true,
+      "targetSha256": "ad032c0f49740e6558f5a8999f1bad834001c777e5a7769e351f40de3383b3b0",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/leftRight/index.tsx",
+      "target": "ai-resume-optimization/src/components/templates/leftRight/index.tsx",
+      "sourceSha256": "8598bd75226ab1d2dc526862341e09edfc009bd7c42e8c536c019f641d494e19",
+      "copiedSha256": "f575c65eaee5adb1378d3d7740d0c1e45642e1fbfbe8ef0653242a1419eb118f",
+      "importPathsRewritten": true,
+      "targetSha256": "c66294a928884b289d57660030844b30a747821987b03fe8abbbc16d2adb425c",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/leftRight/ProjectSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/leftRight/ProjectSection.tsx",
+      "sourceSha256": "7c9c5d5913ea6e520300cefeb7ccef742cb68bc93104022e3d516dd08138c94e",
+      "copiedSha256": "bfa6e40246c9f5c3bfd2a996cfd8af2b3d4f6253b10b52a82bd32eebb259cbc8",
+      "importPathsRewritten": true,
+      "targetSha256": "f685b92852ff6e2acaca294fd09f8abeb22d5b4e04480482444aa3d1553cf668",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/leftRight/SectionTitle.tsx",
+      "target": "ai-resume-optimization/src/components/templates/leftRight/SectionTitle.tsx",
+      "sourceSha256": "455ccb842a1c99519e9b8df638c459988d103ad09333e7f89acd2bedbeeb73ea",
+      "copiedSha256": "3969429b000705e94c12e5dfeea2f482e0a4df6f5545919ef6c9717e0e0d6378",
+      "importPathsRewritten": true,
+      "targetSha256": "f0cc4e1f0eec0beb37957d74dee65b7593bb37ec893d63392630490a8eb8f6fe",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/leftRight/SelfEvaluationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/leftRight/SelfEvaluationSection.tsx",
+      "sourceSha256": "b760c28bc2262adc51b6b89588d3537603862ccda6060874d18c88a9df81da21",
+      "copiedSha256": "e64d26902e2e1ba817c938329ec5b073b90b7c06096de38656f412fbfd567e88",
+      "importPathsRewritten": true,
+      "targetSha256": "7ba0297d671a85245111c8b7d2ebb7dbd8269fac24197cd171ac72656549d912",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/leftRight/SkillSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/leftRight/SkillSection.tsx",
+      "sourceSha256": "bb3ad50d984bd1fc45ea0789cdf1a0dc9638c62af5b8efa8ea4978de66fbb3d3",
+      "copiedSha256": "7ddc366b8f6476a0749e23ef0da23145e66c3e3fe37147ef8dacf4836db99554",
+      "importPathsRewritten": true,
+      "targetSha256": "6c3bd65709967d424f97106fa547b838c4d32197bfef9ea0acaa34a530a779c1",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/minimalist/BasicSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/minimalist/BasicSection.tsx",
+      "sourceSha256": "9de0d301cdc397125a3fcd6e3d0ff7785e87121e335c86086100b3075a3864d0",
+      "copiedSha256": "d54e0cf8b17359944210dbb7f3d9ef470936e60e9b8ea8470dc890ff11de13ca",
+      "importPathsRewritten": true,
+      "targetSha256": "a9b83d4aae60069c93d87549c6d418b3dd12a8645ec28089669668d86ea14883",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/minimalist/EducationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/minimalist/EducationSection.tsx",
+      "sourceSha256": "ee0082031b8fc66c4851aefb7f1c2f5093bfe7857aa589a2842ad163307fdcc1",
+      "copiedSha256": "e34d5a701c8c61090755ef34099194534c21972bee471cb5cbb386dfb0125c7a",
+      "importPathsRewritten": true,
+      "targetSha256": "7e0f14186599e1581b9cc7b2129c543e99e4401c61d4430236d707d387c12b71",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/minimalist/ExperienceSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/minimalist/ExperienceSection.tsx",
+      "sourceSha256": "42225e6fb2e8f07f3d27b439c3c72842afca35248de36033bf728280fd019472",
+      "copiedSha256": "dab45ba146909887dd8ba45fd9138552f850a507819f359542b2047f4a3ae1d3",
+      "importPathsRewritten": true,
+      "targetSha256": "ace8be57963325b48aedb0eb9f92511db879eed224f580c2bc8a019b32e6e03c",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/minimalist/index.tsx",
+      "target": "ai-resume-optimization/src/components/templates/minimalist/index.tsx",
+      "sourceSha256": "921151257a2d3cb87f865b70405d83d94db1ac902cd2e58cf9c51acacda07315",
+      "copiedSha256": "ad47e909af1fd7a6285fe4a81607d2d9505120becf3ab39edb35b58ed97170f9",
+      "importPathsRewritten": true,
+      "targetSha256": "1b7cdeea4b8699057993bc202295f50767a41dc08c0a200140d20f9fcf252b23",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/minimalist/ProjectSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/minimalist/ProjectSection.tsx",
+      "sourceSha256": "df725ecd582083ab9b9882b87db030d42f665abc0b74c8c17ee34d8bc66c671e",
+      "copiedSha256": "0eba6ec3052aafc7369b6c0dab9eeab179ca3cebcf294db666bd5ee5ec0620a4",
+      "importPathsRewritten": true,
+      "targetSha256": "ac2be9baa1db59022118a54106cf7054fa3b589604dbab6c9a77d90213520d32",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/minimalist/SectionTitle.tsx",
+      "target": "ai-resume-optimization/src/components/templates/minimalist/SectionTitle.tsx",
+      "sourceSha256": "cb0f91e804a92059cb2ef36a76f3846eb2353f6db12c216267a0ed2bfadeb18f",
+      "copiedSha256": "1cb97f768c6c30b74aa2ca2aaa17fe6adba25d3ed47094cbee4cd81e75977467",
+      "importPathsRewritten": true,
+      "targetSha256": "f522784c23b938481043c53ab5b9f9814a9c4c70e5fdebd695c68c8a2fd37e54",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/minimalist/SelfEvaluationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/minimalist/SelfEvaluationSection.tsx",
+      "sourceSha256": "683cb5cdf0e845d181f027489090add24a0ac03e0a6d7920adf068d5ab2e28a2",
+      "copiedSha256": "9ca1d66c9145b685d5f7170864a5200e0caaa77eebfc036554683dd0c7b0057f",
+      "importPathsRewritten": true,
+      "targetSha256": "2d0692888f3a351225a656d6a48bdd7bc163e9cc55ef527d27a02bdca1315ec6",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/minimalist/SkillSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/minimalist/SkillSection.tsx",
+      "sourceSha256": "387e8fb20c9b0557ef1949eabfb694326600f6fe13c0a199b699c9842bd2aae3",
+      "copiedSha256": "b7bdf52101c074f56acac5d6d8cfcb933e21146574874bdd7a3d89eef2a2e394",
+      "importPathsRewritten": true,
+      "targetSha256": "90464b378fae8cd1f5acfe369dfb4fbcbfad64b989779cbc6a3a7bd9e66adc47",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/modern/BasicSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/modern/BasicSection.tsx",
+      "sourceSha256": "e00a7a38c353c49ea257728676b4f809d63eda9523176f686ef690ca798de11a",
+      "copiedSha256": "e5707360c1af8338e0535e60061638f05c0f14c918f8004290187a0ce7e97f5d",
+      "importPathsRewritten": true,
+      "targetSha256": "9cb750d75d2ec65d726c1e51879263e16836f60b09eba004af5c7392cd8c4752",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/modern/EducationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/modern/EducationSection.tsx",
+      "sourceSha256": "25a8fc3f28742a302973ab6acae08ecfd5726fe18ad1200bb0a45dcfae6c29db",
+      "copiedSha256": "a2bf266a18dbfa465d9e72f82ff3519365c3e6d29ad61dcb616dc3fd28d63454",
+      "importPathsRewritten": true,
+      "targetSha256": "b621a64ba9f10d6451f09dd8a8a23ceece434de23ad04aaeccf2fe76c63f3dcd",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/modern/ExperienceSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/modern/ExperienceSection.tsx",
+      "sourceSha256": "9c6f23ff09d706da182eed0aecbe91520a2d130baf2ec6ef215d752a7bec32a0",
+      "copiedSha256": "c897740fdb5a742466d19308e7e6a5365e27eab73f32bef33fe700eb6bd0673a",
+      "importPathsRewritten": true,
+      "targetSha256": "07e1029ac7199be1caf5d9fbaf070ed914bc3f9cb0b5632e7ec7646befbee011",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/modern/index.tsx",
+      "target": "ai-resume-optimization/src/components/templates/modern/index.tsx",
+      "sourceSha256": "ee3fdb0303b8c311e69e19046b059db11c153c272181cc962a89994704ae1a75",
+      "copiedSha256": "7cab09a2a59413a2f20e3555a1f4978a6d332bc303de4250cfa4f9c332302b50",
+      "importPathsRewritten": true,
+      "targetSha256": "586b75f8eda5c11e5948c9a4c98623c920dc16f3b519b83880b448d2a3d050ef",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/modern/ProjectSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/modern/ProjectSection.tsx",
+      "sourceSha256": "56e271f277d411ece1bcd2bf36afe06fd782546cfad867ddf75da2e8f3dc77c9",
+      "copiedSha256": "65d5f8135379f506f28e197274e5e1aa3edb9c0a3a608e8f352cadb427ba9ad9",
+      "importPathsRewritten": true,
+      "targetSha256": "55ba411c0f8b03637ccb49a6aed4d48872778e1e0aba2bb1ebc6d2d57279ac7a",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/modern/SectionTitle.tsx",
+      "target": "ai-resume-optimization/src/components/templates/modern/SectionTitle.tsx",
+      "sourceSha256": "63452a75e436336f5cc3358d67c04a193cc9c288b631b77e93a0bc005c87b383",
+      "copiedSha256": "54a7a1b5482ceb15054ce793e758fc15693f3b326299d1de642c63931f271e81",
+      "importPathsRewritten": true,
+      "targetSha256": "f25145b1dad77f2ddf88bc3f37555eae40c2120c537f3b816e46ca882d76899b",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/modern/SelfEvaluationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/modern/SelfEvaluationSection.tsx",
+      "sourceSha256": "b760c28bc2262adc51b6b89588d3537603862ccda6060874d18c88a9df81da21",
+      "copiedSha256": "0802e21d343277cfd1d7dcbfd4df07784b71047195ffc8f1ea8e13d0af104f9e",
+      "importPathsRewritten": true,
+      "targetSha256": "08d8aa42250285234da498dbc6b4755467f815859758d344855be38a5e1ef693",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/modern/SkillSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/modern/SkillSection.tsx",
+      "sourceSha256": "2a48d499363eec5865cacca4593a84c3039cbc1abb1a38a54251af4822c6eb2c",
+      "copiedSha256": "5498d677a03493afee240ca2afad258c88819ad3fd65d840a08c112253130937",
+      "importPathsRewritten": true,
+      "targetSha256": "03ab6b3add9e12dc34a03238a9b414b06931c000ec90bbf409995156c1a41a54",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/ProjectLink.tsx",
+      "target": "ai-resume-optimization/src/components/templates/ProjectLink.tsx",
+      "sourceSha256": "7333904cde28515cc000c742c5d35082612f8d9cfb23de3932181c15af3ef80b",
+      "copiedSha256": "66a52c216565f3b1701fa9fd30e18d427c3102b01ec1b8dbb8757cf7744e6d76",
+      "importPathsRewritten": true,
+      "targetSha256": "dae3e7d1fa67c299bb3f93158ef2e94abd3186179e47b3b6475395d042dd0a80",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/shared/MarkdownContent.less",
+      "target": "ai-resume-optimization/src/components/templates/shared/MarkdownContent.less",
+      "sourceSha256": "46fb797b3f0bc4810c549a853e4fdc86ff658826a9b6a3e9cb2cc307d28ea823",
+      "copiedSha256": "46fb797b3f0bc4810c549a853e4fdc86ff658826a9b6a3e9cb2cc307d28ea823",
+      "importPathsRewritten": false,
+      "targetSha256": "46fb797b3f0bc4810c549a853e4fdc86ff658826a9b6a3e9cb2cc307d28ea823",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/shared/MarkdownContent.tsx",
+      "target": "ai-resume-optimization/src/components/templates/shared/MarkdownContent.tsx",
+      "sourceSha256": "8a5cb4e2cf8fb342f86733f229f2795b79c4bf841fe9fe648630d1f033a0f834",
+      "copiedSha256": "f96385143bbbcd3754e755fc3df3a8afd6cba0a2451bfb466c467cb634ecc234",
+      "importPathsRewritten": true,
+      "targetSha256": "de1f5224e2fc764bbb38a0e456375421ced288abb434246fed9b25b2d58eac55",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/timeline/BasicSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/timeline/BasicSection.tsx",
+      "sourceSha256": "366e5539a0283336b12a648fcf7e662b4caab9cfeb09321eb1e3ef34437726d4",
+      "copiedSha256": "1f8814dc90ee962c7213d6e28fa67255f1ff8424879e72e3d70f32f236c8bc68",
+      "importPathsRewritten": true,
+      "targetSha256": "93d5edd81ac38d50731c181c29e272971d095082881ce137356a28f226d60243",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/timeline/EducationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/timeline/EducationSection.tsx",
+      "sourceSha256": "1a40b88fd8d6abee7c13cbc7ba55d42826c676870fb53e61878fdc4ce5fb42f6",
+      "copiedSha256": "f36ba5599f64461110e2f32e64a006775e6d7ed8f6cd86346a1759b037b97677",
+      "importPathsRewritten": true,
+      "targetSha256": "a0859c379ec39e71ed8e66bb13033b3a9d7f9956a6f4b585cd6df404d98e91e7",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/timeline/ExperienceSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/timeline/ExperienceSection.tsx",
+      "sourceSha256": "82715a49e85b4a93804dfd98cd711825f54e06d999e2b7adc01174a4109bd887",
+      "copiedSha256": "b314aed50c9cb0fff11441b29f51c67b33fa9a80d17623437e8b824008f87877",
+      "importPathsRewritten": true,
+      "targetSha256": "a2a9c4382876e6e38ec4173bceb1418442109c4521c232d2ecef9e9b0d427d19",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/timeline/index.tsx",
+      "target": "ai-resume-optimization/src/components/templates/timeline/index.tsx",
+      "sourceSha256": "6520b0e4124fd40265c8fefc51f2215ad019bc665e22175b4b48265653fa528b",
+      "copiedSha256": "78c9a7270fa68d8d73b56a9b7301c544f232c57e1173e8c33d408b5dcd5dbea3",
+      "importPathsRewritten": true,
+      "targetSha256": "daf651992edade6d35293ad879bd5b2130ff08062b84396ef51511613cf1a6d5",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/timeline/ProjectSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/timeline/ProjectSection.tsx",
+      "sourceSha256": "c4b24d2758328b49413b87c01d276283ffcdff4cdc01c5b58ca6b3ffd598a7ea",
+      "copiedSha256": "6a350b605d2d42bfed2b29ccb8b895f66416876810f57f70a75f94d6a603d642",
+      "importPathsRewritten": true,
+      "targetSha256": "fa932f6537d4432bcdc1c127a13049ef65de04b3a4e0579cfee655a1c20b91ec",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/timeline/SectionTitle.tsx",
+      "target": "ai-resume-optimization/src/components/templates/timeline/SectionTitle.tsx",
+      "sourceSha256": "8efdebc635c9b9d8160f3ec730b3960f51c3d4701b0922a576b0515798c16589",
+      "copiedSha256": "655e2a687a62e0fd37a773080520c2f0c38bd74608c79ed6a26b83080a2a467b",
+      "importPathsRewritten": true,
+      "targetSha256": "71398b07380298959faac586815ec42cc2447c0390c8c57e8647a4bc29cc5714",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/timeline/SelfEvaluationSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/timeline/SelfEvaluationSection.tsx",
+      "sourceSha256": "bc99a26f857dfcbb211e076f638e2dcb6509b65ae7dbf3b50389358abc3a073d",
+      "copiedSha256": "6385041f0ed6bd50b09e5e441cd93b204e8f42831deb0f00b0ef0149636b5a9b",
+      "importPathsRewritten": true,
+      "targetSha256": "7dd69fc0e7ce50a825731498b36d217958380cf191045a8cd260e873509860fb",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/templates/timeline/SkillSection.tsx",
+      "target": "ai-resume-optimization/src/components/templates/timeline/SkillSection.tsx",
+      "sourceSha256": "0f2d26465022518435451d38bcc683e4185a1429df519966733d81e42246b76e",
+      "copiedSha256": "c3214802a2f20253c4aa8408b572ea227931edf01ff8e07a5f824302fd44f16e",
+      "importPathsRewritten": true,
+      "targetSha256": "ab7b68940450cc8a5c2b0610d7d7b2c6635c3536bad562b47bdbcb2a7f6b9bf3",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/TemplateSelector/index.module.less",
+      "target": "ai-resume-optimization/src/components/TemplateSelector/index.module.less",
+      "sourceSha256": "dac1ab3708469fc1c803ee7e83635f2e4925d0140ad980a5805735b9ae671317",
+      "copiedSha256": "dac1ab3708469fc1c803ee7e83635f2e4925d0140ad980a5805735b9ae671317",
+      "importPathsRewritten": false,
+      "targetSha256": "dac1ab3708469fc1c803ee7e83635f2e4925d0140ad980a5805735b9ae671317",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/TemplateSelector/index.tsx",
+      "target": "ai-resume-optimization/src/components/TemplateSelector/index.tsx",
+      "sourceSha256": "70677b2d8ea76dc32d7c9687127440909295959b8fada454754fe6ad0c532927",
+      "copiedSha256": "94e5e5e704ecf59eba1a13aae81d979c670620fbd847f5cd7af6ef689b098a64",
+      "importPathsRewritten": true,
+      "targetSha256": "3743d687528ba6f3af4ea23e4a503dfb5024c2f1c9d14af9c1ff2168087cd43b",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/Workbench/index.module.less",
+      "target": "ai-resume-optimization/src/components/Workbench/index.module.less",
+      "sourceSha256": "b8ba42dc83586461ec9f856a718e6274b0c4e2822c57067d435dc27404db9b09",
+      "copiedSha256": "b8ba42dc83586461ec9f856a718e6274b0c4e2822c57067d435dc27404db9b09",
+      "importPathsRewritten": false,
+      "targetSha256": "b8ba42dc83586461ec9f856a718e6274b0c4e2822c57067d435dc27404db9b09",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/components/Workbench/index.tsx",
+      "target": "ai-resume-optimization/src/components/Workbench/index.tsx",
+      "sourceSha256": "205f21d2842502ec4273c3594ca79735cf8f9f987f468c45fcb44caf87af8a2b",
+      "copiedSha256": "b37763ee1b4382d9767aa6ab51728b0c4bd4027544786af0637f115fccfb9497",
+      "importPathsRewritten": true,
+      "targetSha256": "e76f183233f3bed61a4f00c6fbcaa33eaea44bba9d41e647765fc2ea8261c8f2",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/index.module.less",
+      "target": "ai-resume-optimization/src/pages/Library/index.module.less",
+      "sourceSha256": "f5b6d97aa34a56c51e4f62ea37a7d7abd0775cbe5670b18881e704869c9a38f8",
+      "copiedSha256": "f5b6d97aa34a56c51e4f62ea37a7d7abd0775cbe5670b18881e704869c9a38f8",
+      "importPathsRewritten": false,
+      "targetSha256": "f5b6d97aa34a56c51e4f62ea37a7d7abd0775cbe5670b18881e704869c9a38f8",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/index.tsx",
+      "target": "ai-resume-optimization/src/pages/Library/index.tsx",
+      "sourceSha256": "18c17c0f82f5ed03b379cb163e2cc4766dda171894acff4e3d7f59902011147e",
+      "copiedSha256": "352f4bdb8df0aad5066899d6cbfcbaf31125c94ff3319b6ef5624f96c41115ba",
+      "importPathsRewritten": true,
+      "targetSha256": "390e3cf7b1586a21efb818aeb095a7f04a42bd9069e910a8052e6af95aee4715",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/JobMatchPanel.tsx",
+      "target": "ai-resume-optimization/src/pages/JobMatchPanel.tsx",
+      "sourceSha256": "5ba1d46481785a6b732eb9269faab061636e578b1ebf1bbed49beb85f6628399",
+      "copiedSha256": "ef56f36b382ffaa58ebb789cbb9dd9460b6b5a1a74e181e236b0a7c2f95a0e00",
+      "importPathsRewritten": true,
+      "targetSha256": "c981a0e34a08947e8bd7abacffc7f41eaba16b4b163ef1cec8b5035fd979f93f",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/OptimizationReview.tsx",
+      "target": "ai-resume-optimization/src/pages/OptimizationReview.tsx",
+      "sourceSha256": "2fce1db4a378581c9cc531b29f54a32045faed8eaa7f9ede1ab8056e71108c6e",
+      "copiedSha256": "5684389c5b05f46a895b2695e063b6ae520bb45b7367a9917c4317d7d7a6a45d",
+      "importPathsRewritten": true,
+      "targetSha256": "bf8b0cacfff0f3013f31a854211c2e985e8d309e88f2f3a7c07468f9e3503950",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/OptimizePage.module.less",
+      "target": "ai-resume-optimization/src/pages/OptimizePage.module.less",
+      "sourceSha256": "db0a143d26b9472aaac5d2f0eda656dcedc8630eb0cb9454d132e2d9fd8a032d",
+      "copiedSha256": "db0a143d26b9472aaac5d2f0eda656dcedc8630eb0cb9454d132e2d9fd8a032d",
+      "importPathsRewritten": false,
+      "targetSha256": "db0a143d26b9472aaac5d2f0eda656dcedc8630eb0cb9454d132e2d9fd8a032d",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/OptimizePage.tsx",
+      "target": "ai-resume-optimization/src/pages/OptimizePage.tsx",
+      "sourceSha256": "0ae235f2d901025affa81d4ac77e835fdbd438ce78cee269d97f73889b682429",
+      "copiedSha256": "e51b28d42660a3a6d85060b49361edcdd1ff2fb940154d0d37e1d332215b542c",
+      "importPathsRewritten": true,
+      "targetSha256": "5e5aa227f7fdc3a95623498adc7cae22d6f4b64d1608682b1ad6c39178b5d709",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/pages/Resume/Workflow.module.less",
+      "target": "ai-resume-optimization/src/pages/Workflow.module.less",
+      "sourceSha256": "1ff244a3456699724037f8ea54fdb243de28a4393787251f760f52adf7e7e3ed",
+      "copiedSha256": "1ff244a3456699724037f8ea54fdb243de28a4393787251f760f52adf7e7e3ed",
+      "importPathsRewritten": false,
+      "targetSha256": "1ff244a3456699724037f8ea54fdb243de28a4393787251f760f52adf7e7e3ed",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/pages/Resume/Workflow.tsx",
+      "target": "ai-resume-optimization/src/pages/Workflow.tsx",
+      "sourceSha256": "808f17ae179f35a429bcd556cfaa6ffb725c7da3933ab6ebef8b2593e421a4a3",
+      "copiedSha256": "a0273103750ac350652181de6e2fd89e53189ab56656f8c47ff2f5adad45ce75",
+      "importPathsRewritten": true,
+      "targetSha256": "8f82c19f71d239c5877963779ef9a80d564c80224ba2babecf0b5a3da087250e",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/store/hooks.ts",
+      "target": "website/frontend/src/shared/store/hooks.ts",
+      "sourceSha256": "3360abfc6dd8bbcff3c0672e0b9aacf68436f7300f040cb3c3d71762b4062d95",
+      "copiedSha256": "9d870e5d3e4c175623bfe01e8e4294fa7bbc182b169dc2778ac56423e90b95c0",
+      "importPathsRewritten": true,
+      "targetSha256": "9d870e5d3e4c175623bfe01e8e4294fa7bbc182b169dc2778ac56423e90b95c0",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/store/index.ts",
+      "target": "website/frontend/src/shared/store/index.ts",
+      "sourceSha256": "2dfb6075bc3477b05775eb84bf52c49bdb2cbc6b7110bbd14abcf243f57b1501",
+      "copiedSha256": "99bdf846ad517fdc0f6113791dc86f6b968ee5b3d0ac482e623bcb3b316b87d8",
+      "importPathsRewritten": true,
+      "targetSha256": "0da43a097939cb85b775c3ff6e00b2f012014f8c392904b3eb44c461c992f791",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/store/modules/optimizationStore.ts",
+      "target": "ai-resume-optimization/src/store/optimizationStore.ts",
+      "sourceSha256": "19982148ad117ca4661bb264da33d6833ee35a6cf5b265c0d38f4ef812567b1f",
+      "copiedSha256": "04839ff955ab4fc52306ac8ba18e819664e500784ef063607cb28688bdc7be12",
+      "importPathsRewritten": true,
+      "targetSha256": "5cd6c4e022b2f823224edab32402f257afcdeb5ebd45c9b44998228b7f71351a",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/store/modules/resumeStore.ts",
+      "target": "ai-resume-optimization/src/store/resumeStore.ts",
+      "sourceSha256": "228013fd423d82b41a3dbc8792792a663d75e137512dff8289df119f495fff48",
+      "copiedSha256": "81fcfd37f4693db652f9557fbcf50fc6657a57f10129edcc3cd76e4cbee3c5f5",
+      "importPathsRewritten": true,
+      "targetSha256": "b04d5788ea627f43f59ff390202558c28b2d2c0da3fac1db0607633c9dc57876",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/styles/theme.less",
+      "target": "website/frontend/src/shared/styles/theme.less",
+      "sourceSha256": "75216a13c7da62cdcd9e9b2476a13894a1f42e4a5e82be9e80bae9eee3a44460",
+      "copiedSha256": "75216a13c7da62cdcd9e9b2476a13894a1f42e4a5e82be9e80bae9eee3a44460",
+      "importPathsRewritten": false,
+      "targetSha256": "75216a13c7da62cdcd9e9b2476a13894a1f42e4a5e82be9e80bae9eee3a44460",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/types/mammoth-browser.d.ts",
+      "target": "ai-resume-optimization/src/types/mammoth-browser.d.ts",
+      "sourceSha256": "179183b9f0d431edcd25692bdf0f060ef9ddd5601fc0b7b9e0bc029ef5ac9990",
+      "copiedSha256": "179183b9f0d431edcd25692bdf0f060ef9ddd5601fc0b7b9e0bc029ef5ac9990",
+      "importPathsRewritten": false,
+      "targetSha256": "179183b9f0d431edcd25692bdf0f060ef9ddd5601fc0b7b9e0bc029ef5ac9990",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/types/resume.ts",
+      "target": "ai-resume-optimization/src/types/resume.ts",
+      "sourceSha256": "116eb3ab2e958abf6fa890cd613db8c16b47fce7dc59054d5f86f3a1f68f81e8",
+      "copiedSha256": "116eb3ab2e958abf6fa890cd613db8c16b47fce7dc59054d5f86f3a1f68f81e8",
+      "importPathsRewritten": false,
+      "targetSha256": "116eb3ab2e958abf6fa890cd613db8c16b47fce7dc59054d5f86f3a1f68f81e8",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/utils/formatBasicField.ts",
+      "target": "ai-resume-optimization/src/utils/formatBasicField.ts",
+      "sourceSha256": "af65de54cf2710a4dbb3ad7928bdbb319787aea8f841ce6d83818689a84bf2c3",
+      "copiedSha256": "1be159bdb9c0e0ef0cc91ef4334a6c6d7ddab8d4527dfba42d2a80a257e0bd29",
+      "importPathsRewritten": true,
+      "targetSha256": "ccfa0167fc7690b1502fa0ceeaf516cde85ae42a11f7ee7d5af0df94c959d976",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/utils/markdown.ts",
+      "target": "ai-resume-optimization/src/utils/markdown.ts",
+      "sourceSha256": "3551f2a04a8caf3ad31be9f98758dc186244ea789071bf51bce1de8487d96145",
+      "copiedSha256": "3551f2a04a8caf3ad31be9f98758dc186244ea789071bf51bce1de8487d96145",
+      "importPathsRewritten": false,
+      "targetSha256": "3551f2a04a8caf3ad31be9f98758dc186244ea789071bf51bce1de8487d96145",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/utils/resumePersistence.ts",
+      "target": "ai-resume-optimization/src/utils/resumePersistence.ts",
+      "sourceSha256": "e0d89d4edb1a93b97429685624791c26830b58ff03ab00b48e341a61f88df02e",
+      "copiedSha256": "64a3f699b077bcb0aaa5f7f8654d270d2c64e6e940e15f75536187baac7a4d3a",
+      "importPathsRewritten": true,
+      "targetSha256": "a80f20445cb985ecf104f813d2e5d2d41e6ede396e935bcb5554b782c53f79ff",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/src/utils/store.ts",
+      "target": "ai-resume-optimization/src/utils/store.ts",
+      "sourceSha256": "254d07ff6885b29167b5407c5859867f1d2b8ab1a4c0c4ff42fc58cdcf2b3b2a",
+      "copiedSha256": "254d07ff6885b29167b5407c5859867f1d2b8ab1a4c0c4ff42fc58cdcf2b3b2a",
+      "importPathsRewritten": false,
+      "targetSha256": "254d07ff6885b29167b5407c5859867f1d2b8ab1a4c0c4ff42fc58cdcf2b3b2a",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/src/utils/workspaceSaveQueue.ts",
+      "target": "ai-resume-optimization/src/utils/workspaceSaveQueue.ts",
+      "sourceSha256": "b3478f0bb2ec18da77b3e4003e98c3ab33abaf1eb9b4ff6c13f2f4789d2354ed",
+      "copiedSha256": "b3478f0bb2ec18da77b3e4003e98c3ab33abaf1eb9b4ff6c13f2f4789d2354ed",
+      "importPathsRewritten": false,
+      "targetSha256": "b3478f0bb2ec18da77b3e4003e98c3ab33abaf1eb9b4ff6c13f2f4789d2354ed",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/public/imgs/knowvia-logo.png",
+      "target": "website/frontend/public/imgs/knowvia-logo.png",
+      "sourceSha256": "410c13aaeae583d0e5b8fb8b4afad0e71d07551787966a034d723915c12b3d6b",
+      "copiedSha256": "410c13aaeae583d0e5b8fb8b4afad0e71d07551787966a034d723915c12b3d6b",
+      "importPathsRewritten": false,
+      "targetSha256": "410c13aaeae583d0e5b8fb8b4afad0e71d07551787966a034d723915c12b3d6b",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/public/imgs/logo.png",
+      "target": "website/frontend/public/imgs/logo.png",
+      "sourceSha256": "410c13aaeae583d0e5b8fb8b4afad0e71d07551787966a034d723915c12b3d6b",
+      "copiedSha256": "410c13aaeae583d0e5b8fb8b4afad0e71d07551787966a034d723915c12b3d6b",
+      "importPathsRewritten": false,
+      "targetSha256": "410c13aaeae583d0e5b8fb8b4afad0e71d07551787966a034d723915c12b3d6b",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/public/imgs/resume-avatar-blue.jpg",
+      "target": "website/frontend/public/imgs/resume-avatar-blue.jpg",
+      "sourceSha256": "b5d466f9e1bdd2849680031992d4b18680685b54ad17fbe00259dcc7e0492396",
+      "copiedSha256": "b5d466f9e1bdd2849680031992d4b18680685b54ad17fbe00259dcc7e0492396",
+      "importPathsRewritten": false,
+      "targetSha256": "b5d466f9e1bdd2849680031992d4b18680685b54ad17fbe00259dcc7e0492396",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/public/imgs/resume-avatar-white.jpg",
+      "target": "website/frontend/public/imgs/resume-avatar-white.jpg",
+      "sourceSha256": "9effa64c639f73c81ee4441b8b825d85f765a1cc3ebc32fed3df40ab2d2317d3",
+      "copiedSha256": "9effa64c639f73c81ee4441b8b825d85f765a1cc3ebc32fed3df40ab2d2317d3",
+      "importPathsRewritten": false,
+      "targetSha256": "9effa64c639f73c81ee4441b8b825d85f765a1cc3ebc32fed3df40ab2d2317d3",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/public/imgs/xiaochengzi.png",
+      "target": "website/frontend/public/imgs/xiaochengzi.png",
+      "sourceSha256": "836b7f68351281939a1cd2cc262bba7b97faa29ab53e48f745e87846f642aea0",
+      "copiedSha256": "836b7f68351281939a1cd2cc262bba7b97faa29ab53e48f745e87846f642aea0",
+      "importPathsRewritten": false,
+      "targetSha256": "836b7f68351281939a1cd2cc262bba7b97faa29ab53e48f745e87846f642aea0",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/public/word-robot.html",
+      "target": "website/frontend/public/word-robot.html",
+      "sourceSha256": "03b7d406a9e7b83a67ea24a9d9abd454e2033507ec1b5893c6c5f92c5f68b9b3",
+      "copiedSha256": "03b7d406a9e7b83a67ea24a9d9abd454e2033507ec1b5893c6c5f92c5f68b9b3",
+      "importPathsRewritten": false,
+      "targetSha256": "03b7d406a9e7b83a67ea24a9d9abd454e2033507ec1b5893c6c5f92c5f68b9b3",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tests/fixtures/invalid.pdf",
+      "target": "website/frontend/tests/fixtures/invalid.pdf",
+      "sourceSha256": "1d0bd2522e9ad0272b74b06e8f3da5ea5dbafc4554ebc4262fa45c30e525a32c",
+      "copiedSha256": "1d0bd2522e9ad0272b74b06e8f3da5ea5dbafc4554ebc4262fa45c30e525a32c",
+      "importPathsRewritten": false,
+      "targetSha256": "1d0bd2522e9ad0272b74b06e8f3da5ea5dbafc4554ebc4262fa45c30e525a32c",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tests/fixtures/original-resume.docx",
+      "target": "website/frontend/tests/fixtures/original-resume.docx",
+      "sourceSha256": "c249f759259d0cdd9fab9155abb8780d30dc4933f86c632c8929defb66475ee6",
+      "copiedSha256": "c249f759259d0cdd9fab9155abb8780d30dc4933f86c632c8929defb66475ee6",
+      "importPathsRewritten": false,
+      "targetSha256": "c249f759259d0cdd9fab9155abb8780d30dc4933f86c632c8929defb66475ee6",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tests/fixtures/original-resume.pdf",
+      "target": "website/frontend/tests/fixtures/original-resume.pdf",
+      "sourceSha256": "c81ebaca618e3cfdaed5b74287f77bd774c457629eb49e8fd3c31b95b6d9cf56",
+      "copiedSha256": "c81ebaca618e3cfdaed5b74287f77bd774c457629eb49e8fd3c31b95b6d9cf56",
+      "importPathsRewritten": false,
+      "targetSha256": "c81ebaca618e3cfdaed5b74287f77bd774c457629eb49e8fd3c31b95b6d9cf56",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tests/fixtures/scan-only.pdf",
+      "target": "website/frontend/tests/fixtures/scan-only.pdf",
+      "sourceSha256": "09df435075df3fd43a0b7a26de98479b92273d1f8da9abe72ee10aec04afb130",
+      "copiedSha256": "09df435075df3fd43a0b7a26de98479b92273d1f8da9abe72ee10aec04afb130",
+      "importPathsRewritten": false,
+      "targetSha256": "09df435075df3fd43a0b7a26de98479b92273d1f8da9abe72ee10aec04afb130",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tests/fixtures/table-resume.docx",
+      "target": "website/frontend/tests/fixtures/table-resume.docx",
+      "sourceSha256": "8c62e7dc66bcd474f16e190b6941cabb87f4b67069439701f5f219e0ce823295",
+      "copiedSha256": "8c62e7dc66bcd474f16e190b6941cabb87f4b67069439701f5f219e0ce823295",
+      "importPathsRewritten": false,
+      "targetSha256": "8c62e7dc66bcd474f16e190b6941cabb87f4b67069439701f5f219e0ce823295",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tests/fixtures/table-resume.pdf",
+      "target": "website/frontend/tests/fixtures/table-resume.pdf",
+      "sourceSha256": "19989edf0951509358bb7d261197eaf7864529e66b96ff7f126ed11f3bea8c50",
+      "copiedSha256": "19989edf0951509358bb7d261197eaf7864529e66b96ff7f126ed11f3bea8c50",
+      "importPathsRewritten": false,
+      "targetSha256": "19989edf0951509358bb7d261197eaf7864529e66b96ff7f126ed11f3bea8c50",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tests/home.spec.ts",
+      "target": "website/frontend/tests/home.spec.ts",
+      "sourceSha256": "57cde24bfedc675368d1623c7230901a1cbec02bfc99dcb11843f083e076bfda",
+      "copiedSha256": "57cde24bfedc675368d1623c7230901a1cbec02bfc99dcb11843f083e076bfda",
+      "importPathsRewritten": false,
+      "targetSha256": "57cde24bfedc675368d1623c7230901a1cbec02bfc99dcb11843f083e076bfda",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tests/resume-workflow.spec.ts",
+      "target": "website/frontend/tests/resume-workflow.spec.ts",
+      "sourceSha256": "74007c0bfd4211c449040eb8a37bd97839b53f1cafcfdb72d6be83ccb2471abb",
+      "copiedSha256": "74007c0bfd4211c449040eb8a37bd97839b53f1cafcfdb72d6be83ccb2471abb",
+      "importPathsRewritten": false,
+      "targetSha256": "74007c0bfd4211c449040eb8a37bd97839b53f1cafcfdb72d6be83ccb2471abb",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/.env.example",
+      "target": "website/frontend/.env.example",
+      "sourceSha256": "40ab62a647ac3de5623b720f852cd5a751f4866ca0d60d93e250f32b8f2cd630",
+      "copiedSha256": "40ab62a647ac3de5623b720f852cd5a751f4866ca0d60d93e250f32b8f2cd630",
+      "importPathsRewritten": false,
+      "targetSha256": "40ab62a647ac3de5623b720f852cd5a751f4866ca0d60d93e250f32b8f2cd630",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/index.html",
+      "target": "website/frontend/index.html",
+      "sourceSha256": "877420d6f99edbb67154c87a741c0fcfa3573da5f951e014c6f3e1b3235281fd",
+      "copiedSha256": "877420d6f99edbb67154c87a741c0fcfa3573da5f951e014c6f3e1b3235281fd",
+      "importPathsRewritten": false,
+      "targetSha256": "f3e9bd0be8dab8d9c9e44946567a1ae597bc7433528b2e95b2855f1be0f1227c",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/package.json",
+      "target": "website/frontend/package.json",
+      "sourceSha256": "dddf1e8fca8c90009cfc3a19e7d3ccc8a205a4f2523d72328f4e214a8228a60c",
+      "copiedSha256": "dddf1e8fca8c90009cfc3a19e7d3ccc8a205a4f2523d72328f4e214a8228a60c",
+      "importPathsRewritten": false,
+      "targetSha256": "f97c1748641b28774eb61036cdca9117bcd38dacdc8821dbced4a0735c44ffd5",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/package-lock.json",
+      "target": "package-lock.json",
+      "sourceSha256": "f887d5d1758d144eb6c5e2cdfa878e0c3eff2ade6e0bfe47744970ab753cbe21",
+      "copiedSha256": "f887d5d1758d144eb6c5e2cdfa878e0c3eff2ade6e0bfe47744970ab753cbe21",
+      "importPathsRewritten": false,
+      "targetSha256": "582062360c57faece8e06cacaafef44a9b125f2b06406a85a8ab46c5e9bf3d2b",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/playwright.config.ts",
+      "target": "website/frontend/playwright.config.ts",
+      "sourceSha256": "668807dc69ca983d28226eb04d6b33a8a1d0a175df57f54fcb1608c30b77bb81",
+      "copiedSha256": "668807dc69ca983d28226eb04d6b33a8a1d0a175df57f54fcb1608c30b77bb81",
+      "importPathsRewritten": false,
+      "targetSha256": "668807dc69ca983d28226eb04d6b33a8a1d0a175df57f54fcb1608c30b77bb81",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tsconfig.app.json",
+      "target": "website/frontend/tsconfig.app.json",
+      "sourceSha256": "a3571676f4ebf28fd5309112dc3ad25c3047f62a58214cba791b769481aa192c",
+      "copiedSha256": "a3571676f4ebf28fd5309112dc3ad25c3047f62a58214cba791b769481aa192c",
+      "importPathsRewritten": false,
+      "targetSha256": "6857536e9dc607b3ff4ae71ff76d74d497a5f47a23d8275e5ebcb9967a684f5a",
+      "postCopyAdjusted": true
+    },
+    {
+      "source": "zhitu/tsconfig.json",
+      "target": "website/frontend/tsconfig.json",
+      "sourceSha256": "1f0c97d14b48cda942df1bddcd672b80d4a2d3eb64ba224c0a9fe9fa9bf6d17e",
+      "copiedSha256": "1f0c97d14b48cda942df1bddcd672b80d4a2d3eb64ba224c0a9fe9fa9bf6d17e",
+      "importPathsRewritten": false,
+      "targetSha256": "1f0c97d14b48cda942df1bddcd672b80d4a2d3eb64ba224c0a9fe9fa9bf6d17e",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/tsconfig.node.json",
+      "target": "website/frontend/tsconfig.node.json",
+      "sourceSha256": "a6d49d645590cac21c235a0548605d867321b2e1750e99176d2153d702dfa842",
+      "copiedSha256": "a6d49d645590cac21c235a0548605d867321b2e1750e99176d2153d702dfa842",
+      "importPathsRewritten": false,
+      "targetSha256": "a6d49d645590cac21c235a0548605d867321b2e1750e99176d2153d702dfa842",
+      "postCopyAdjusted": false
+    },
+    {
+      "source": "zhitu/vite.config.ts",
+      "target": "website/frontend/vite.config.ts",
+      "sourceSha256": "6d7aecb0cb19d6c86883e4a4a7d9b808a6fb31ddb2835d5919d2715f27ee621c",
+      "copiedSha256": "6d7aecb0cb19d6c86883e4a4a7d9b808a6fb31ddb2835d5919d2715f27ee621c",
+      "importPathsRewritten": false,
+      "targetSha256": "9f941b6e948cf68fe818fea0db2d3807427b2b23bc32f969bdcf8918fd329426",
+      "postCopyAdjusted": true
+    }
+  ],
+  "excluded": [
+    ".git worktree metadata (history cloned independently)",
+    "node_modules",
+    "dist",
+    ".env.local",
+    ".local-preview",
+    ".local-test-results",
+    "*.tsbuildinfo"
+  ],
+  "verification": {
+    "missingTargets": [],
+    "sourceChangedDuringMigration": [],
+    "mappedFileCount": 148,
+    "finalBuild": "passed",
+    "finalE2EPassed": 26,
+    "finalE2EFailed": 0,
+    "netUnchangedFiles": 310,
+    "oldCopiesRemoved": 3
+  },
+  "relocation": {
+    "intermediateRoot": "D:\\KNOWVIA",
+    "finalRoot": "D:\\knownai",
+    "date": "2026-11-07"
+  },
+  "finalStructure": {
+    "website": "website/frontend/src",
+    "resume": "ai-resume-optimization/src",
+    "jobApplication": "existing independent ai-job-application, unchanged",
+    "mockInterview": "empty ai-mock-interview",
+    "dependencyLock": "package-lock.json"
+  },
+  "sourceStatus": "removed after verified migration; archived under website/.local-preview/cleanup-backups"
+}

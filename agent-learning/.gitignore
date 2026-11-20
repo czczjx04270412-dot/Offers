@@ -1,0 +1,5 @@
+node_modules/
+server/dist/
+.local/
+.env.agent-local
+*.log

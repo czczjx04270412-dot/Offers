@@ -13,6 +13,12 @@
       ],
       "@interview/*": [
         "../../ai-mock-interview/consumer/src/*"
+      ],
+      "@workspace/*": [
+        "../../workspace/src/*"
+      ],
+      "@learning/*": [
+        "../../agent-learning/src/*"
       ]
     },
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
@@ -29,6 +35,7 @@
     ],
     "skipLibCheck": true,
     "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
@@ -45,6 +52,8 @@
     "src",
     "../../ai-resume-optimization/src",
     "../../ai-job-application/consumer/src",
-    "../../ai-mock-interview/consumer/src"
+    "../../ai-mock-interview/consumer/src",
+    "../../workspace/src",
+    "../../agent-learning/src"
   ]
 }

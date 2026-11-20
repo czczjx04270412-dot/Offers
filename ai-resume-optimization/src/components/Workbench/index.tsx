@@ -1,10 +1,9 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router'
 import { Button, Drawer, Modal, message } from 'antd'
 import { useAppDispatch, useAppSelector } from '@/shared/store/hooks'
 import { changeTemplate, loadUserResumes, setActiveResume } from '@resume/store/resumeStore'
-import { printResume } from '@resume/lib/resume-export'
 import { getOriginalDocument } from '@resume/lib/original-documents'
 import { TemplateGallery } from '@resume/pages/Workflow'
 import EditorHeader from '@resume/components/EditorHeader'
@@ -23,7 +22,7 @@ const Workbench: React.FC = () => {
   const resumeStorageUserId = useAppSelector(s => s.resume.storageUserId)
   const loaded = useAppSelector(s => s.resume.loaded)
   const resume = resumeStorageUserId === userId ? resumes.find(r => r.id === id) : undefined
-  const previewRef = useRef<HTMLDivElement>(null)
+  const jobDescription = useAppSelector(s => s.optimization.sessions[id || '']?.jobDescription)
   const [exporting, setExporting] = useState(false)
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [sourceOpen, setSourceOpen] = useState(false)
@@ -44,11 +43,12 @@ const Workbench: React.FC = () => {
   }, [id, userId, resumeStorageUserId, loaded, resume, dispatch, navigate])
 
   const handleExport = async () => {
-    if (!previewRef.current) return
+    if (!resume || exporting) return
     setExporting(true)
     try {
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-      await printResume(previewRef.current, resume?.title || '简历')
+      const { downloadResumePdf } = await import('@resume/lib/download-resume-pdf')
+      const { compacted } = await downloadResumePdf(resume, jobDescription)
+      if (compacted) message.success('PDF 已精简至两页以内，编辑稿保留完整内容。')
     } catch (e) {
       message.error(e instanceof Error ? e.message : '导出没有完成，请重试。')
     } finally {
@@ -69,7 +69,7 @@ const Workbench: React.FC = () => {
           <EditPanel />
         </div>
         <div className={styles.preview}>
-          <PreviewPanel resume={resume} previewRef={previewRef} printing={exporting} />
+          <PreviewPanel resume={resume} />
         </div>
       </div>
       <Modal title="更换简历模板" open={templatesOpen} footer={null} width={1100} onCancel={() => setTemplatesOpen(false)}>

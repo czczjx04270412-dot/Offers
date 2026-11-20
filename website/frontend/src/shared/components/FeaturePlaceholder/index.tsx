@@ -13,6 +13,8 @@ export default function FeaturePlaceholder({ title }: { title: string }) {
         <NavLink to="/interview-assistant">AI辅助面试</NavLink>
         <NavLink to="/interview">AI模拟面试</NavLink>
         <NavLink to="/applications">AI网申投递</NavLink>
+        <NavLink to="/agent-learning">Agent学习</NavLink>
+        <NavLink to="/workspace">我的工作台</NavLink>
       </nav>
     </header>
     <main className={styles.content}>

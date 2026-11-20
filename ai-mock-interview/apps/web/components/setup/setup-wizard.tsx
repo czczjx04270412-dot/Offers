@@ -23,6 +23,7 @@ import { useMessages } from "@/lib/i18n/client";
 import { t } from "@/lib/i18n";
 import { DeviceCheck } from "./device-check";
 import { InterviewHistory } from "./interview-history";
+import { ResumePreview } from "./resume-preview";
 import styles from "./setup-wizard.module.css";
 
 interface InterviewSettings {
@@ -36,7 +37,6 @@ interface SetupWizardProps {
     file: File | null;
     text: string;
     error: string | null;
-    onTextChange: (value: string) => void;
     onChoose: () => void;
     onRemove: () => void;
     onDrop: (event: DragEvent) => void;
@@ -57,7 +57,7 @@ interface SetupWizardProps {
   error: string | null;
 }
 
-/** KNOWVIA desktop preparation. Form values remain owned by SetupForm. */
+/** KNOWVIA responsive preparation. Form values remain owned by SetupForm. */
 export function SetupWizard({
   resume,
   job,
@@ -103,13 +103,7 @@ export function SetupWizard({
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialog.showModal();
-    const viewport = window.matchMedia("(min-width: 1024px)");
-    const closeOnMobile = () => {
-      if (!viewport.matches) setSettingsOpen(false);
-    };
-    viewport.addEventListener("change", closeOnMobile);
     return () => {
-      viewport.removeEventListener("change", closeOnMobile);
       dialog.close();
       document.body.style.overflow = overflow;
     };
@@ -130,7 +124,7 @@ export function SetupWizard({
   }
 
   return (
-    <div className={styles.desktop}>
+    <div className={styles.wizard}>
       <form className={styles.workspace} onSubmit={submit}>
         <nav
           className={styles.steps}
@@ -162,7 +156,11 @@ export function SetupWizard({
           </ol>
         </nav>
 
-        <section className={styles.panel} aria-labelledby="setup-step-heading">
+        <section
+          className={styles.panel}
+          data-step={step}
+          aria-labelledby="setup-step-heading"
+        >
           <header className={styles.panelHeader}>
             <h2 id="setup-step-heading" ref={headingRef} tabIndex={-1}>
               {labels[step]}
@@ -193,62 +191,53 @@ export function SetupWizard({
           </header>
 
           {step === 0 && (
-            <div className={styles.resume}>
-              <button
-                type="button"
-                className={styles.dropzone}
-                data-dragging={dragging}
-                onClick={resume.onChoose}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(event) => {
-                  setDragging(false);
-                  setCvTouched(true);
-                  resume.onDrop(event);
-                }}
-              >
-                <UploadCloud size={36} strokeWidth={1.5} aria-hidden="true" />
-                <span>{t(messages, "setup.chooseFile")}</span>
-                <small>PDF / DOCX · 10 MB</small>
-              </button>
-              {resume.file && (
-                <div className={styles.file}>
-                  <FileText size={20} aria-hidden="true" />
-                  <span>{resume.file.name}</span>
-                  <button
-                    type="button"
-                    onClick={resume.onRemove}
-                    aria-label={t(messages, "setup.removeFile")}
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-              )}
-              <details className={styles.paste}>
-                <summary>{t(messages, "setup.cvPasteLabel")}</summary>
-                <label className={styles.srOnly} htmlFor="wizard-cv">
-                  {t(messages, "setup.cvLabel")}
-                </label>
-                <textarea
-                  id="wizard-cv"
-                  rows={8}
-                  value={resume.text}
-                  onChange={(event) => resume.onTextChange(event.target.value)}
-                  onBlur={() => setCvTouched(true)}
-                  aria-invalid={cvTouched && Boolean(resume.error)}
-                  aria-describedby={
-                    cvTouched && resume.error ? "wizard-cv-error" : undefined
-                  }
-                />
-              </details>
-              {(cvTouched || resume.file) && resume.error && (
-                <p id="wizard-cv-error" className={styles.error} role="alert">
-                  {resume.error}
-                </p>
-              )}
+            <div className={styles.resumeLayout}>
+              <div className={styles.resume}>
+                <button
+                  type="button"
+                  className={styles.dropzone}
+                  data-dragging={dragging}
+                  onClick={resume.onChoose}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(event) => {
+                    setDragging(false);
+                    setCvTouched(true);
+                    resume.onDrop(event);
+                  }}
+                >
+                  <UploadCloud size={36} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{t(messages, "setup.chooseFile")}</span>
+                  <small>PDF / DOCX · 10 MB</small>
+                </button>
+                {resume.file && (
+                  <div className={styles.file}>
+                    <FileText size={20} aria-hidden="true" />
+                    <span>{resume.file.name}</span>
+                    <button
+                      type="button"
+                      onClick={resume.onRemove}
+                      aria-label={t(messages, "setup.removeFile")}
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                )}
+                {(cvTouched || resume.file) && resume.error && (
+                  <p id="wizard-cv-error" className={styles.error} role="alert">
+                    {resume.error}
+                  </p>
+                )}
+              </div>
+              <ResumePreview
+                file={resume.file}
+                text={resume.text}
+                error={resume.file ? resume.error : null}
+                onChoose={resume.onChoose}
+              />
             </div>
           )}
 
@@ -308,7 +297,7 @@ export function SetupWizard({
                       src={persona.portrait_url}
                       alt=""
                       fill
-                      sizes="(min-width: 1440px) 260px, 22vw"
+                      sizes="(max-width: 699px) 45vw, (max-width: 1023px) 23vw, (min-width: 1440px) 260px, 22vw"
                     />
                   </span>
                   <span className={styles.teacherName}>

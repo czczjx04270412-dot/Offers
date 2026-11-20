@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectCompletedDetails } from './read-job-diagnostics'
 import type { CatalogJobDetail, CatalogJobSummary } from '../../../ai-job-application/catalog/contracts/search'
-import { catalogApplication, catalogDate, emptyCatalogFilters, matchesSessionJob, safeCatalogHref } from '../../../ai-job-application/consumer/src/catalogViewModel'
+import { catalogApplication, catalogDate, catalogQuery, emptyCatalogFilters, matchesSessionJob, safeCatalogHref } from '../../../ai-job-application/consumer/src/catalogViewModel'
 import { normalizeJob } from '../../../ai-job-application/consumer/src/model'
 
 const firstId = '11111111-1111-4111-8111-111111111111'
@@ -79,7 +80,7 @@ test('全部合并已读取BOSS岗位，数据库优先分页，统一筛选且�
   await page.getByLabel('岗位或公司关键词').fill('产品')
   await page.getByLabel('读取页数',{exact:true}).selectOption('1')
   await page.getByRole('button',{name:'搜索岗位',exact:true}).click()
-  await expect(page.getByText('全部 2 个岗位详情已自动读取',{exact:false})).toBeVisible()
+  await expectCompletedDetails(page, 2)
   await page.route('**/api/catalog/v1/jobs?**',route=>{
     const url=new URL(route.request().url()), pageNo=Number(url.searchParams.get('page'))
     const all = Array.from({length:21},(_,index)=>({...summary,id:`${(index+1).toString(16).padStart(8,'0')}-1111-4111-8111-111111111111`,title:`数据库岗位${index+1}`}))
@@ -116,6 +117,10 @@ test('BOSS缓存筛选只采用明确字段，未知用工类型不冒充全职'
   expect(matchesSessionJob(job,{...emptyCatalogFilters,degree:'master'})).toBe(false)
   expect(matchesSessionJob(job,{...emptyCatalogFilters,employmentType:'full_time'})).toBe(false)
   expect(matchesSessionJob(job,{...emptyCatalogFilters,recruitmentChannel:'campus'})).toBe(false)
+  expect(matchesSessionJob({...job, industry:'银行'},{...emptyCatalogFilters,industry:'金融'})).toBe(true)
+  expect(matchesSessionJob({...job, industry:'软件与信息技术'},{...emptyCatalogFilters,industry:'互联网'})).toBe(true)
+  expect(matchesSessionJob({...job, industry:''},{...emptyCatalogFilters,industry:'金融'})).toBe(false)
+  expect(catalogQuery({...emptyCatalogFilters,industry:'金融',q:'产品经理'},1,'all').industry?.split(',')).toContain('银行')
 })
 
 test('读取新平台岗位前先连接，全部查询不代替平台登录',async({page})=>{
@@ -153,7 +158,7 @@ test('官网岗位直接跳转准确链接，学历和缺失字段使用统一�
   await expect(page.getByRole('button', { name: '连接 BOSS', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '人社', exact: true })).toBeEnabled()
   const cells = page.getByRole('table').locator('tbody tr').first().locator('td')
-  await expect(cells.nth(7)).toHaveText('未知'); await expect(cells.nth(8)).toHaveText('无')
+  await expect(cells.nth(7)).toHaveText('未知'); await expect(cells.nth(8)).toHaveText('未知')
   const link = page.getByRole('table').getByRole('link', { name: '前往官网', exact: true })
   await expect(link).toHaveAttribute('href', detail.detailUrl!)
   await expect(link).toHaveAttribute('target', '_blank'); await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
@@ -198,7 +203,7 @@ test('官网筛选使用六位行政码、独立用工和招聘渠道，分页�
   expect(requests.at(-1)!.searchParams.get('degree')).toBe('unknown')
   await page.getByRole('button', { name: '清除条件', exact: true }).click()
   await expect.poll(() => Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ sourceKind: 'enterprise', page: '1', pageSize: '20' })
-  await expect(page.getByRole('combobox', { name: '行业', exact: true })).toBeDisabled()
+  await expect(page.getByRole('combobox', { name: '行业', exact: true })).toBeEnabled()
   await expect(page.getByRole('combobox', { name: '岗位排序', exact: true })).toHaveCount(0)
   expect(await bossCommands(page)).toEqual([])
 })
@@ -280,6 +285,8 @@ test('明确申请表单直达申请页，危险协议和账号地址均不可�
   await page.goto('/applications?source=catalog')
   await expect(page.getByRole('table').getByRole('link', { name: '前往申请', exact: true })).toHaveAttribute('href', applyUrl)
   for (const url of ['javascript:alert(1)', 'http://careers.example.test/job/1', 'https://attacker@careers.example.test/job/1', 'data:text/html,test', '//careers.example.test/job/1']) expect(safeCatalogHref(url)).toBeUndefined()
+  expect(catalogApplication({ ...detail, sourceKind: 'announcement', detailUrl: 'http://tj.cma.gov.cn/official-notice.html' })).toEqual({ label: '前往公告', href: 'http://tj.cma.gov.cn/official-notice.html' })
+  for (const url of ['http://tj.cma.gov.cn.attacker.test/notice', 'http://user@tj.cma.gov.cn/notice', 'http://tj.cma.gov.cn:8080/notice']) expect(safeCatalogHref(url)).toBeUndefined()
   expect(catalogApplication({ ...detail, detailUrl: null })).toEqual({ label: '未知' })
   expect(catalogApplication({ ...detail, detailUrl: 'javascript:alert(1)' })).toEqual({ label: '未知' })
   for (const method of ['instructions', 'email', 'offline'] as const) expect(catalogApplication({ ...detail, applicationMethod: method, applicationInstructions: '报名原文' })).toEqual({ label: '前往官网', href: detail.detailUrl })
@@ -287,6 +294,7 @@ test('明确申请表单直达申请页，危险协议和账号地址均不可�
 
 async function controlledBoss(page: Page, hold: 'ping' | 'detail') {
   await page.addInitScript(({ hold }) => {
+    Math.random = () => 0
     const win = window as unknown as { bossCommands: string[]; releaseBoss: () => void }
     const waiting: (() => void)[] = []; let holding = true
     win.releaseBoss = () => { holding = false; waiting.splice(0).forEach(reply => reply()) }
@@ -297,7 +305,7 @@ async function controlledBoss(page: Page, hold: 'ping' | 'detail') {
       if (message.command === 'PING') data = { installed: true, browser_running: true, version: '0.4.0' }
       if (message.command === 'OPEN_BOSS') data = { message: '已连接合成 BOSS' }
       if (message.command === 'PREPARE') data = { ready: true }
-      if (message.command === 'FETCH_PAGE') data = { hasMore: true, jobs: [1, 2].map(n => ({ encryptJobId: `held-${n}`, jobName: `保留的BOSS岗位${n}`, brandName: '合成BOSS公司', cityName: '深圳', jobDegree: '本科', salaryDesc: '10-20K', jobExperience: '3-5年' })) }
+      if (message.command === 'FETCH_PAGE') data = { hasMore: true, jobs: [1, 2].map(n => ({ encryptJobId: `held-${n}`, jobName: `保留的BOSS岗位${n}`, brandName: '合成BOSS公司', cityName: '深圳', jobDegree: '本科', salaryDesc: '10-20K', jobExperience: '3-5年', securityId: `synthetic-${n}`, brandIndustry: n === 1 ? '银行' : '计算机软件' })) }
       if (message.command === 'FETCH_DETAIL') data = { postDescription: '已读取的完整要求' }
       const reply = () => window.postMessage({ channel: 'knowvia-jobs-response', version: 1, id: message.id, ok: true, data }, location.origin)
       if (holding && message.command === (hold === 'ping' ? 'PING' : 'FETCH_DETAIL')) waiting.push(reply)
@@ -341,5 +349,69 @@ test('读取中切换取消后继详情和页队列，回到BOSS可恢复且保�
   await expect(page.getByLabel('岗位或公司关键词')).toHaveValue('产品经理')
   await page.getByRole('button', { name: '继续读取', exact: true }).click()
   await expect.poll(async () => (await bossCommands(page)).filter(command => command === 'FETCH_DETAIL').length).toBeGreaterThan(1)
-  await expect(page.getByText('全部 2 个岗位详情已自动读取', { exact: false })).toBeVisible()
+  await expectCompletedDetails(page, 2)
+})
+
+for (const source of ['catalog', 'all'] as const) {
+  test(`${source} 行业与岗位方向联动检索，分页切换和清除使用一致条件`, async ({ page }) => {
+    const requests = await fixture(page)
+    const jobs: CatalogJobSummary[] = Array.from({ length: 23 }, (_, index) => ({ ...summary,
+      id: `${(index + 1).toString(16).padStart(8, '0')}-1111-4111-8111-111111111111`,
+      title: index < 21 ? `金融产品经理${index + 1}` : index === 21 ? '软件产品经理' : '金融软件开发',
+      reviewedMetadata: { batchId: 'synthetic-filters', industry: index === 21 ? '软件与信息技术' : '金融',
+        companyType: '未知', graduateYear: '未知', graduateStatus: '未知', graduateQuote: null, graduateSourceUrl: null },
+    }))
+    await page.route('**/api/catalog/v1/jobs?**', route => {
+      const url = new URL(route.request().url())
+      requests.push(url)
+      const industries = url.searchParams.get('industry')?.split(',')
+      const keyword = url.searchParams.get('q') || ''
+      const matching = jobs.filter(job => (!industries || industries.includes(job.reviewedMetadata!.industry)) && job.title.includes(keyword))
+      const pageNo = Number(url.searchParams.get('page'))
+      return route.fulfill({ json: { items: matching.slice((pageNo - 1) * 20, pageNo * 20), total: matching.length, page: pageNo, pageSize: 20 } })
+    })
+    await page.goto(`/applications?source=${source}`)
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(20)
+    await page.getByRole('combobox', { name: '行业', exact: true }).selectOption('金融')
+    await expect.poll(() => requests.at(-1)!.searchParams.get('industry')?.split(',')).toContain('银行')
+    await page.getByRole('combobox', { name: '岗位方向', exact: true }).selectOption('产品经理')
+    await expect(page.getByLabel('岗位或公司关键词')).toHaveValue('产品经理')
+    await expect.poll(() => requests.at(-1)!.searchParams.get('q')).toBe('产品经理')
+    await page.getByRole('button', { name: '下一页', exact: true }).click()
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1)
+    await expect(page.getByRole('table')).toContainText('金融产品经理21')
+    await page.getByRole('combobox', { name: '行业', exact: true }).selectOption('软件与信息技术')
+    await expect(page.getByRole('table')).toContainText('软件产品经理')
+    expect(requests.at(-1)!.searchParams.get('page')).toBe('1')
+    expect(requests.at(-1)!.searchParams.get('q')).toBe('产品经理')
+    expect(requests.at(-1)!.searchParams.get('sourceKind')).toBe(source === 'catalog' ? 'enterprise' : null)
+    await page.getByRole('button', { name: '清除条件', exact: true }).click()
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(20)
+    expect(requests.at(-1)!.searchParams.has('industry')).toBe(false)
+    expect(requests.at(-1)!.searchParams.has('q')).toBe(false)
+    expect(await bossCommands(page)).toEqual([])
+  })
+}
+
+test('全部来源按行业筛选已缓存的平台岗位，未知行业排除且不重新读取', async ({ page }) => {
+  await fixture(page)
+  await controlledBoss(page, 'detail')
+  await page.goto('/applications?source=boss')
+  await page.evaluate(() => (window as any).releaseBoss())
+  await page.getByLabel('岗位或公司关键词').fill('产品')
+  await page.getByLabel('读取页数', { exact: true }).selectOption('1')
+  await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
+  await expectCompletedDetails(page, 2)
+  await page.route('**/api/catalog/v1/jobs?**', route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }))
+  await page.getByRole('button', { name: '全部', exact: true }).click()
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2)
+  const before = (await bossCommands(page)).filter(command => command.startsWith('FETCH_'))
+  await page.getByRole('combobox', { name: '行业', exact: true }).selectOption('金融')
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1)
+  await expect(page.getByRole('table')).toContainText('保留的BOSS岗位1')
+  await page.getByRole('combobox', { name: '行业', exact: true }).selectOption('互联网')
+  await expect(page.getByRole('table')).toContainText('保留的BOSS岗位2')
+  await page.getByRole('combobox', { name: '行业', exact: true }).selectOption('人工智能')
+  await expect(page.getByText('当前收录中没有符合条件的岗位', { exact: true })).toBeVisible()
+  expect((await bossCommands(page)).filter(command => command.startsWith('FETCH_'))).toEqual(before)
 })

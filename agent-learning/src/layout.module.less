@@ -1,0 +1,19 @@
+.app { min-height: 100dvh; background: var(--bg-color); color: var(--text-color); }
+.header {
+  height: 88px; display: flex; align-items: center; justify-content: space-between;
+  gap: 32px; padding: 0 4%; background: #fff; border-bottom: 1px solid var(--border-color);
+  img { width: 134px; display: block; }
+  nav { display: flex; gap: 26px; white-space: nowrap; overflow-x: auto; height: 100%; align-items: center; }
+  a { color: var(--text-secondary); font-size: 16px; text-decoration: none; }
+  a[aria-current='page'] { color: var(--accent-color); font-weight: 600; }
+}
+.tabs {
+  height: 46px; padding: 0 4%; display: flex; gap: 28px; align-items: center;
+  background: #fff; border-bottom: 1px solid var(--border-color);
+  a { color: var(--text-secondary); text-decoration: none; height: 100%; display: flex; align-items: center; }
+  a[aria-current='page'] { color: var(--accent-color); border-bottom: 2px solid var(--accent-color); }
+}
+.content { min-width: 0; height: calc(100dvh - 134px); overflow: hidden; }
+@media (max-width: 900px) {
+  .header { gap: 20px; padding: 0 20px; img { width: 108px; } nav { gap: 18px; } }
+}

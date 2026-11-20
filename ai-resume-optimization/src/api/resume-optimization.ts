@@ -10,7 +10,15 @@ export interface ResumeChange extends ResumeChangeTarget {
 export interface OptimizationResult {
   changes: ResumeChange[]
   questions: string[]
+  factGaps?: ResumeFactGap[]
+  jobFocused?: boolean
   reviewSummary?: ResumeReviewSummary
+}
+
+export interface ResumeFactGap {
+  factGapId: string; category: 'OTHER' | 'MISSING_METRIC' | 'MISSING_CONTEXT' | 'MISSING_DATE' | 'MISSING_RESPONSIBILITY'
+  description: string; relatedBlockId: string | null
+  jobFocus?: { jdQuote: string; ruleIds: string[]; question: string }
 }
 
 export interface ResumeReviewSummary {
@@ -45,7 +53,7 @@ function validateResult(value: unknown, resume: ResumeData): OptimizationResult 
     if (!value || typeof value !== 'object') throw new Error('优化建议格式不完整，请重试。')
     const change = value as ResumeChange & { needsConfirmation?: boolean }
     if (!['education', 'experience', 'projects', 'skills', 'selfEvaluation', 'custom'].includes(change.section)
-      || typeof change.before !== 'string' || typeof change.after !== 'string' || !change.after.trim()
+      || typeof change.before !== 'string' || typeof change.after !== 'string' || (!change.before.trim() && !change.after.trim())
       || change.after.length > 20_000 || typeof change.reason !== 'string' || change.needsConfirmation === true) {
       throw new Error('这次修改包含需要核实的内容，请补充信息后重试。')
     }
@@ -57,7 +65,18 @@ function validateResult(value: unknown, resume: ResumeData): OptimizationResult 
     return { section: change.section, itemId: change.itemId, customSectionId: change.customSectionId, before: change.before, after: change.after, reason: change.reason }
   })
   const questions = Array.isArray(result.questions) ? result.questions.filter((question): question is string => typeof question === 'string').slice(0, 100) : []
-  return { changes, questions }
+  const factGaps = Array.isArray(result.factGaps) ? result.factGaps.flatMap((value): ResumeFactGap[] => {
+    if (!value || typeof value !== 'object') return []
+    const gap = value as Record<string, unknown>
+    if (typeof gap.factGapId !== 'string' || typeof gap.category !== 'string' || typeof gap.description !== 'string') return []
+    if (!['OTHER', 'MISSING_METRIC', 'MISSING_CONTEXT', 'MISSING_DATE', 'MISSING_RESPONSIBILITY'].includes(gap.category)) return []
+    const focus = gap.jobFocus as Partial<NonNullable<ResumeFactGap['jobFocus']>> | undefined
+    return [{ factGapId: gap.factGapId, category: gap.category as ResumeFactGap['category'], description: gap.description,
+      relatedBlockId: typeof gap.relatedBlockId === 'string' ? gap.relatedBlockId : null,
+      ...(focus && typeof focus.jdQuote === 'string' && typeof focus.question === 'string' && Array.isArray(focus.ruleIds) &&
+        focus.ruleIds.every(id => typeof id === 'string') ? { jobFocus: { jdQuote: focus.jdQuote, question: focus.question, ruleIds: focus.ruleIds } } : {}) }]
+  }).slice(0, 100) : undefined
+  return { changes, questions, ...(factGaps ? { factGaps } : {}) }
 }
 
 function gatewayResult(value: Record<string, unknown>, resume: ResumeData, hash: string, requestId: string): OptimizationResult {
@@ -81,7 +100,7 @@ function gatewayResult(value: Record<string, unknown>, resume: ResumeData, hash:
   }
   const questions = result.factGaps.map(item => item && typeof item === 'object' ? (item as Record<string, unknown>).description : null)
     .filter((text): text is string => typeof text === 'string')
-  return validateResult({ changes, questions }, resume)
+  return validateResult({ changes, questions, factGaps: result.factGaps }, resume)
 }
 
 export async function optimizeResume(resume: ResumeData, jobDescription: string, signal: AbortSignal): Promise<OptimizationResult> {
@@ -114,6 +133,7 @@ export async function optimizeResume(resume: ResumeData, jobDescription: string,
   const result: unknown = await response.json()
   const validated = result && typeof result === 'object' && 'result' in result
     ? gatewayResult(result as Record<string, unknown>, resume, hash, requestId) : validateResult(result, resume)
+  if (response.headers.get('X-Resume-Job-Focused') === '1') validated.jobFocused = true
   const counters = ['X-Resume-Reviewed-Units', 'X-Resume-Changed-Units', 'X-Resume-Retained-Units'].map(name => response.headers.get(name))
   const protectedValue = response.headers.get('X-Resume-Protected-Units')
   if (counters.every(value => value === null) && protectedValue === null) return validated

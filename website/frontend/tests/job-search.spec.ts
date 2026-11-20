@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectCompletedDetails, expectReaderLog } from './read-job-diagnostics'
 import { classifyCompany, companyReferences } from '../../../ai-job-application/consumer/src/companies'
-import { applyJobDetails, compareSalaryDescending, effectiveFilters, initialFilters, matchesJob, normalizeJob, jobLink, parseSalary, sourceKeyword } from '../../../ai-job-application/consumer/src/model'
+import { applyJobDetails, compareSalaryDescending, effectiveFilters, initialFilters, matchesJob, normalizeJob, jobLink, parseSalary, legacyBossKeyword } from '../../../ai-job-application/consumer/src/model'
 
 const sample = { encryptJobId: 'synthetic-1', jobName: 'AI 产品实习生', brandName: '腾讯', salaryDesc: '200-300元/天',
   cityName: '深圳', jobDegree: '本科', jobExperience: '在校', brandIndustry: '互联网', securityId: 'synthetic-security', lid: 'synthetic-lid' }
 
-async function mockExtension(page: Page, mode: 'normal' | 'blocked' | 'repeated' | 'slow' | 'detail-blocked' | 'detail-slow' | 'detail-warning' | 'legacy' | 'legacy-lost' | 'legacy-gone' | 'campus' | 'campus-page-blocked' | 'missing-link' | 'invalid-page' | 'invalid-later-page' | 'resume-list' | 'resume-detail' | 'dynamic' | 'dynamic-blocked' = 'normal') {
-  await page.addInitScript(({ sample, mode }) => {
+async function mockExtension(page: Page, mode: 'normal' | 'blocked' | 'repeated' | 'duplicate-gap' | 'empty-unknown' | 'page-boundary' | 'slow' | 'detail-blocked' | 'detail-slow' | 'detail-warning' | 'detail-local-error' | 'metadata-pause' | 'legacy' | 'legacy-lost' | 'legacy-gone' | 'campus' | 'campus-page-blocked' | 'missing-link' | 'invalid-page' | 'invalid-later-page' | 'resume-list' | 'resume-detail' | 'dynamic' | 'dynamic-blocked' = 'normal', deterministicPacing = true) {
+  await page.addInitScript(({ sample, mode, deterministicPacing }) => {
+    if (deterministicPacing) Math.random = () => 0
     const win = window as unknown as { requests: { command: string; payload: Record<string, unknown> }[] }
     win.requests = []
     let opened = false
@@ -19,7 +21,7 @@ async function mockExtension(page: Page, mode: 'normal' | 'blocked' | 'repeated'
       if (mode === 'legacy') window.postMessage({ channel: 'knowvia-jobs-response', version: 1, id: message.id,
         ok: false, error: '扩展连接已断开，请刷新官网后重试。' }, location.origin)
       win.requests.push({ command: message.command, payload: message.payload })
-      let data: unknown = {}, error = ''
+      let data: unknown = {}, error = '', platformAccess: { state: string } | undefined
       if (message.command === 'PING') data = { installed: true, browser_running: opened, search_ready: searchReady, rendered_metadata: mode.startsWith('dynamic'), version: mode.startsWith('legacy') || mode === 'blocked' ? '0.3.0' : undefined }
       if (message.command === 'OPEN_BOSS') { opened = true; data = { message: '已在当前浏览器打开 BOSS。' } }
       if (message.command === 'PREPARE') { searchReady = true; data = { ready: true } }
@@ -28,15 +30,24 @@ async function mockExtension(page: Page, mode: 'normal' | 'blocked' | 'repeated'
         if (mode === 'resume-list' || mode === 'resume-detail') data = { jobType: 4, graduateYear: 2027, applicationDeadline: '2027.06.30' }
         if (mode === 'resume-detail' && message.payload.jobId === 'resume-next' && !blockedOnce) {
           blockedOnce = true; searchReady = false; error = 'BOSS 提示当前访问环境异常（业务码 37），已暂停读取。'
+          platformAccess = { state: 'verification_required' }
         }
         if (mode === 'resume-detail' && blockedOnce && !searchReady && !error) error = 'BOSS 搜索标签页已离开搜索页面。'
-        if (mode === 'detail-blocked') error = 'BOSS 暂未允许读取详情，请检查登录或验证提示。'
+        if (mode === 'detail-blocked') {
+          error = 'BOSS 暂未允许读取详情，请检查登录或验证提示。'
+          platformAccess = { state: 'verification_required' }
+        }
         if (mode === 'detail-warning' && message.payload.jobId === 'synthetic-1') {
           data = { jobType: 4, postDescription: '每周4天，可长期实习。', detailWarning: '岗位正文已读取，届数与截止时间所在的详情页未能读取。' }
         }
+        if (mode === 'detail-local-error' && message.payload.jobId === 'synthetic-1') error = '该岗位详情与列表不一致。'
+        if (mode === 'metadata-pause') data = { postDescription: '已取得正文', graduateYear: 2027,
+          detailWarning: 'BOSS 提示请求较频繁，已暂停读取，请稍后再恢复。', detailAccess: { state: 'rate_limited', httpStatus: 429 } }
         if (mode === 'detail-slow') data = { jobType: 4, postDescription: '面向2027届。' }
         if (mode === 'dynamic-blocked') data = { jobType: 4, applicationDeadline: '2027.06.30' }
-        if (mode === 'campus') data = { jobType: 0, jobExperience: '应届生', postDescription: '面向2027届应届毕业生。' }
+        if (mode === 'campus') data = message.payload.jobId === 'experienced'
+          ? { jobType: 0, jobTypeName: '社招' }
+          : { jobType: 0, postDescription: '面向2027届应届毕业生。' }
         if (mode === 'campus-page-blocked') data = { jobType: 0, graduateYear: '毕业时间：2027年', applicationDeadline: '2027.06.30' }
       }
       if (message.command === 'READ_METADATA') {
@@ -46,10 +57,14 @@ async function mockExtension(page: Page, mode: 'normal' | 'blocked' | 'repeated'
       if (message.command === 'FETCH_PAGE') {
         const pageNo = message.payload.page
         if (mode === 'blocked' && pageNo > 1) error = 'BOSS 暂未允许读取，请检查登录或验证提示。'
-        data = { hasMore: pageNo < 3, jobs: pageNo === 1 || mode === 'repeated' ? [sample,
+        data = { hasMore: pageNo < 3 || mode === 'repeated' || mode === 'page-boundary', jobs: pageNo === 1 || mode === 'repeated' || (mode === 'duplicate-gap' && pageNo === 2) ? [sample,
           { ...sample, encryptJobId: 'lower', jobName: '大专测试岗位', jobDegree: '大专' },
           { ...sample, encryptJobId: 'unknown', jobName: '未披露测试岗位', jobDegree: '' },
         ] : [{ ...sample, encryptJobId: `synthetic-${pageNo}`, jobName: `第${pageNo}页岗位` }] }
+        if (mode === 'empty-unknown' && pageNo === 2 && !blockedOnce) {
+          data = { hasMore: null, jobs: [] }
+          blockedOnce = true
+        }
         if (mode === 'resume-list' && pageNo === 3 && !blockedOnce) {
           blockedOnce = true; error = 'BOSS 提示当前访问环境异常（业务码 37），已暂停读取。'
         }
@@ -67,6 +82,8 @@ async function mockExtension(page: Page, mode: 'normal' | 'blocked' | 'repeated'
           { ...sample, jobName: '产品助理', jobType: 0, jobExperience: '应届生' },
           { ...sample, encryptJobId: 'experienced', jobName: '产品经理', jobType: 0, jobExperience: '3-5年' },
           { ...sample, encryptJobId: 'intern', jobName: '产品经理', jobType: 4, jobExperience: '在校/应届' },
+          { ...sample, encryptJobId: 'body-campus', jobName: '正文披露的产品岗', jobType: 0, jobExperience: '' },
+          { ...sample, encryptJobId: 'no-degree', jobName: '未披露学历的岗位', jobDegree: '', jobTypeName: '校招' },
         ] }
         if (mode === 'campus-page-blocked') {
           data = { hasMore: true, jobs: [{ ...sample, jobName: '合成校招技术岗', jobType: 0, jobExperience: '在校/应届' }] }
@@ -81,9 +98,9 @@ async function mockExtension(page: Page, mode: 'normal' | 'blocked' | 'repeated'
         }
       }
       setTimeout(() => window.postMessage({ channel: 'knowvia-jobs-response', version: 1, id: message.id,
-        ok: !error, data, error }, location.origin), (mode === 'slow' && message.command === 'FETCH_PAGE') || (mode === 'detail-slow' && message.command === 'FETCH_DETAIL') ? 3000 : 5)
+        ok: !error, data, error, platformAccess }, location.origin), (mode === 'slow' && message.command === 'FETCH_PAGE') || (mode === 'detail-slow' && message.command === 'FETCH_DETAIL') ? 3000 : 5)
     })
-  }, { sample, mode })
+  }, { sample, mode, deterministicPacing })
 }
 async function start(page: Page, pages = '1') {
   await page.goto('/applications?source=boss')
@@ -136,7 +153,7 @@ test('月薪筛选输入4000至8000后展示日薪实习岗位，筛选控件直
   await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
   await expect(page.getByRole('table').getByText('200-300元/天', { exact: true })).toBeVisible()
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1)
-  await expect(page.getByText('全部 1 个岗位详情已自动读取', { exact: false })).toBeVisible()
+  await expectCompletedDetails(page, 1)
 })
 
 test('实习岗位使用 BOSS 数字类型，普通标题不误删，非实习不因标题含实习而混入', () => {
@@ -213,49 +230,51 @@ test('列表被拒绝后立即暂停，保留前页结果，不再请求详情',
   await page.getByRole('group', { name: '招聘类型' }).getByRole('button', { name: '校招', exact: true }).click()
   await page.getByLabel('读取页数', { exact: true }).selectOption('3')
   await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
-  await expect(page.getByText('BOSS 暂未允许读取', { exact: false })).toBeVisible()
+  await expectReaderLog(page, { event: 'failed', stage: 'list', page: 2 })
   const cells = page.getByRole('table').locator('tbody tr').first().locator('td')
   await expect(cells.nth(7)).toHaveText('未知')
-  await expect(cells.nth(8)).toHaveText('无')
-  await expect(page.getByText('1 个岗位的详情尚未读取', { exact: false })).toBeVisible()
+  await expect(cells.nth(8)).toHaveText('未知')
+  await expectReaderLog(page, { details: { unread: 1 } })
   const commands = await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests
     .filter(r => ['FETCH_PAGE', 'FETCH_DETAIL'].includes(r.command)).map(r => r.command))
   expect(commands).toEqual(['FETCH_PAGE', 'FETCH_PAGE'])
 })
 
-test('每两页列表自动补详情，保留一个搜索任务', async ({ page }) => {
+test('BOSS 优先读到列表末页，再补详情，保留一个搜索任务', async ({ page }) => {
   await mockExtension(page, 'detail-slow'); await start(page, '3')
   await expect.poll(() => page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests.some(r => r.command === 'FETCH_DETAIL'))).toBe(true)
   const commands = await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests
     .filter(r => ['FETCH_PAGE', 'FETCH_DETAIL'].includes(r.command)).map(r => r.command))
-  expect(commands.slice(0, 3)).toEqual(['FETCH_PAGE', 'FETCH_PAGE', 'FETCH_DETAIL'])
+  expect(commands.slice(0, 4)).toEqual(['FETCH_PAGE', 'FETCH_PAGE', 'FETCH_PAGE', 'FETCH_DETAIL'])
   await expect(page.locator('button[type="submit"]')).toBeDisabled()
   await page.getByLabel('岗位排序').selectOption('company')
   await page.getByRole('button', { name: '停止读取', exact: true }).click()
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2)
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
 })
 
-test('列表中断后用户恢复，从失败页继续并保留前批已补全字段', async ({ page }) => {
+test('列表中断后先从失败页续读，然后补详情', async ({ page }) => {
   await mockExtension(page, 'resume-list'); await start(page, '3')
-  await expect(page.getByText('业务码 37', { exact: false })).toBeVisible()
-  await expect(page.getByRole('table').locator('tbody tr td:nth-child(8)')).toHaveText(['2027届', '2027届'])
+  await expectReaderLog(page, { event: 'failed', stage: 'list', page: 3 })
+  await expect(page.locator('main')).not.toContainText('业务码')
+  await expect(page.getByRole('table').locator('tbody tr td:nth-child(8)')).toHaveText(['未知', '未知'])
   await page.getByRole('button', { name: '恢复读取', exact: true }).click()
-  await expect(page.getByText('已读到 BOSS 本次搜索返回的末页', { exact: false })).toBeVisible()
+  await expectReaderLog(page, { endConfirmed: true })
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
   const commands = await page.evaluate(() => (window as unknown as { requests: {command:string;payload:Record<string,unknown>}[] }).requests)
-  expect(commands.filter(r=>r.command==='FETCH_PAGE').map(r=>r.payload.page)).toEqual([1,2,3,3])
+  expect(commands.filter(r=>r.command==='FETCH_PAGE').map(r=>r.payload.page)).toEqual([1,2,3,3,1,2])
   expect(commands.filter(r=>r.command==='FETCH_DETAIL').map(r=>r.payload.jobId)).toEqual(['synthetic-1','synthetic-2','synthetic-3'])
   expect(commands.filter(r=>r.command==='PREPARE')).toHaveLength(1)
 })
 
 test('末页详情中断且搜索页关闭后，恢复连接并只处理未完成项', async ({ page }) => {
   await mockExtension(page, 'resume-detail'); await start(page, '3')
-  await expect(page.getByText('自动补全已暂停', { exact:false })).toBeVisible()
+  await expectReaderLog(page, { stopReason: 'error' })
+  await page.getByRole('dialog').getByRole('button', {name:'稍后处理'}).click()
   await page.getByRole('button', { name:'恢复读取', exact:true }).click()
-  await expect(page.getByText('全部 2 个岗位详情已自动读取', { exact:false })).toBeVisible()
+  await expectCompletedDetails(page, 2)
   await expect(page.getByRole('table').locator('tbody tr td:nth-child(8)')).toHaveText(['2027届','2027届'])
   const commands = await page.evaluate(() => (window as unknown as {requests:{command:string;payload:Record<string,unknown>}[]}).requests)
-  expect(commands.filter(r=>r.command==='FETCH_PAGE').map(r=>r.payload.page)).toEqual([1])
+  expect(commands.filter(r=>r.command==='FETCH_PAGE').map(r=>r.payload.page)).toEqual([1,1])
   expect(commands.filter(r=>r.command==='FETCH_DETAIL').map(r=>r.payload.jobId)).toEqual(['synthetic-1','resume-next','resume-next'])
   expect(commands.filter(r=>r.command==='PREPARE')).toHaveLength(2)
   await expect(page.getByRole('button', {name:'恢复读取',exact:true})).toHaveCount(0)
@@ -271,7 +290,7 @@ test('常规详情缺少毕业信息时自动读取渲染页面，字段补齐�
 
 test('渲染页受阻时保留常规详情已读字段，暂停并等待用户恢复', async ({ page }) => {
   await mockExtension(page, 'dynamic-blocked'); await start(page)
-  await expect(page.getByText('自动补全已暂停', { exact:false })).toBeVisible()
+  await expectReaderLog(page, { stopReason: 'error' })
   await expect(page.getByRole('table').locator('tbody tr td').nth(7)).toHaveText('未知')
   await expect(page.getByRole('table').locator('tbody tr td').nth(8)).toHaveText('2027-06-30')
   await expect(page.getByRole('button', { name:'恢复读取', exact:true })).toBeVisible()
@@ -291,7 +310,7 @@ test('已披露字段不重复补全，跨页去重，届数筛选等待详情�
       let data: unknown = {}
       if (message.command === 'PING') data = { installed: true, browser_running: true }
       if (message.command === 'FETCH_PAGE') {
-        const disclosed = { ...sample, jobType: 0, jobExperience: '应届生', graduateYear: 2027, applicationDeadline: '2027.06.30' }
+        const disclosed = { ...sample, jobType: 0, jobExperience: '应届生', graduateYear: 2027, applicationDeadline: '2027.06.30', postDescription: '已披露的岗位正文。' }
         data = { hasMore: message.payload.page === 1, jobs: message.payload.page === 1 ? [disclosed,
           { ...disclosed, encryptJobId: 'missing-year', jobName: '等待届数确认的岗位', graduateYear: '' },
           { ...disclosed, encryptJobId: 'missing-deadline', jobName: '待补截止时间的岗位', applicationDeadline: '' },
@@ -309,7 +328,7 @@ test('已披露字段不重复补全，跨页去重，届数筛选等待详情�
   await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
   await expect(page.getByRole('table').getByText('腾讯', { exact: true })).toHaveCount(2)
   await expect(page.getByRole('table').getByText('等待届数确认的岗位')).toHaveCount(0)
-  await expect(page.getByText('全部 3 个岗位详情已自动读取', { exact: false })).toBeVisible({ timeout: 15000 })
+  await expectCompletedDetails(page, 3, 15000)
   await expect(page.getByRole('table').getByText('等待届数确认的岗位')).toBeVisible()
   await page.getByLabel('岗位排序').selectOption('source')
   const requests = await page.evaluate(() => (window as unknown as { requests: { command: string; payload: Record<string, unknown> }[] }).requests)
@@ -329,34 +348,49 @@ test('校招识别明确应届要求，普通岗位名不漏掉，也不混入�
   expect(normalizeJob({ ...candidate, jobType: 4 })?.job_type).toBe('实习')
   expect(normalizeJob({ ...candidate, jobType: undefined, jobName: '产品实习生' })?.job_type).toBe('实习')
   expect(normalizeJob({ ...candidate, jobName: '产品经理（非校招）', jobExperience: '3-5年' })?.job_type).toBe('')
-  expect(sourceKeyword({ ...initialFilters, job_type: '校招', keyword: '产品 校招' })).toBe('产品 校招')
-  expect(sourceKeyword({ ...initialFilters, job_type: '校招', keyword: '产品 应届生' })).toBe('产品 应届生')
+  expect(legacyBossKeyword({ ...initialFilters, job_type: '校招', keyword: '产品' })).toBe('产品 校招')
+  expect(legacyBossKeyword({ ...initialFilters, job_type: '校招', keyword: '产品 应届生' })).toBe('产品 应届生')
 })
 
-test('校招搜索把校招意图传到来源，应届岗位自动补全后仍保留', async ({ page }) => {
+test('校招搜索保留原始关键词，正文补全可纳入岗位，未匹配候选刷新后可核对', async ({ page }) => {
   await mockExtension(page, 'campus')
   await page.goto('/applications?source=boss')
   await page.getByLabel('岗位或公司关键词').fill('产品')
+  await page.getByRole('combobox', { name: '学历要求', exact: true }).selectOption('本科')
   await page.getByRole('group', { name: '招聘类型' }).getByRole('button', { name: '校招', exact: true }).click()
   await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
-  await expect(page.getByText('全部 1 个岗位详情已自动读取', { exact: false })).toBeVisible()
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1)
+  await expectCompletedDetails(page, 2)
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2)
   await expect(page.getByRole('table')).toContainText('产品助理')
+  await expect(page.getByRole('table')).toContainText('正文披露的产品岗')
   const queries = await page.evaluate(() => (window as unknown as { requests: { command: string; payload: { keyword: string } }[] })
     .requests.filter(r => ['PREPARE', 'FETCH_PAGE'].includes(r.command)).map(r => r.payload.keyword))
-  expect(queries).toEqual(['产品 校招', '产品 校招'])
+  expect(queries).toEqual(['产品', '产品'])
+  await page.reload()
+  await expectReaderLog(page, { event: 'cache_restored', candidates: { matched: 2, uncertain: 1, excluded: 2 } })
+  await page.getByRole('button', { name: '查看未匹配岗位' }).click()
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
+  await expect(page.getByRole('table').getByText('学历待核实', { exact: false })).toBeVisible()
+  await expect(page.getByRole('table').getByText('招聘类型不符合', { exact: false })).toHaveCount(2)
 })
 
 for (const mode of ['legacy-lost', 'legacy-gone'] as const) {
-  test(`读取三页后旧助手丢失绑定只恢复一次并保留页码：${mode}`, async ({ page }) => {
+  test(`旧助手第4页丢失绑定时停止，手动恢复才重读第4页：${mode}`, async ({ page }) => {
     await mockExtension(page, mode); await start(page, '5')
-    if (mode === 'legacy-lost') await expect(page.getByText('全部 4 个岗位详情已自动读取', { exact: false })).toBeVisible({ timeout: 25000 })
-    else await expect(page.getByText('BOSS 搜索连接已中断', { exact: false })).toBeVisible({ timeout: 20000 })
-    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(mode === 'legacy-lost' ? 4 : 3)
-    const commands = await page.evaluate(() => (window as unknown as { requests: { command: string; payload: { page?: number } }[] }).requests)
-    expect(commands.filter(r => r.command === 'PREPARE')).toHaveLength(2)
-    expect(commands.filter(r => r.command === 'FETCH_PAGE').map(r => r.payload.page)).toEqual([1, 2, 3, 4, 4])
-    if (mode === 'legacy-gone') expect(commands.filter(r => r.command === 'FETCH_DETAIL')).toHaveLength(2)
+    await expectReaderLog(page, { event: 'failed', stage: 'list', page: 4 })
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
+    const requests = () => page.evaluate(() => (window as unknown as { requests: { command: string; payload: { page?: number } }[] }).requests)
+    const stopped = await requests()
+    expect(stopped.filter(r => r.command === 'PREPARE')).toHaveLength(1)
+    expect(stopped.filter(r => r.command === 'FETCH_PAGE').map(r => r.payload.page)).toEqual([1, 2, 3, 4])
+    expect(stopped.filter(r => r.command === 'FETCH_DETAIL')).toHaveLength(0)
+    await page.getByRole('button', { name: '恢复读取', exact: true }).click()
+    await expect.poll(async () => (await requests()).filter(r => r.command === 'FETCH_PAGE').slice(0,5).map(r => r.payload.page)).toEqual([1, 2, 3, 4, 4])
+    if (mode === 'legacy-lost') await expectCompletedDetails(page, 4)
+    else {
+      await expect(page.getByRole('button', { name: '恢复读取', exact: true })).toBeVisible()
+      expect((await requests()).filter(r => r.command === 'FETCH_PAGE')).toHaveLength(5)
+    }
   })
 }
 
@@ -364,11 +398,11 @@ test('搜索自动补全详情，无需额外点击，未提供字段明确标�
   await mockExtension(page); await start(page)
   await expect(page.getByRole('columnheader', { name: '截止时间', exact: true })).toBeVisible()
   await expect(page.getByRole('table').locator('tbody tr td').nth(7)).toHaveText('未知')
-  await expect(page.getByRole('table').locator('tbody tr td').nth(8)).toHaveText('无')
+  await expect(page.getByRole('table').locator('tbody tr td').nth(8)).toHaveText('未知')
   await expect(page.getByRole('table')).not.toContainText('等待自动读取')
   await expect(page.getByRole('columnheader', { name: '发布 / 更新' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '补全本页详情' })).toHaveCount(0)
-  await expect(page.getByText('全部 1 个岗位详情已自动读取', { exact: false })).toBeVisible()
+  await expectCompletedDetails(page, 1)
   await expect(page.getByRole('button', { name: '继续读取', exact: true })).toBeVisible()
 })
 
@@ -379,7 +413,7 @@ test('旧助手误报未连接时，搜索自动重连而不要求用户更新�
   await page.getByRole('combobox', { name: '学历要求', exact: true }).selectOption('本科')
   await page.getByLabel('读取页数', { exact: true }).selectOption('1')
   await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
-  await expect(page.getByText('全部 1 个岗位详情已自动读取', { exact: false })).toBeVisible()
+  await expectCompletedDetails(page, 1)
   await expect(page.getByRole('alert')).toHaveCount(0)
   const commands = await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests.map(r => r.command))
   expect(commands.filter(command => command === 'OPEN_BOSS')).toHaveLength(1)
@@ -389,14 +423,14 @@ test('旧助手误报未连接时，搜索自动重连而不要求用户更新�
 test('自动读取详情被阻止时保留岗位与错误状态，不自动循环', async ({ page }) => {
   await mockExtension(page, 'detail-blocked'); await start(page, '3')
   await expect(page.getByRole('table').locator('tbody tr td').nth(7)).toHaveText('未知')
-  await expect(page.getByRole('table').locator('tbody tr td').nth(8)).toHaveText('无')
-  await expect(page.getByText('自动补全已暂停', { exact: false })).toBeVisible()
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2)
+  await expect(page.getByRole('table').locator('tbody tr td').nth(8)).toHaveText('未知')
+  await expectReaderLog(page, { stopReason: 'error' })
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
   await expect(page.getByRole('button', { name: '补全本页详情' })).toHaveCount(0)
   const commands = await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests.filter(r => r.command === 'FETCH_DETAIL'))
   expect(commands).toHaveLength(1)
   const pages = await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests.filter(r => r.command === 'FETCH_PAGE'))
-  expect(pages).toHaveLength(2)
+  expect(pages).toHaveLength(3)
 })
 
 test('补充信息页未读到时保留已读正文和明确届数，区分于请求失败', () => {
@@ -415,17 +449,97 @@ for (const pagesPerRound of ['3', '1']) {
       await expect(page.getByRole('button', { name: '继续读取', exact: true })).toBeVisible()
       await page.getByRole('button', { name: '继续读取', exact: true }).click()
     }
-    await expect(page.getByText('已读到 BOSS 本次搜索返回的末页', { exact: false })).toBeVisible({ timeout: 20000 })
+    await expectReaderLog(page, { endConfirmed: true }, 20_000)
     const rows = page.getByRole('table').locator('tbody tr')
     await expect(rows).toHaveCount(4)
-    await expect(page.getByText('已读取 4 个岗位正文。其中 1 个岗位的补充信息页未能读取', { exact: false })).toBeVisible()
+    await expectReaderLog(page, { details: { partial: 1 } })
     await expect(rows.first().locator('td').nth(7)).toHaveText('未知')
-    await expect(rows.first().locator('td').nth(8)).toHaveText('无')
-    await expect(page.getByText('自动补全已暂停', { exact: false })).toHaveCount(0)
+    await expect(rows.first().locator('td').nth(8)).toHaveText('未知')
+    await expect(page.getByText('读取未完成，可重试。')).toHaveCount(0)
     const requests = await page.evaluate(() => (window as unknown as { requests: { command: string; payload: Record<string, unknown> }[] }).requests)
     expect(requests.filter(r => r.command === 'FETCH_PAGE').map(r => r.payload.page)).toEqual([1, 2, 3])
     expect(requests.filter(r => r.command === 'FETCH_DETAIL').map(r => r.payload.jobId))
       .toEqual(['synthetic-1', 'same-page-next', 'synthetic-2', 'synthetic-3'])
+  })
+}
+
+test('补充信息页被限流时保留正文和届数，停止后续详情请求', async ({ page }) => {
+  await mockExtension(page, 'metadata-pause'); await start(page, '3')
+  await expectReaderLog(page, { stopReason: 'error' })
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
+  await expectReaderLog(page, { fields: { descriptions: 1, graduation: 1, deadlines: 0 } })
+  await expectReaderLog(page, { event: 'failed', stage: 'metadata', access: 'rate_limited', httpStatus: 429, details: { partial: 1, error: 0 } })
+  expect(await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests
+    .filter(request => request.command === 'FETCH_DETAIL').length)).toBe(1)
+  await page.reload()
+  await expectReaderLog(page, { event: 'cache_restored', fields: { descriptions: 1, graduation: 1, deadlines: 0 } })
+})
+
+test('一个岗位详情出错后，继续读取其他岗位的详情', async ({ page }) => {
+  await mockExtension(page, 'detail-local-error'); await start(page, '3')
+  await expect(page.getByText('部分岗位详情未读到。')).toBeVisible()
+  await expectReaderLog(page, { details: { complete: 2, error: 1 } })
+  expect(await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests
+    .filter(request => request.command === 'FETCH_DETAIL').length)).toBe(3)
+})
+
+test('BOSS每个列表页独立等待，允许超过十秒，详情沿用自己的间隔', async ({ page }) => {
+  await mockExtension(page, 'detail-warning', false)
+  await page.addInitScript(() => {
+    const win = window as unknown as { pacingDelays: number[] }
+    win.pacingDelays = []
+    const samples = [0.5, 0.99, 0.75, 0, 0.5, 0.999999]
+    Math.random = () => samples[win.pacingDelays.length % samples.length]!
+    const schedule = window.setTimeout.bind(window)
+    window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+      // The bridge's 1200ms connection timeout keeps its normal timing.
+      if (delay !== undefined && [2080, 13816, 4159, 1000, 1500, 2000].includes(delay)) {
+        win.pacingDelays.push(delay)
+        return schedule(handler, 15, ...args)
+      }
+      return schedule(handler, delay, ...args)
+    }) as typeof window.setTimeout
+  })
+  await start(page, '3')
+  await expectReaderLog(page, { endConfirmed: true })
+  expect(await page.evaluate(() => (window as unknown as { pacingDelays: number[] }).pacingDelays))
+    .toEqual([2080, 13816, 4159, 1000, 1500, 2000])
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(4)
+})
+
+for (const phase of ['page', 'detail'] as const) {
+  test(`随机抖动等待期间停止会取消计时器和后续请求-${phase}`, async ({ page }) => {
+    await mockExtension(page, phase === 'page' ? 'normal' : 'detail-warning')
+    await page.addInitScript(phase => {
+      Math.random = () => phase === 'page' ? 0.5 : 0
+      const win = window as unknown as { readerTimers: Set<number>; cancelledWaits: number }
+      win.readerTimers = new Set()
+      win.cancelledWaits = 0
+      const schedule = window.setTimeout.bind(window)
+      const cancel = window.clearTimeout.bind(window)
+      window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+        if (delay !== undefined && delay !== 1200 && delay >= 1000 && delay <= 3000) {
+          const id = schedule(handler, 20000, ...args)
+          win.readerTimers.add(id)
+          return id
+        }
+        return schedule(handler, delay, ...args)
+      }) as typeof window.setTimeout
+      window.clearTimeout = ((id?: number) => {
+        if (id !== undefined && win.readerTimers.delete(id)) win.cancelledWaits++
+        cancel(id)
+      }) as typeof window.clearTimeout
+    }, phase)
+    await start(page, phase === 'page' ? '3' : '1')
+    await expect.poll(() => page.evaluate(() => (window as unknown as { readerTimers: Set<number> }).readerTimers.size)).toBe(1)
+    const commands = () => page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests
+      .filter(request => ['FETCH_PAGE', 'FETCH_DETAIL', 'READ_METADATA'].includes(request.command)).map(request => request.command))
+    const before = await commands()
+    await page.getByRole('button', { name: '停止读取' }).click()
+    await expect(page.getByText('读取已暂停。', { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => ({ pending: (window as unknown as { readerTimers: Set<number> }).readerTimers.size,
+      cancelled: (window as unknown as { cancelledWaits: number }).cancelledWaits }))).toEqual({ pending: 0, cancelled: 1 })
+    expect(await commands()).toEqual(before)
   })
 }
 
@@ -439,11 +553,12 @@ test('停止自动补全丢弃在途详情，保留已搜索的岗位和继续�
   await expect(page.getByRole('table')).not.toContainText('2027届')
   await expect(page.getByRole('button', { name: '继续读取', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '继续读取', exact: true }).click()
-  await expect(page.getByText('全部 2 个岗位详情已自动读取', { exact: false })).toBeVisible({ timeout: 15000 })
+  await expectCompletedDetails(page, 2, 15000)
   await expect(page.getByRole('table').locator('tbody tr td:nth-child(8)')).toHaveText(['2027届', '2027届'])
   const commands = await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests
     .filter(r => ['FETCH_PAGE', 'FETCH_DETAIL'].includes(r.command)).map(r => r.command))
-  expect(commands).toEqual(['FETCH_PAGE', 'FETCH_DETAIL', 'FETCH_DETAIL', 'FETCH_PAGE', 'FETCH_DETAIL'])
+  // The new page precedes the link refresh. Both complete before details resume.
+  expect(commands).toEqual(['FETCH_PAGE', 'FETCH_DETAIL', 'FETCH_PAGE', 'FETCH_PAGE', 'FETCH_DETAIL', 'FETCH_DETAIL'])
 })
 
 test('薪资保留原文，识别金额区间、周期和额外薪数，不把年薪或日薪当月薪', () => {
@@ -478,8 +593,9 @@ test('薪资按可比上限、下限降序，原文及相同薪资的来源顺�
 test('自动补全超过20个岗位、继续读取不重复补全，跨页薪资排序与手机一致', async ({ page }) => {
   await page.addInitScript(({ sample }) => {
     // Only shorten reader pacing in this synthetic fixture, not network replies or UI polling.
+    Math.random = () => 0
     const schedule = window.setTimeout.bind(window)
-    window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => schedule(handler, delay === 1500 ? 15 : delay, ...args)) as typeof window.setTimeout
+    window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => schedule(handler, delay === 1000 ? 15 : delay, ...args)) as typeof window.setTimeout
     const win = window as unknown as { detailRequests: string[] }
     win.detailRequests = []
     let opened = false
@@ -511,10 +627,10 @@ test('自动补全超过20个岗位、继续读取不重复补全，跨页薪资
   const rows = table.locator('tbody tr')
   await expect(table.getByRole('columnheader', { name: '薪资', exact: true })).toHaveAttribute('aria-sort', 'descending')
   await expect(rows.first().locator('td').nth(1)).toHaveText('20K/月')
-  await expect(page.getByText('全部 21 个岗位详情已自动读取', { exact: false })).toBeVisible()
+  await expectCompletedDetails(page, 21)
   await page.getByRole('button', { name: '继续读取', exact: true }).click()
-  await expect(page.getByText('找到 23 个岗位', { exact: false })).toBeVisible()
-  await expect(page.getByText('全部 23 个岗位详情已自动读取', { exact: false })).toBeVisible()
+  await expect(page.getByText('23 个岗位', { exact: true })).toBeVisible()
+  await expectCompletedDetails(page, 23)
   const detailIds = await page.evaluate(() => (window as unknown as { detailRequests: string[] }).detailRequests)
   expect(detailIds).toHaveLength(23)
   expect(new Set(detailIds).size).toBe(23)
@@ -537,7 +653,7 @@ test('自动补全超过20个岗位、继续读取不重复补全，跨页薪资
   await page.setViewportSize({ width: 1440, height: 1050 })
   await page.getByLabel('岗位排序').selectOption('source')
   await expect(rows.first().locator('td').nth(1)).toHaveText('1K/月')
-  await expect(page.getByText('条件已修改', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('当前显示上次搜索的岗位。', { exact: true })).toHaveCount(0)
 })
 test('企业标签可重叠，不误认同名代理商，剩余企业标记待核实', () => {
   expect(classifyCompany('西门子（中国）有限公司', '').tags).toEqual(expect.arrayContaining(['大厂', '外企']))
@@ -585,8 +701,8 @@ test('缺失链接：单条异常不丢弃整页，后续页和自动详情仍�
   await expect(table.getByText('AI 产品实习生', { exact: true })).toBeVisible()
   await expect(table.getByText('第3页岗位', { exact: true })).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(3)
-  await expect(page.getByText('全部 3 个岗位详情已自动读取', { exact: false })).toBeVisible()
-  await expect(page.getByText('有 1 条数据缺少有效岗位链接，已跳过', { exact: false })).toBeVisible()
+  await expectCompletedDetails(page, 3)
+  await expectReaderLog(page, { skipped: 1 })
   await expect(page.getByRole('heading', { name: '没有符合条件的岗位' })).toHaveCount(0)
   const links = await table.getByRole('link', { name: '前往 BOSS', exact: true }).evaluateAll(anchors => anchors.map(anchor => (anchor as HTMLAnchorElement).href))
   expect(links).toHaveLength(3)
@@ -605,9 +721,9 @@ test('缺失链接：整页不可用时明确显示读取失败，不归因于�
 
 test('缺失链接：后续整页异常时保留前页结果，不误报已读完', async ({ page }) => {
   await mockExtension(page, 'invalid-later-page'); await start(page, '3')
-  await expect(page.getByText('第 2 页没有可用的岗位详情链接', { exact: false })).toBeVisible()
+  await expectReaderLog(page, { event: 'failed', stage: 'list', page: 2, reason: 'missing_job_links' })
   await expect(page.getByRole('table').getByText('AI 产品实习生', { exact: true })).toBeVisible()
-  await expect(page.getByText('返回的末页', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('已读到末页。', { exact: true })).toHaveCount(0)
   const pages = await page.evaluate(() => (window as unknown as { requests: { command: string; payload: { page: number } }[] }).requests.filter(r => r.command === 'FETCH_PAGE').map(r => r.payload.page))
   expect(pages).toEqual([1, 2])
 })
@@ -626,7 +742,7 @@ test('当前浏览器读取本科岗位，真实详情链接，修改条件需�
   await page.getByRole('button', { name: '继续读取', exact: true }).click()
   await expect(page.getByRole('table').getByText('第2页岗位')).toBeVisible()
   await page.getByRole('combobox', { name: '学历要求', exact: true }).selectOption('硕士')
-  await expect(page.getByText('条件已修改', { exact: false })).toBeVisible()
+  await expect(page.getByText('当前显示上次搜索的岗位。', { exact: true })).toBeVisible()
   await expect(page.getByRole('table').getByText('AI 产品实习生')).toBeVisible()
   const requests = await page.evaluate(() => (window as unknown as { requests: { command: string; payload: { degree?: string; page?: number } }[] }).requests)
   expect(requests.find(r => r.command === 'FETCH_PAGE')?.payload.degree).toBe('203')
@@ -636,29 +752,75 @@ test('当前浏览器读取本科岗位，真实详情链接，修改条件需�
   await expect(page.getByRole('button', { name: '人社', exact: true })).toBeEnabled()
   await expect(page.getByRole('button', { name: /一键投递|AI评分/ })).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('table')).toHaveCount(0)
+  await expect(page.getByRole('table')).toContainText('AI 产品实习生')
+  await expect(page.getByRole('table')).toContainText('第2页岗位')
+  expect(await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests
+    .filter(request => ['PREPARE', 'FETCH_PAGE', 'FETCH_DETAIL'].includes(request.command)))).toEqual([])
 })
 test('被平台阻止后保留已读岗位，不显示已读完', async ({ page }) => {
   await mockExtension(page, 'blocked'); await start(page, '3')
-  await expect(page.getByText('BOSS 暂未允许读取', { exact: false })).toBeVisible()
+  await expectReaderLog(page, { event: 'failed', stage: 'list', page: 2 })
   await expect(page.getByRole('table').getByText('AI 产品实习生')).toBeVisible()
-  await expect(page.getByText('返回的末页', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('已读到末页。', { exact: true })).toHaveCount(0)
   const commands = await page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests)
   expect(commands.filter(r => r.command === 'PREPARE')).toHaveLength(1)
   expect(commands.filter(r => r.command === 'FETCH_DETAIL')).toHaveLength(0)
   expect(commands.filter(r => ['FETCH_PAGE', 'FETCH_DETAIL'].includes(r.command)).map(r => r.command))
     .toEqual(['FETCH_PAGE', 'FETCH_PAGE'])
 })
-test('重复页停止，不把过滤后为空误认为重复页', async ({ page }) => {
+test('连续重复页暂停并保留待续读页码', async ({ page }) => {
   await mockExtension(page, 'repeated'); await start(page, '3')
-  await expect(page.getByText('BOSS 未返回新岗位', { exact: false })).toBeVisible()
+  await expect(page.getByText('读取已暂停，可继续读取。')).toBeVisible()
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1)
+  await expectReaderLog(page, { stopReason: 'repeated', nextPage: 3, endConfirmed: false })
+  await expect(page.getByRole('button', { name: '恢复读取', exact: true })).toBeVisible()
+})
+test('单个重复页之后仍读取新岗位，并显示平台确认末页', async ({ page }) => {
+  await mockExtension(page, 'duplicate-gap'); await start(page, '500')
+  await expectReaderLog(page, { endConfirmed: true })
+  await expect(page.getByRole('table')).toContainText('第3页岗位')
+  await expectReaderLog(page, { candidates: { unique: 4, duplicates: 3 } })
+})
+test('空页缺少末页信号时在原页暂停，恢复后继续翻页', async ({ page }) => {
+  await mockExtension(page, 'empty-unknown'); await start(page, '3')
+  await expect(page.getByText('读取已暂停，可继续读取。')).toBeVisible()
+  await expectReaderLog(page, { stopReason: 'unconfirmed', nextPage: 2 })
+  await page.getByRole('button', { name: '恢复读取', exact: true }).click()
+  await expectReaderLog(page, { endConfirmed: true })
+  const pages = await page.evaluate(() => (window as unknown as { requests: { command: string; payload: { page?: number } }[] }).requests
+    .filter(request => request.command === 'FETCH_PAGE').map(request => request.payload.page))
+  expect(pages).toEqual([1, 2, 2, 3])
+})
+test('恢复接近页码上限的任务，读取第500页并明确停止原因', async ({ page }) => {
+  await mockExtension(page, 'page-boundary'); await start(page)
+  await expect(page.getByRole('button', { name: '继续读取', exact: true })).toBeVisible()
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const opening = indexedDB.open('knowvia-job-search', 1)
+    opening.onsuccess = () => {
+      const db = opening.result, transaction = db.transaction('searches', 'readwrite')
+      const store = transaction.objectStore('searches')
+      const saved = store.get('latest')
+      saved.onsuccess = () => store.put({ ...saved.result, run: { ...saved.result.run, pages_read: 499, next_page: 500 } }, 'latest')
+      transaction.oncomplete = () => { db.close(); resolve() }
+      transaction.onerror = () => { db.close(); reject(transaction.error) }
+    }
+  }))
+  await page.reload()
+  await expectReaderLog(page, { event: 'cache_restored', nextPage: 500 })
+  await page.getByLabel('读取页数').selectOption('500')
+  await page.getByRole('button', { name: '继续读取', exact: true }).click()
+  await expect(page.getByText('已达到读取上限。')).toBeVisible()
+  await expect(page.getByRole('table')).toContainText('第500页岗位')
+  await expect(page.getByRole('button', { name: '继续读取', exact: true })).toHaveCount(0)
+  const pages = await page.evaluate(() => (window as unknown as { requests: { command: string; payload: { page?: number } }[] }).requests
+    .filter(request => request.command === 'FETCH_PAGE').map(request => request.payload.page))
+  expect(pages).toEqual([500])
 })
 test('停止后在途响应不继续加入结果', async ({ page }) => {
   await mockExtension(page, 'slow'); await start(page, '3')
   await expect.poll(() => page.evaluate(() => (window as unknown as { requests: { command: string }[] }).requests.some(r => r.command === 'FETCH_PAGE'))).toBe(true)
   await page.getByRole('button', { name: '停止读取' }).click()
-  await expect(page.getByText('已停止读取', { exact: false })).toBeVisible()
+  await expect(page.getByText('读取已暂停。', { exact: true })).toBeVisible()
   await page.waitForTimeout(3500)
   await expect(page.getByRole('table')).toHaveCount(0)
 })

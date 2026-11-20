@@ -26,8 +26,39 @@ model Source {
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   jobs               Job[]
+  artifactReferences ArtifactReference[]
 
   @@map("sources")
+  @@schema("catalog")
+}
+
+model Artifact {
+  sha256       String   @id
+  kind         String
+  byteSize     Int      @map("byte_size")
+  storageKey   String   @unique(map: "artifacts_storage_key_key") @map("storage_key")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  references   ArtifactReference[]
+
+  @@map("artifacts")
+  @@schema("catalog")
+}
+
+model ArtifactReference {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  artifactSha256 String   @map("artifact_sha256")
+  sourceId       String   @map("source_id")
+  sourceUrl      String   @map("source_url")
+  observedAt     DateTime @map("observed_at") @db.Timestamptz(3)
+  lastObservedAt DateTime @map("last_observed_at") @db.Timestamptz(3)
+  parserVersion  String   @map("parser_version")
+  parseState     String   @map("parse_state")
+  artifact       Artifact @relation(fields: [artifactSha256], references: [sha256], onDelete: Restrict, onUpdate: Restrict, map: "artifact_references_artifact_fk")
+  source         Source   @relation(fields: [sourceId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "artifact_references_source_fk")
+
+  @@unique([artifactSha256, sourceId, sourceUrl], map: "artifact_references_identity_key")
+  @@index([sourceId], map: "artifact_references_source_idx")
+  @@map("artifact_references")
   @@schema("catalog")
 }
 
@@ -50,6 +81,7 @@ model Job {
   locationRaw             String?   @map("location_raw")
   cityCodes               String[]  @default([]) @map("city_codes")
   educationRaw            String?   @map("education_raw")
+  reviewedMetadata        Json?     @map("reviewed_metadata")
   minimumDegree           String?   @map("minimum_degree")
   salaryRaw               String?   @map("salary_raw")
   salary                  Json?

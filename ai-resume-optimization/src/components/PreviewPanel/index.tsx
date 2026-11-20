@@ -1,23 +1,17 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import type { ResumeData } from '@resume/types/resume'
-import { getTemplateComponent } from '@resume/components/templates'
+import ResumePaper from './ResumePaper'
 import { useAppDispatch, useAppSelector } from '@/shared/store/hooks'
 import { setActiveSection } from '@resume/store/resumeStore'
 import styles from '@resume/components/PreviewPanel/index.module.less'
 
 interface Props {
   resume: ResumeData
-  previewRef?: React.RefObject<HTMLDivElement | null>
   printing?: boolean
 }
 
-const PreviewPanel: React.FC<Props> = ({ resume, previewRef, printing }) => {
-  const dispatch = useAppDispatch()
-  const activeSection = useAppSelector(s => s.resume.activeSection)
-  const { globalSettings } = resume
-  const pagePadding = globalSettings.pagePadding || 40
-  const Template = getTemplateComponent(resume.templateId)
+export function ResumePreview({ resume, activeSection, onSectionClick }: { resume: ResumeData; activeSection?: string; onSectionClick?: (id: string) => void }) {
   const wrapper = useRef<HTMLDivElement>(null)
   const paper = useRef<HTMLDivElement | null>(null)
   const [scale, setScale] = useState(1)
@@ -36,21 +30,20 @@ const PreviewPanel: React.FC<Props> = ({ resume, previewRef, printing }) => {
   return (
     <div className={styles.wrapper} ref={wrapper}>
       <div className={styles.pageFrame} style={{ width: 794 * scale, height: height * scale }}>
-      <div
-        ref={element => { paper.current = element; if (previewRef) previewRef.current = element }}
-        data-testid="resume-preview"
-        className={styles.page}
-        style={{ padding: pagePadding + 'px', transform: `scale(${scale})`, fontFamily: `${globalSettings.fontFamily || 'Microsoft YaHei'}, "Microsoft YaHei", sans-serif` }}
-      >
-        <Template
-          data={resume}
-          onSectionClick={id => dispatch(setActiveSection(id))}
-          activeSection={printing ? '' : activeSection}
+        <ResumePaper resume={resume} paperRef={paper} scale={scale}
+          onSectionClick={onSectionClick}
+          activeSection={activeSection}
         />
-      </div>
       </div>
     </div>
   )
+}
+
+const PreviewPanel: React.FC<Props> = ({ resume, printing }) => {
+  const dispatch = useAppDispatch()
+  const activeSection = useAppSelector(s => s.resume.activeSection)
+  return <ResumePreview resume={resume} activeSection={printing ? '' : activeSection}
+    onSectionClick={id => dispatch(setActiveSection(id))} />
 }
 
 export default PreviewPanel

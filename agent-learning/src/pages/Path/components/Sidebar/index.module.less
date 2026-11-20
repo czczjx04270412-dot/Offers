@@ -1,0 +1,296 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-secondary);
+  overflow: hidden;
+  user-select: none;
+  container-type: inline-size;
+}
+
+.preservedPanel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+
+  &[hidden] { display: none; }
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  height: 39px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.toolbarActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.toolBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+
+  &:hover {
+    color: var(--text-color);
+    background: var(--theme-color-hover);
+  }
+}
+
+.fileTree {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 0;
+  position: relative;
+
+  &::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-color);
+    border-radius: 3px;
+  }
+
+  &.dragSession {
+    user-select: none;
+    cursor: grabbing;
+  }
+}
+
+.rootDropZone {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  margin: 0 8px 4px;
+  border: 1px dashed var(--wiki-border-subtle, var(--border-color));
+  border-radius: 6px;
+  background: var(--wiki-surface-muted, var(--bg-color-secondary));
+  color: var(--wiki-text-secondary, var(--text-secondary));
+  font-size: 12px;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.rootDropZoneActive {
+  border-color: var(--wiki-accent, #2e5995);
+  background: color-mix(in srgb, var(--wiki-accent, #2e5995) 12%, transparent);
+  color: var(--wiki-text, var(--text-color));
+}
+
+.rootDropZoneInvalid {
+  border-color: var(--wiki-danger, #b42318);
+  color: var(--wiki-danger, #b42318);
+}
+
+.treeNode {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding-right: 8px;
+  cursor: pointer;
+  transition: background 0.1s ease;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--theme-color-hover);
+  }
+
+  &.active {
+    background: var(--chat-history-item-hover);
+  }
+
+  &.selected {
+    background: rgba(46, 89, 149, 0.12);
+  }
+
+  &.selected.active {
+    background: rgba(46, 89, 149, 0.18);
+  }
+
+  &.dragging {
+    opacity: 0.4;
+  }
+
+  &.dropTarget {
+    background: color-mix(in srgb, var(--wiki-accent, #2e5995) 12%, transparent);
+    outline: 1px solid var(--wiki-accent, #2e5995);
+    outline-offset: -1px;
+    border-radius: 4px;
+  }
+
+  &.invalidDropTarget {
+    background: color-mix(in srgb, var(--wiki-danger, #b42318) 8%, transparent);
+    outline: 1px solid var(--wiki-danger, #b42318);
+    outline-offset: -1px;
+    border-radius: 4px;
+  }
+}
+
+.dragOverlay {
+  position: fixed;
+  z-index: 1300;
+  width: max-content;
+  max-width: 280px;
+  padding: 8px 10px;
+  pointer-events: none;
+  border-radius: 6px;
+  background: #26313f;
+  color: #f8fafc;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.24);
+}
+
+.dragOverlayInvalid {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wiki-danger, #ff9b91) 75%, transparent), 0 8px 24px rgba(15, 23, 42, 0.24);
+}
+
+.dragOverlayTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    flex: 0 0 auto;
+    font-size: 11px;
+  }
+}
+
+.dragOverlayTarget {
+  margin-top: 3px;
+  overflow: hidden;
+  color: #cbd5e1;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:global([data-theme='dark']) .dragOverlay {
+  background: #334155;
+}
+
+.arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+
+  &.arrowExpanded {
+    transform: rotate(90deg);
+  }
+}
+
+.nodeIcon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.nodeName {
+  font-size: 13px;
+  color: var(--text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+.renameInput {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  font-size: 13px;
+}
+
+.folderChildren {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.18s ease-out;
+
+  &.folderExpanded {
+    grid-template-rows: 1fr;
+  }
+}
+
+.folderChildrenInner {
+  overflow: hidden;
+}
+
+.multiMenuOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+}
+
+.multiMenu {
+  position: fixed;
+  background: var(--bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  padding: 4px;
+  min-width: 160px;
+  z-index: 1001;
+}
+
+.multiMenuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--text-color);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.1s;
+
+  &:hover {
+    background: var(--theme-color-hover);
+  }
+
+  &.danger {
+    color: #e74c3c;
+
+    &:hover {
+      background: rgba(231, 76, 60, 0.08);
+    }
+  }
+}

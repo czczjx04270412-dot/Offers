@@ -34,6 +34,8 @@ test('unknown, duplicate, malformed and excessive query values fail with fixed e
     const invalid = ['unknown=private-token', 'q=a&q=b', 'q=a&%71=b', 'q=', 'q', 'q=a&', 'q=%', 'q=%GG', 'q=%C3%28', 'q=%00', 'q=+a',
       'q=' + 'a'.repeat(121), 'page=0', 'page=-1', 'page=1.1', 'page=1e2', 'page=01', 'page=10001', 'pageSize=51', 'pageSize=101', 'pageSize=0',
       'city=深圳', 'degree=college', 'employmentType=campus', 'recruitmentChannel=full_time', 'sourceKind=other', 'sourceId=../private-token',
+      'industry=', 'industry=金融,,银行', 'industry=金融,%20银行', 'industry=' + 'x'.repeat(81),
+      'industry=' + Array(31).fill('金融').join(','), 'industry=金融&industry=银行',
       'sourceId=' + 'a'.repeat(65), 'q[0]=x', '__proto__=x', 'constructor=x'];
     for (const query of invalid) {
       const response = await api.inject(`/api/catalog/v1/jobs?${query}`);
@@ -50,6 +52,22 @@ test('unknown, duplicate, malformed and excessive query values fail with fixed e
       assert.equal(response.json().error.code, 'INVALID_REQUEST'); assert.ok(!response.body.includes('private-token'));
     }
     assert.equal(calls, 0);
+  } finally { await api.close(); }
+});
+
+test('industry alternatives pass strict parsing with the existing filters', async () => {
+  let seen: CatalogSearchQuery | undefined;
+  const api = createApi({ store: { ...emptyStore(), search: async query => {
+    seen = query; return { items: [], total: 0, page: query.page, pageSize: query.pageSize };
+  } } });
+  try {
+    const industry = '软件与信息技术,计算机软件';
+    const response = await api.inject(`/api/catalog/v1/jobs?industry=${encodeURIComponent(industry)}&q=产品经理&sourceKind=enterprise&page=2`);
+    assert.equal(response.statusCode, 200);
+    assert.equal(seen?.industry, industry);
+    assert.equal(seen?.q, '产品经理');
+    assert.equal(seen?.sourceKind, 'enterprise');
+    assert.equal(seen?.page, 2);
   } finally { await api.close(); }
 });
 

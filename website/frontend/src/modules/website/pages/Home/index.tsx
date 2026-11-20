@@ -36,6 +36,8 @@ export default function Home() {
         <button type="button" onClick={() => unavailable('AI辅助面试')}>AI辅助面试</button>
         <Link to="/interview">AI模拟面试</Link>
         <Link to="/applications">AI网申投递</Link>
+        <Link to="/agent-learning">Agent学习</Link>
+        <Link to="/workspace">我的工作台</Link>
       </nav>
       <button className={styles.login} type="button" onClick={() => unavailable('登录')}>登录</button>
     </header>

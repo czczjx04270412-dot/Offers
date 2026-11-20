@@ -1,16 +1,43 @@
 {
   "manifest_version": 3,
-  "name": "Knowvia 岗位读取助手",
-  "version": "0.4.6",
-  "version_name": "0.4.6-local",
-  "description": "在使用 Knowvia 的同一个浏览器中登录 BOSS、读取岗位。仅支持本地测试，不含聊天和投递操作。",
-  "minimum_chrome_version": "102",
-  "permissions": ["scripting"],
-  "host_permissions": ["https://www.zhipin.com/*", "http://127.0.0.1/*", "http://localhost/*"],
-  "background": { "service_worker": "background.js", "type": "module" },
-  "content_scripts": [{
-    "matches": ["http://127.0.0.1/*", "http://localhost/*"],
-    "js": ["content.js"],
-    "run_at": "document_start"
-  }]
+  "name": "Knowvia 浏览器助手",
+  "version": "0.13.22",
+  "version_name": "0.13.22-local",
+  "description": "连接当前浏览器读取岗位、同步投递跟进与回复提醒，按用户选择发送 BOSS 首次招呼，并使用已有简历填写企业官网申请表。仅支持本地测试。",
+  "minimum_chrome_version": "106",
+  "incognito": "split",
+  "permissions": [
+    "scripting",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://www.zhipin.com/*",
+    "https://www.liepin.com/*",
+    "https://c.liepin.com/*",
+    "https://api-c.liepin.com/*",
+    "https://www.shixiseng.com/*",
+    "https://resume.shixiseng.com/*",
+    "https://app.mokahr.com/*",
+    "https://*.jobs.feishu.cn/*",
+    "https://*.zhiye.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
 }

@@ -3,23 +3,35 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.0.0",
+    "npm": ">=11.18.0"
   },
   "workspaces": [
     "website/frontend",
     "ai-resume-optimization",
-    "ai-job-application/catalog"
+    "ai-job-application/catalog",
+    "agent-learning"
   ],
   "overrides": {
     "@crawlee/core@3.18.2": {
       "minimatch": "11.0.5"
+    },
+    "exceljs": {
+      "uuid": "11.1.1"
     }
   },
   "scripts": {
+    "applications:api": "python ai-job-application/consumer/server/application_mail.py",
     "interview:dev": "node ai-mock-interview/consumer/server.mjs dev",
     "interview:build": "node ai-mock-interview/consumer/server.mjs build",
     "interview:start": "node ai-mock-interview/consumer/server.mjs start",
-    "setup": "npm ci",
+    "setup": "npm ci && npm run resume:setup",
+    "resume:setup": "npm --prefix ai-resume-optimization/service ci",
+    "resume:build": "npm --prefix ai-resume-optimization/service run build",
+    "resume:api": "npm --prefix ai-resume-optimization/service run dev:api",
+    "resume:ensure": "npm run resume:build && node ai-resume-optimization/service/start-local.mjs",
+    "resume:test": "npm --prefix ai-resume-optimization/service run test:server",
+    "predev": "npm run resume:ensure && npm run agent:ensure",
     "dev": "npm run dev --workspace=knowvia-frontend --",
     "build": "npm run build --workspace=knowvia-frontend --",
     "preview": "npm run preview --workspace=knowvia-frontend --",
@@ -35,6 +47,12 @@
     "catalog:db:validate": "npm run db:validate --workspace=@knowvia/job-catalog --",
     "catalog:db:migrate": "npm run db:migrate --workspace=@knowvia/job-catalog --",
     "catalog:db:status": "npm run db:status --workspace=@knowvia/job-catalog --",
-    "catalog:db:test": "npm run db:test --workspace=@knowvia/job-catalog --"
-  }
+    "catalog:db:test": "npm run db:test --workspace=@knowvia/job-catalog --",
+    "agent:build": "npm run build:server --workspace=@knowvia/agent-learning",
+    "agent:api": "npm run start --workspace=@knowvia/agent-learning",
+    "agent:ensure": "npm run agent:build && node agent-learning/start-local.cjs",
+    "agent:test": "npm run test --workspace=@knowvia/agent-learning",
+    "pretest:e2e": "npm run agent:build"
+  },
+  "packageManager": "npm@11.18.0"
 }

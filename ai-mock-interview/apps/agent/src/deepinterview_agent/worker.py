@@ -644,6 +644,20 @@ def _api_base(settings) -> str:
     return (settings.agent_api_url or f"http://localhost:{settings.agent_api_port}").rstrip("/")
 
 
+def _trust_api_proxy(settings) -> bool:
+    """Connect to same-machine APIs directly, preserving proxy use for remote APIs."""
+    from ipaddress import ip_address
+    from urllib.parse import urlsplit
+
+    hostname = urlsplit(_api_base(settings)).hostname or ""
+    if hostname == "localhost":
+        return False
+    try:
+        return not ip_address(hostname).is_loopback
+    except ValueError:
+        return True
+
+
 def _internal_headers(settings) -> dict[str, str]:
     """Auth header for the agent API's guarded write endpoints when configured."""
     secret = getattr(settings, "internal_api_secret", None)
@@ -686,7 +700,7 @@ async def _load_context_via_api(session_id: str, settings) -> InterviewContext |
 
     url = f"{_api_base(settings)}/api/session/{session_id}"
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, trust_env=_trust_api_proxy(settings)) as client:
             resp = await client.get(url)  # GET read path is unguarded
     except Exception:
         log.exception("worker: failed to reach %s", url)
@@ -840,7 +854,7 @@ async def entrypoint(ctx: JobContext) -> None:
             "status": None if has_answers else "no_answers",
         }
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(timeout=20.0, trust_env=_trust_api_proxy(settings)) as client:
                 resp = await client.post(
                     f"{api_base}/api/session/{session_id}/live-result",
                     json=payload,
@@ -865,7 +879,7 @@ async def entrypoint(ctx: JobContext) -> None:
             "transcript": transcript,
             "status": None,
         }
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, trust_env=_trust_api_proxy(settings)) as client:
             await client.post(
                 f"{api_base}/api/session/{session_id}/live-result",
                 json=payload,
@@ -975,7 +989,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
             req = ScoreRequest(session_id=session_id)
             score_timeout = httpx.Timeout(10.0, read=600.0)
-            async with httpx.AsyncClient(timeout=score_timeout) as client:
+            async with httpx.AsyncClient(timeout=score_timeout, trust_env=_trust_api_proxy(settings)) as client:
                 await client.post(
                     f"{api_base}/api/score",
                     json=req.model_dump(),

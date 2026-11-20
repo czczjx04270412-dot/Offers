@@ -46,6 +46,14 @@ export const EvidenceSchema = object({
   artifactId: optional(identifier), locator: optional(text),
 });
 export type Evidence = Infer<typeof EvidenceSchema>;
+export const ReviewedMetadataSchema = object({
+  batchId: identifier, industry: text, companyType: text, graduateYear: text, graduateStatus: text,
+  graduateQuote: nullable(text),
+  graduateSourceUrl: nullable(checked(httpUrl, (value, path) => {
+    ensure(new URL(value).protocol === 'https:', path, 'expected an HTTPS URL');
+  })),
+});
+export type ReviewedMetadata = Infer<typeof ReviewedMetadataSchema>;
 const SalarySchema = checked(object({
   min: nullable(nonnegative), max: nullable(nonnegative), currency: identifier,
   period: enumeration(['hour', 'day', 'month', 'year']),
@@ -63,6 +71,7 @@ export const JobSchema = checked(object({
   responsibilities: nullable(text), requirements: nullable(text), applicationInstructions: nullable(text),
   sourceUrl: httpUrl, detailUrl: nullable(httpUrl), applyUrl: nullable(httpUrl), applicationMethod: ApplicationMethodSchema,
   locationRaw: nullable(text), cityCodes: optional(array(identifier)), educationRaw: nullable(text),
+  reviewedMetadata: optional(nullable(ReviewedMetadataSchema)),
   minimumDegree: optional(enumeration(['none', 'secondary', 'associate', 'bachelor', 'master', 'doctorate'])),
   salaryRaw: nullable(text), salary: optional(SalarySchema),
   publishedAt: nullable(SourceDateSchema), sourceUpdatedAt: nullable(SourceDateSchema), deadlineAt: nullable(SourceDateSchema),

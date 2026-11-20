@@ -1,0 +1,528 @@
+.studyContext {
+  width: min(90%, 720px);
+  max-height: 35dvh;
+  overflow: auto;
+  padding: 8px 14px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+}
+.studyContext summary { cursor: pointer; }
+.studyDetails { display: grid; gap: 8px; margin-top: 6px; }
+.studyDetails ul { padding-left: 20px; margin: 0; }
+.studyDetails p { white-space: pre-wrap; margin: 4px 0; }
+.nextStep {
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 4px 12px;
+  background: var(--bg-color);
+  color: var(--primary-color);
+  font-size: 13px;
+  cursor: pointer;
+}
+.nextStep:disabled { opacity: .55; cursor: default; }
+@media (max-width: 700px) {
+  .container.studyPage { flex: 1; min-height: 0; height: auto; }
+  .top .chatConversation.guidedConversation { --message-left: 38px; --message-width: calc(100% - 50px); }
+  .studyContext { align-self: flex-end; width: calc(100% - 56px); margin-right: 12px; box-sizing: border-box; }
+}
+.container {
+  width: 84%;
+  height: calc(100dvh - 134px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+  background-color: var(--bg-color);
+}
+
+.top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-height: 0;
+
+  .title {
+    color: var(--text-color);
+    padding: 20px;
+    display: block;
+    min-width: 0;
+    width: 50%;
+    max-width: 50%;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+  }
+
+  .chatConversation {
+    // 共用消息列边界，避免气泡用固定右边距与回复错位。
+    --message-width: calc(59.6% + 32px);
+    --message-left: min(280px, calc(100% - var(--message-width) - 16px));
+    width: 100%;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto; // 允许滚动
+
+    .userQuestion {
+      align-self: flex-end;
+      box-sizing: border-box;
+      min-width: 0;
+      max-width: var(--message-width);
+      background: var(--primary-color);
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 16px;
+      word-wrap: break-word;
+      white-space: pre-wrap;
+      line-height: 1.5;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      margin: 20px 0px;
+      margin-right: calc(100% - var(--message-left) - var(--message-width));
+    }
+
+    .aiReply {
+      align-self: flex-start;
+      box-sizing: border-box;
+      max-width: var(--message-width);
+      color: #1d1d1f;
+      padding: 10px 16px;
+      word-wrap: break-word;
+      line-height: 1.5;
+      margin-left: var(--message-left);
+    }
+
+    // 流式生成内容样式
+    .markdownContent {
+      :global(.markdown-body) {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        color: var(--text-color);
+        background: transparent;
+        line-height: 1.7;
+      }
+
+      :global(.markdown-body > :first-child) {
+        margin-top: 0;
+      }
+
+      :global(.markdown-body > :last-child) {
+        margin-bottom: 0;
+      }
+
+      :global(.markdown-body pre) {
+        padding: 12px;
+        border-radius: 8px;
+        overflow-x: auto;
+      }
+
+      :global(.markdown-body code:not(pre code)) {
+        padding: 0.15em 0.4em;
+        border-radius: 6px;
+      }
+    }
+
+    // 暗黑模式下 bytemd markdown 元素颜色适配
+    :global([data-theme="dark"]) & {
+      :global(.markdown-body pre) {
+        background-color: #1E293B;
+        color: #e2e8f0;
+      }
+
+      :global(.markdown-body pre code) {
+        color: #e2e8f0;
+      }
+
+      :global(.markdown-body code:not(pre code)) {
+        background-color: #1E293B;
+        color: #e2e8f0;
+      }
+
+      :global(.markdown-body table) {
+        background-color: transparent;
+      }
+
+      :global(.markdown-body table tr) {
+        background-color: transparent;
+        border-color: rgba(255, 255, 255, 0.12);
+      }
+
+      :global(.markdown-body table tr:nth-child(2n)) {
+        background-color: rgba(255, 255, 255, 0.06);
+      }
+
+      :global(.markdown-body table th) {
+        background-color: #1E293B;
+        color: #f5f5f7;
+        border-color: rgba(255, 255, 255, 0.12);
+      }
+
+      :global(.markdown-body table td) {
+        color: #f5f5f7;
+        border-color: rgba(255, 255, 255, 0.12);
+        background-color: transparent;
+      }
+
+      :global(.markdown-body blockquote) {
+        border-left-color: rgba(255, 255, 255, 0.2);
+        color: #c8cdd3;
+      }
+
+      :global(.markdown-body hr) {
+        background-color: rgba(255, 255, 255, 0.1);
+      }
+    }
+
+    .markdownBtn {
+      display: flex;
+      gap: 10px;
+
+      .iconBtn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border: none;
+        background: transparent;
+        color: var(--text-secondary);
+        font-size: 16px;
+        cursor: pointer;
+        border-radius: 6px;
+        transition: all 0.15s ease;
+        position: relative;
+
+        &:hover {
+          color: var(--text-color);
+          background: var(--theme-color-hover);
+        }
+        &:disabled { opacity: 0.45; cursor: wait; }
+      }
+    }
+
+    .searchStatusBar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border: 1px solid #e8e8e8;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      background: #fff;
+      font-size: 14px;
+      color: #666;
+      overflow: hidden;
+      animation: searchBarIn 0.35s ease-out;
+
+      .searchStatusLeft {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+
+        .searchIcon {
+          font-size: 15px;
+          color: #999;
+          flex-shrink: 0;
+          animation: searchIconSpin 0.5s ease-out;
+        }
+
+        .searchLabel {
+          color: #333;
+          font-weight: 500;
+          flex-shrink: 0;
+        }
+
+        .searchDivider {
+          width: 1px;
+          height: 14px;
+          background: #d9d9d9;
+          flex-shrink: 0;
+        }
+
+        .searchQuery {
+          color: #999;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+      }
+
+      .searchStatusRight {
+        flex-shrink: 0;
+        margin-left: 12px;
+        color: #999;
+        font-size: 13px;
+        white-space: nowrap;
+        animation: searchBarIn 0.4s ease-out;
+      }
+    }
+
+    .streamingContent {
+      display: block;
+
+      // 流式光标的通用样式
+      .streamingCursorMixin() {
+        content: '▋';
+        display: inline;
+        color: var(--primary-color);
+        font-size: 18px;
+        font-weight: 500;
+        line-height: 1;
+        margin-left: 2px;
+        animation: blink 1s infinite;
+        pointer-events: none;
+      }
+
+      // 段落、标题等行内容器 —— 光标跟在文字末尾
+      :global(.markdown-body > p:last-child)::after,
+      :global(.markdown-body > h1:last-child)::after,
+      :global(.markdown-body > h2:last-child)::after,
+      :global(.markdown-body > h3:last-child)::after,
+      :global(.markdown-body > h4:last-child)::after,
+      :global(.markdown-body > h5:last-child)::after,
+      :global(.markdown-body > h6:last-child)::after {
+        .streamingCursorMixin();
+      }
+
+      // 列表 —— 光标跟在最后一个 li 的文字末尾
+      :global(.markdown-body > ul:last-child > li:last-child)::after,
+      :global(.markdown-body > ol:last-child > li:last-child)::after {
+        .streamingCursorMixin();
+      }
+
+      // 代码块 —— 光标跟在 code 内容末尾
+      :global(.markdown-body > pre:last-child code)::after {
+        .streamingCursorMixin();
+      }
+
+      // 引用块 —— 光标跟在引用内最后一段末尾
+      :global(.markdown-body > blockquote:last-child > :last-child)::after {
+        .streamingCursorMixin();
+      }
+
+      // 表格 —— 光标跟在最后一个单元格末尾
+      :global(.markdown-body > table:last-child tr:last-child td:last-child)::after {
+        .streamingCursorMixin();
+      }
+    }
+
+    .scrollSentinel {
+      height: 1px;
+      width: 100%;
+      pointer-events: none;
+    }
+
+    .cursorBlock {
+      padding: 4px 0;
+      min-height: 24px;
+    }
+
+    .cursorInline {
+      display: inline-block;
+      margin-left: 2px;
+      color: var(--primary-color);
+      font-size: 18px;
+      line-height: 1;
+      font-weight: 600;
+      animation: blink 1s infinite;
+      pointer-events: none;
+    }
+  }
+}
+
+// 光标闪烁动画
+@keyframes blink {
+
+  0%,
+  50% {
+    opacity: 1;
+  }
+
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+// 搜索栏出现动画
+@keyframes searchBarIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// 搜索图标旋转动画
+@keyframes searchIconSpin {
+  0% {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+
+  100% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.bottom {
+  flex-shrink: 0; // 底部不被压扁
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+
+  .chatBoxId {
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    width: 60%;
+    height: auto;
+    border: 0.5px solid rgba(197, 196, 196, 0.6);
+    border-radius: 20px;
+    box-shadow: var(--shadow-sm);
+    cursor: text;
+
+    .chatInput {
+      width: 97%;
+      height: auto;
+      padding: 5px 10px;
+      border: none;
+      outline: none;
+      resize: none;
+      font-size: 1rem;
+      color: var(--text-color);
+      background-color: var(--bg-color);
+      font-family: inherit; // 继承页面主体字体
+
+      &::placeholder {
+        color: #636363;
+      }
+
+      &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+    }
+
+    .chatSubmit {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      padding: 0 10px;
+      position: relative;
+
+      .chatThinking {
+        font: inherit;
+        border: 1px solid var(--border-color);
+        border-radius: 30px;
+        padding: 5px 10px;
+        cursor: pointer;
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        transition: background-color 0.3s ease;
+        transition-delay: 0s;
+        user-select: none;
+
+        &:hover {
+          background-color: var(--theme-color-hover);
+        }
+
+        &.active {
+          background-color: var(--active-bg);
+          color: var(--accent-color);
+          border-color: var(--accent-color);
+        }
+      }
+
+      .llmMode {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        margin-right: 40px;
+        font-size: 14px;
+        padding: 5px 10px;
+        border-radius: 5px;
+        color: var(--text-color);
+        cursor: pointer;
+        transition: background 0.2s ease 0s;
+
+        &:hover {
+          background-color: var(--chat-model-hover);
+        }
+      }
+
+      .submitImg {
+        border: 0;
+        position: absolute;
+        right: 10px;
+        top: 0px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 35px;
+        height: 35px;
+        background: var(--primary-color);
+        border-radius: 50%;
+        font-size: 20px;
+        color: #fff;
+        cursor: pointer;
+
+        &.inputActive {
+          color: #fff;
+          background: #a6bfd3;
+          cursor: not-allowed; // 显示禁止光标
+        }
+
+        &.stopActive {
+          color: #fff;
+          background: var(--primary-color);
+          font-size: 13px;
+          cursor: pointer;
+        }
+      }
+    }
+
+
+  }
+}
+
+@media (max-width: 700px) {
+  .container { width: 100%; }
+  .top .title { width: 90%; max-width: 90%; padding: 12px; }
+  .top .chatConversation {
+    --message-width: calc(100% - 24px);
+    --message-left: 12px;
+    .aiReply { padding: 10px 8px; }
+  }
+  .bottom .chatBoxId {
+    box-sizing: border-box;
+    width: calc(100% - 24px);
+    .chatInput { box-sizing: border-box; width: 100%; }
+    .chatSubmit {
+      gap: 8px;
+      padding: 0 4px;
+      .chatThinking { flex-shrink: 0; font-size: 13px; }
+      .llmMode { font-size: 12px; padding: 5px 0; }
+      .submitImg { right: 4px; }
+    }
+  }
+}

@@ -1,11 +1,18 @@
 # KNOWVIA 项目目录
 
+- `agent-learning/` 独立保存智图学习规划与学习助手，通过 `@learning/*` 接入官网 `/agent-learning` 及 `/agent-learning/chat`。模块使用独立 Redux Provider，后端同源 `/api/agent/*` 代理到 loopback 5191。SQLite、模型加密密钥在 `agent-learning/server/.local/`，由 Git 忽略且被 Vite 文件边界禁止下载。原始来源、回滚基线、配置与命令见模块 README。`npm run dev` 和完整启动脚本会检查启动服务。开发验证使用合成聊天响应与隔离数据库。
+
 - 用户指定的根目录为 `D:/knownai`，使用 npm Workspaces。官网项目在 `website/`，根目录命令为 `npm run setup`、`npm run dev`、`npm run build`、`npm run test:e2e`。
-- `ai-job-application/` 保留原有网申项目，原工程已有文件保持原样。用户授权的 `consumer/` 通过 `@jobs/*` 接入官网：`consumer/extension/` 在用户当前 Chrome/Edge 中登录并只读搜索 BOSS，`consumer/src/` 持有当前网页内存结果。官网不再启动独立 Firefox 或 8011，不调用 AI、聊天或投递模块。
-- 简历全部业务源码位于独立目录 `ai-resume-optimization/src/`，通过 `@resume/*` 别名供官网的应用入口使用。
+- 用户要求“打开本地”时启动全部已实现功能。`website/启动本地官网.cmd` 是完整启动入口，除网页、简历 API 与邮箱外，通过 `website/start-local-features.ps1` 检查启动官网岗位库 Docker、模拟面试网页/API、LiveKit 与语音 Worker。已有服务直接复用，后台窗口隐藏。辅助面试当前沿用准备中占位页。
+- `ai-job-application/` 保留原有网申项目，原工程已有文件保持原样。用户授权的 `consumer/` 通过 `@jobs/*` 接入官网。`consumer/extension/` 复用用户当前 Chrome/Edge 登录状态，BOSS与实习僧查询由扩展后台请求，猎聘通过 `liepin-connection.js` 复用同窗口的站点会话请求官方条件与岗位API，没有平台页时自动建立非激活连接页并复用，`consumer/src/reader.ts` 复用读取流程，`api.ts` 保留 BOSS 默认接口并提供按平台读取入口。当前网站的 IndexedDB 按平台保存最近一次岗位、详情和续读进度，BOSS 使用 latest，猎聘使用 latest:liepin，实习僧使用 latest:shixiseng，并按查询分别保留缓存。官网不再启动独立 Firefox 或 8011，岗位读取无需 AI 配置。工作台通过 consumer 的只读跟进接口读取平台投递与回复标记。招呼设置通过 consumer/src/greetingSettings.ts 按用户保存命名模板与绑定简历，支持在工作台重新上传和命名简历。consumer/src/greetings.ts 生成可编辑草稿。招呼设置version=3，AI模式自动按简历求职方向生成模板，使用60至260字的紧凑滑块，20字一档，默认60，拖动完成后触发生成，生成结果可编辑保存，来源由简历快照和字数设置核对。AI 草稿展示后由用户确认发送，固定模板支持自动发送。BOSS 一键打招呼先准备草稿，再按设置预览或执行明确勾选的岗位。consumer/extension/greetings.js 持有首次招呼发送与持久化防重复回执，HR 自动回复入口已移除。AI 招呼复用简历服务 /api/resume/greeting 和服务端模型配置。开发使用合成账号和拦截响应。
+- 用户于 2026-11-13 将工作台投递记录改为“投递跟进”，按 BOSS、猎聘、实习僧、邮箱折叠展示。新回复显示绿点和绿色“有新回复”，点击前往原平台聊天后按回复版本确认已查看。已移除工作台内嵌 HR 聊天、发送消息与发送平台简历的模块及扩展命令。consumer/extension/followup.js 持有只读平台监控，猎聘和实习僧的跟进数据源需实际账号核验。consumer/server/mailboxes.py 提供加密邮箱绑定、定向回复元数据与发送记录，QQ/163 使用客户端授权码，Gmail 使用服务端 OAuth。当前本地预览使用服务端签发的浏览器会话，生产身份可通过 KNOWVIA_MAIL_AUTH_SECRET 校验 HS256 用户令牌。真实收发开发验收使用合成账号。
+- 用户于 2026-11-11 授权企业官网一键自动填写。consumer 的官网填表入口通过应用组合点读取已有简历最小字段，扩展适配 app.mokahr.com、企业子域 jobs.feishu.cn 和 zhiye.com 的岗位申请表。按企业、site、岗位及表单区块定位并回读核验，登录后自动继续。开发填写核验使用合成数据，官网真实页面用于只读结构检查。首版记录见 outputs/official-autofill-2026-11-11/plan.md，多系统接入和真实验证边界见 outputs/official-autofill-multiats-2026-11-11/plan.md。
+- 用户于 2026-11-11 要求接通官方邮箱投递及修复鹰角岗位误判。consumer/src/application-channels.json 保存已核对的德琪、智汇元邮箱通道及固定发件服务。consumer/server/application_mail.py 提供仅监听 loopback 的邮件 API，使用标准库 SMTP_SSL、Origin/CSRF 校验和持久化操作回执。通过 npm run applications:api 启动，官网同源代理到5199。首批发件服务为 QQ 与网易163，授权码仅通过页面当前请求使用，附件由用户选择当前 PDF/Word，开发通过合成 SMTP 验证。实施与验证记录见 outputs/application-channels-2026-11-11/plan.md。
+- 简历前端业务源码位于独立目录 `ai-resume-optimization/src/`，通过 `@resume/*` 别名供官网的应用入口使用。本地 Fastify 服务、共享契约和岗位知识库位于 `ai-resume-optimization/service/`，保留独立 npm 依赖锁。根命令 `npm run setup` 安装两套依赖，`npm run dev` 自动检查并启动 loopback 5190 简历 API。服务端配置为 `service/server/.env.resume-local`，密钥不进入前端或 Git。开发验证使用合成简历及模拟模型。
 - `ai-mock-interview/` 为 DeepInterview 模拟面试独立工程，2026-11-09 从 `D:/小橙子工作台/DeepInterview` 迁入。前端位于 `apps/web/`，后端位于 `apps/agent/`，沿用工程内的 pnpm/uv 依赖管理。本地前端为 3000，后端为 8000，LiveKit 为 7880。百炼模型和语音服务参数位于工程根目录 `.env`，后端优先读取此文件，网页端 LiveKit 参数位于 `apps/web/.env.local`。Python 语音依赖使用 `uv sync --extra dashscope` 安装。公司检索与知识库仍使用示例适配器。
 - 官网首页在 `website/frontend/src/modules/website/`，应用组合和公共样式在 `website/frontend/src/app/`、`shared/`。
 - 根存储在应用组合点注册简历 reducers。保留现有 URL、八套模板、原件字节、IndexedDB 与历史存储键的兼容性。
-- 本地前端为 5186，测试为 5197。测试使用合成简历和被拦截的 AI 响应。服务器、数据库和真实模型服务按后续阶段处理。
+- 招呼设置中明确保存的简历通过 `ai-resume-optimization/src/api/resume.ts` 的 `retainResumesAPI` 按用户保存在本机 IndexedDB `knowvia-resume-workspaces`，同一事务核对并更新版本。旧 localStorage 简历仅在该用户尚无集合时迁入。编辑器自动保存继续使用当前页面内存，刷新后恢复明确保存的版本或原件。
+- 本地前端为 5186，测试为 5197。测试使用合成简历和被拦截的 AI 响应。简历本地 API 位于 5190，官网同源代理接入；生产服务器、数据库与正式身份接入按后续阶段处理。
 - 迁移与旧副本清理的记录入口为根目录 `代码位置迁移.md`。
 - 模拟面试官网入口为 `/interview`，通过 `@interview/*` 导入 `ai-mock-interview/consumer/src/`。同源 `/mock-interview/*` 固定代理到本地 3001，使用 `npm run interview:dev` 启动官网模式的 Next.js 页面。客户端路径使用 `appPath`，密钥由原模拟面试服务端读取。

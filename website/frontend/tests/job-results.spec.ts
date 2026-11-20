@@ -22,6 +22,29 @@ test('学历列采用规范学历，原始专业与任职要求不进入单元�
   expect(catalogRow({ ...summary, minimumDegree: null, educationRaw: null }).education).toBe('未知')
 })
 
+test('缺失信息统一显示未知，已知届数范围和截止日期完整显示', () => {
+  const reviewed: CatalogJobSummary = { ...summary, reviewedMetadata: {
+    batchId: 'official100-2026-11-11', industry: '软件与信息技术', companyType: '未披露',
+    graduateYear: '官网未明示毕业届数', graduateStatus: '正文未明示毕业届数',
+    graduateQuote: null, graduateSourceUrl: null,
+  } }
+  expect(catalogRow(reviewed).deadline).toBe('未知')
+  expect(catalogRow(reviewed).companyType).toBe('未知')
+  expect(catalogRow(reviewed).graduateYearLabel).toBe('未知')
+  expect(catalogRow({ ...reviewed, salaryRaw: '金额未披露', locationRaw: '未单列城市（总部）', educationRaw: '正文未限定学历层级' })).toMatchObject({ salary: '未知', city: '未知', education: '未知', educationRaw: '未知' })
+  expect(catalogRow({ ...reviewed, reviewedMetadata: { ...reviewed.reviewedMetadata!, graduateYear: '2027届及之后' } }).graduateYearLabel).toBe('2027届及之后')
+  expect(catalogRow({ ...reviewed, educationRaw: '本科及以上，专业未限定', reviewedMetadata: { ...reviewed.reviewedMetadata!, graduateYear: '2027届及以后，专业未限定' } })).toMatchObject({ education: '本科及以上，专业未限定', graduateYearLabel: '2027届及以后，专业未限定' })
+  expect(catalogRow({ ...reviewed, educationRaw: '计算机等相关专业，本科及以上学历，专业方向未限定', reviewedMetadata: { ...reviewed.reviewedMetadata!, graduateYear: '面向2027/2028届（项目），其他专业条件未限定' } })).toMatchObject({ education: '计算机等相关专业，本科及以上学历，专业方向未限定', graduateYearLabel: '面向2027/2028届（项目），其他专业条件未限定' })
+  expect(catalogRow({ ...reviewed, educationRaw: '正文未明示本科要求' }).education).toBe('未知')
+  expect(catalogRow({ ...reviewed, educationRaw: '本科四年级及以上（含研究生）的在校学生，专业未限定' }).education).toBe('本科四年级及以上（含研究生）的在校学生，专业未限定')
+  expect(catalogRow(summary).deadline).toBe('未知')
+  const deadlineAt: NonNullable<CatalogJobSummary['deadlineAt']> = {
+    raw: '2026-12-31', value: '2026-12-31', precision: 'day', timezone: 'Asia/Shanghai',
+  }
+  expect(catalogRow({ ...reviewed, deadlineAt }).deadline).toBe('2026-12-31')
+  expect(catalogRow({ ...summary, deadlineAt }).deadline).toBe('2026-12-31')
+})
+
 test('数据库与BOSS共用职位列和手机卡片，官网直接跳转且不打开详情弹窗', async ({ page }) => {
   await page.route('**/api/catalog/v1/jobs**', route => {
     const url = new URL(route.request().url())
@@ -30,12 +53,13 @@ test('数据库与BOSS共用职位列和手机卡片，官网直接跳转且不�
   })
   await page.goto('/applications')
   await expect(page.getByRole('table')).toBeVisible()
-  await expect(page.getByRole('columnheader')).toHaveText(['职位', '薪资', '公司名称', '企业类别', '行业类别', '城市', '学历要求', '届数', '截止时间', '投递地址'])
+  await expect(page.getByRole('table').getByRole('checkbox', { name: '全选本页岗位', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader')).toHaveText(['', '职位', '薪资', '公司名称', '企业类别', '行业类别', '城市', '学历要求', '届数', '截止时间', '投递地址'])
   const cells = page.getByRole('table').locator('tbody tr td')
-  await expect(cells.nth(6)).toHaveText('硕士')
-  await expect(cells.nth(6)).not.toContainText('计算机')
-  await expect(cells.nth(7)).toHaveText('未知')
-  await expect(cells.nth(8)).toHaveText('无')
+  await expect(cells.nth(7)).toHaveText('硕士')
+  await expect(cells.nth(7)).not.toContainText('计算机')
+  await expect(cells.nth(8)).toHaveText('未知')
+  await expect(cells.nth(9)).toHaveText('未知')
   await expect(page.getByRole('table').getByRole('link', { name: '前往官网', exact: true })).toHaveAttribute('href', detail.detailUrl!)
   await expect(page.getByRole('button', { name: '查看详情', exact: true })).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)

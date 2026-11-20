@@ -1,6 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { once } from 'node:events'
+import { createRequire } from 'node:module'
+import { readResumePdf } from './read-resume-pdf'
 
 const fixture = (name: string) => path.join(import.meta.dirname, 'fixtures', name)
 const originalDescription = '梳理报名流程，完成原型设计并记录测试反馈。'
@@ -23,22 +26,42 @@ async function startOptimization(page: Page) {
   await review.getByRole('button', { name: /开始优化/ }).click()
 }
 
-async function openPrintPreview(page: Page) {
-  await page.evaluate(() => {
-    const observer = new MutationObserver(() => {
-      const frame = document.querySelector<HTMLIFrameElement>('iframe[title="简历 PDF 导出"]')
-      if (frame?.contentWindow) {
-        frame.contentWindow.print = () => {}
-        observer.disconnect()
-      }
-    })
-    observer.observe(document.body, { childList: true })
+const matchDialog = (page: Page) => page.getByRole('dialog', { name: '岗位匹配分析', exact: true })
+async function dismissMatchDialog(page: Page) {
+  await matchDialog(page).getByRole('button', { name: '取消优化', exact: true }).click()
+  await expect(matchDialog(page)).toBeHidden()
+}
+
+async function exportPdf(page: Page) {
+  const load = createRequire(import.meta.url)
+  const { createLearningApp } = load('../../../agent-learning/server/dist/app.js')
+  const { LearningStorage } = load('../../../agent-learning/server/dist/storage.js')
+  const storage = new LearningStorage(':memory:')
+  const server = createLearningApp({ storage }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const endpoint = '/api/agent/resume/pdf'
+  await page.route('**' + endpoint, async route => {
+    const response = await route.fetch({ url: `http://127.0.0.1:${server.address().port}${endpoint}`,
+      headers: { ...route.request().headers(), origin: 'http://127.0.0.1:5197' } })
+    await route.fulfill({ response })
   })
-  await page.getByRole('button', { name: '导出 PDF', exact: true }).click()
-  return page.frameLocator('iframe[title="简历 PDF 导出"]')
+  try {
+    const pending = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 PDF', exact: true }).click()
+    const result = await readResumePdf(await pending)
+    expect(result.pages).toBeLessThanOrEqual(2)
+    return result.text
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>(resolve => server.close(resolve))
+    storage.close()
+  }
 }
 
 test.beforeEach(async ({ page }) => {
+  // Career integration has its own isolated real-service suite.
+  await page.route('**/api/agent/session', route => route.fulfill({ json: { ready: true } }))
+  await page.route('**/api/agent/career/tasks', route => route.fulfill({ status: 503, json: { message: '合成测试中的岗位适配服务暂不可用' } }))
   await page.route('**/api/resume/match', route => {
     const input = route.request().postDataJSON()
     return route.fulfill({ json: { requestId: input.requestId, sourceSnapshotHash: input.sourceSnapshotHash, optimizedSnapshotHash: input.optimizedSnapshotHash, requirements: [] } })
@@ -106,6 +129,7 @@ test('岗位优化结果回填、可继续编辑并撤回，刷新仅保留原�
   await importResume(page)
   await startOptimization(page)
   const review = page.getByTestId('optimization-page')
+  await dismissMatchDialog(page)
   await expect(review).toHaveAccessibleName('简历优化页面')
   await expect(review.getByTestId('resume-preview')).toContainText(after)
   await expect(review.getByTestId('resume-preview')).toContainText('林小橙')
@@ -123,6 +147,7 @@ test('岗位优化结果回填、可继续编辑并撤回，刷新仅保留原�
   await expect(editor.locator('textarea')).toHaveValue(originalDescription)
   await startOptimization(page)
   await expect(review.getByRole('tab', { name: '优化后简历', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await dismissMatchDialog(page)
   await review.getByRole('button', { name: '确认并调整样式', exact: true }).click()
   await expect(review).toHaveCount(0)
   await expect(editor.locator('textarea')).toHaveValue(after)
@@ -188,6 +213,7 @@ test('优化稿可再次优化，第二次失败后可重试并撤回到上一�
   await startOptimization(page)
   const review = page.getByTestId('optimization-page')
   await expect(review.getByTestId('resume-preview')).toContainText(firstDraft)
+  await dismissMatchDialog(page)
   await review.getByRole('button', { name: '确认并调整样式', exact: true }).click()
   await expect(review).toHaveCount(0)
   await startOptimization(page)
@@ -196,6 +222,7 @@ test('优化稿可再次优化，第二次失败后可重试并撤回到上一�
   await expect(review.getByRole('button', { name: /开始优化/ })).toBeEnabled()
   await review.getByRole('button', { name: /开始优化/ }).click()
   await expect(review.getByTestId('resume-preview')).toContainText(secondDraft)
+  await dismissMatchDialog(page)
   expect(new Set(requests.map(request => request.requestId)).size).toBe(3)
   expect(requests[1]!.sourceSnapshotHash).not.toBe(requests[0]!.sourceSnapshotHash)
   expect(requests[2]!.sourceSnapshotHash).toBe(requests[1]!.sourceSnapshotHash)
@@ -236,12 +263,8 @@ test('服务端结构化结果可回填教育和自定义模块，并单独显�
   await expect(review).toContainText('已更新 2 个模块')
   await expect(review.getByTestId('resume-preview')).toContainText('围绕数据库课程设计，完成开发并整理测试记录。')
   await expect(review.getByTestId('resume-preview')).toContainText('在校园分享活动中制作报名说明，支持活动招募。')
-  const questions = review.locator('details')
-  await expect(questions).not.toHaveAttribute('open')
-  await questions.getByText('建议补充信息（1）', { exact: true }).click()
-  await expect(questions.getByText('请补充实际测试人数。', { exact: true })).toBeVisible()
-  await expect(questions.locator('summary')).toHaveCSS('color', 'rgb(180, 35, 24)')
-  await expect(questions.locator('li').first()).toHaveCSS('color', 'rgb(180, 35, 24)')
+  await expect(matchDialog(page).getByRole('button', { name: '前往优化' })).toBeDisabled()
+  await dismissMatchDialog(page)
   await expect(review.getByRole('button', { name: '调整岗位要求', exact: true })).toHaveCount(0)
   await review.getByRole('tab', { name: '修改对比（2）', exact: true }).click()
   await expect(review.getByTestId('optimization-comparison').locator('article')).toHaveCount(2)
@@ -256,7 +279,7 @@ test('服务端结构化结果可回填教育和自定义模块，并单独显�
   await expect(preview).toContainText('参与校园分享活动，制作报名说明。')
 })
 
-test('没有可应用修改时展示原简历和建议补充信息，可返回编辑后重新优化', async ({ page }) => {
+test('没有可应用修改时展示原简历和岗位适配入口，可返回编辑后重新优化', async ({ page }) => {
   let requests = 0
   await page.route('**/api/resume/optimize', route => route.fulfill({ json: {
     changes: [], questions: requests++ ? [] : ['请补充本人负责的工作。'],
@@ -267,7 +290,7 @@ test('没有可应用修改时展示原简历和建议补充信息，可返回�
   await expect(review).toContainText('本次没有可直接应用的修改')
   await expect(review.getByTestId('resume-preview')).toContainText(originalDescription)
   await expect(review.getByRole('tab', { name: '修改对比（0）', exact: true })).toHaveAttribute('aria-disabled', 'true')
-  await expect(review.getByText('请补充本人负责的工作。', { exact: true })).toBeVisible()
+  await dismissMatchDialog(page)
   await expect(review.getByRole('button', { name: '调整岗位要求', exact: true })).toHaveCount(0)
   await review.getByRole('button', { name: '确认并调整样式', exact: true }).click()
   await expect(review).toHaveCount(0)
@@ -276,13 +299,14 @@ test('没有可应用修改时展示原简历和建议补充信息，可返回�
   await review.getByRole('button', { name: /开始优化/ }).click()
   await expect(review).toContainText('本次没有可直接应用的修改')
   await expect(review.locator('details')).toHaveCount(0)
+  await dismissMatchDialog(page)
   await review.getByRole('button', { name: '确认并调整样式', exact: true }).click()
   await expect(review).toHaveCount(0)
   await expect(page.getByTestId('resume-preview')).toContainText(originalDescription)
   await expect(page.getByRole('button', { name: /撤回本次优化/ })).toHaveCount(0)
 })
 
-test('逐段检查统计区分段落数与模块数，建议补充显示红色且结果只有继续编辑按钮', async ({ page }, testInfo) => {
+test('逐段检查统计区分段落数与模块数，岗位适配入口突出且支持继续编辑', async ({ page }, testInfo) => {
   const before = '- 梳理报名需求。\n- 完成流程原型。\n- 整理测试记录。'
   const after = '- 围绕报名场景梳理需求。\n- 根据需求完成流程原型。\n- 整理测试记录。'
   await page.route('**/api/resume/optimize', async route => {
@@ -299,13 +323,10 @@ test('逐段检查统计区分段落数与模块数，建议补充显示红色�
   const review = page.getByTestId('optimization-page')
   await expect(review).toContainText('已检查 5 段，实质优化 1 段，措辞调整 1 段')
   await expect(review).toContainText('保留 3 段')
-  await expect(review.getByRole('alert')).toContainText('有 1 段未通过优化验收，已保留原文。其中 1 段未完成固定编辑目标。')
+  await expect(review.getByRole('alert')).toContainText('有 1 段暂时保留原文，可通过岗位适配引导进一步核对经历。')
   await expect(review.getByRole('tab', { name: '修改对比（1）', exact: true })).toBeVisible()
-  const suggestions = review.locator('details')
-  await suggestions.locator('summary').click()
-  await expect(suggestions.locator('summary')).toHaveText('建议补充信息（2）')
-  await expect(suggestions.locator('summary')).toHaveCSS('color', 'rgb(180, 35, 24)')
-  await expect(suggestions.locator('li').first()).toHaveCSS('color', 'rgb(180, 35, 24)')
+  await dismissMatchDialog(page)
+  await expect(review).not.toContainText('fixedPlans')
   await expect(review.getByRole('button', { name: '调整岗位要求', exact: true })).toHaveCount(0)
   await expect(review.getByRole('button', { name: '确认并调整样式', exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('review-summary-advice-desktop.png') })
@@ -329,6 +350,7 @@ test('优化结果和修改对比保留表格排版，手机端可阅读并继�
   await startOptimization(page)
   const review = page.getByTestId('optimization-page')
   const preview = review.getByTestId('resume-preview')
+  await dismissMatchDialog(page)
   await expect(preview.locator('table th')).toHaveCount(4)
   await expect(preview).toContainText('Workflow 调试与问题排查')
   await page.screenshot({ path: testInfo.outputPath('optimization-result-desktop.png') })
@@ -374,6 +396,7 @@ test('对比中原文改写两侧淡蓝、新增段落淡橙，正文保持清�
   await page.locator('[class*="_edit_"]').first().locator('textarea').fill(before)
   await startOptimization(page)
   const review = page.getByTestId('optimization-page')
+  await dismissMatchDialog(page)
   await review.getByRole('tab', { name: '修改对比（1）', exact: true }).click()
   const comparison = review.getByTestId('optimization-comparison')
   const original = comparison.getByRole('region', { name: '优化前', exact: true })
@@ -423,6 +446,7 @@ test('原文为空时新增的普通段落全部标为淡橙色', async ({ page 
   await page.locator('[class*="_edit_"]').first().locator('textarea').fill('')
   await startOptimization(page)
   const review = page.getByTestId('optimization-page')
+  await dismissMatchDialog(page)
   await review.getByRole('tab', { name: '修改对比（1）', exact: true }).click()
   const original = review.getByRole('region', { name: '优化前', exact: true })
   const optimized = review.getByRole('region', { name: '优化后', exact: true })
@@ -452,9 +476,11 @@ test('结构化结果的版本不匹配时保留当前内容并显示配置错�
   await expect(page.getByTestId('resume-preview')).toContainText(originalDescription)
 })
 
-test('独立页面对照岗位依据，确认前保留原稿，确认后返回样式编辑', async ({ page }, testInfo) => {
+test('弹窗核对岗位依据，取消后仍能确认基础稿并导出', async ({ page }, testInfo) => {
   const after = '围绕报名流程完成原型设计，整理测试反馈并记录验证结论。'
   let generations = 0
+  let handoffs = 0
+  await page.route('**/api/agent/career/tasks', route => { handoffs++; return route.fulfill({ status: 503, json: { message: '测试不创建会话' } }) })
   await page.route('**/api/resume/optimize', async route => {
     generations++
     const input = route.request().postDataJSON()
@@ -479,21 +505,33 @@ test('独立页面对照岗位依据，确认前保留原稿，确认后返回�
   await importResume(page)
   await startOptimization(page)
   const review = page.getByTestId('optimization-page')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(review.getByTestId('job-match-panel').getByRole('button', { name: '团队协作能力', exact: true })).toBeVisible()
-  const feedback = review.getByRole('button', { name: '用户反馈整理', exact: true })
+  const dialog = matchDialog(page)
+  await expect(dialog).toBeVisible()
+  await expect(review.getByTestId('job-match-panel')).toHaveCount(0)
+  await expect(dialog.getByTestId('job-match-panel').getByRole('button', { name: '团队协作能力', exact: true })).toBeVisible()
+  const feedback = dialog.getByRole('button', { name: '用户反馈整理', exact: true })
   await expect(feedback).toHaveCSS('color', 'rgb(139, 82, 7)')
   await feedback.click()
-  const evidence = review.getByRole('region', { name: '匹配依据', exact: true })
+  const evidence = dialog.getByRole('region', { name: '匹配依据', exact: true })
   await expect(evidence).toContainText(originalDescription)
   await expect(evidence).toContainText(after)
-  await review.getByTestId('job-match-panel').getByRole('radio', { name: '优化后', exact: true }).filter({ visible: true }).click()
+  await dialog.getByTestId('job-match-panel').getByRole('radio', { name: '优化后', exact: true }).filter({ visible: true }).click()
   await expect(feedback).toHaveCSS('color', 'rgb(23, 99, 65)')
-  await review.getByRole('button', { name: '团队协作能力', exact: true }).click()
+  await dialog.getByRole('button', { name: '团队协作能力', exact: true }).click()
   await expect(evidence).toContainText('优化措辞不会增加协作经历。')
   await expect(evidence.getByText('未体现', { exact: true })).toHaveCount(2)
-  await expect(review.getByRole('checkbox')).toHaveCount(0)
-  await page.screenshot({ path: testInfo.outputPath('job-match-page-desktop.png') })
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: '前往优化' })).toBeEnabled()
+  await expect.poll(() => handoffs).toBe(0)
+  await page.screenshot({ path: testInfo.outputPath('job-match-dialog-desktop.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const body = dialog.locator('.ant-modal-body')
+  await body.evaluate(node => { node.scrollTop = node.scrollHeight })
+  await expect(dialog.getByRole('button', { name: '前往优化' })).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole('button', { name: '取消优化' })).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: testInfo.outputPath('job-match-dialog-mobile.png') })
+  await dismissMatchDialog(page)
+  await expect(review.getByTestId('resume-preview')).toContainText(after)
   await review.getByRole('button', { name: '返回编辑器', exact: true }).click()
   await expect(page.getByTestId('resume-preview')).toContainText(originalDescription)
   await expect(page.getByTestId('resume-preview')).not.toContainText(after)
@@ -503,18 +541,56 @@ test('独立页面对照岗位依据，确认前保留原稿，确认后返回�
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(review.getByRole('button', { name: '确认并调整样式', exact: true })).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await review.getByRole('region', { name: '岗位匹配', exact: true }).scrollIntoViewIfNeeded()
-  await page.screenshot({ path: testInfo.outputPath('job-match-page-mobile.png') })
+  await review.getByRole('button', { name: '查看岗位匹配' }).click()
+  await dismissMatchDialog(page)
   await review.getByRole('button', { name: '确认并调整样式', exact: true }).click()
   await expect(page).not.toHaveURL(/\/optimize$/)
   await expect(page.getByTestId('resume-preview')).toContainText(after)
   await expect(page.getByRole('button', { name: '更换模板', exact: true })).toBeVisible()
+  expect(await exportPdf(page)).toContain(after)
+  expect(handoffs).toBe(0)
   expect(await page.evaluate(() => Object.values(localStorage).join(''))).not.toContain(after)
   await page.getByRole('button', { name: 'AI 简历优化', exact: true }).click()
   await page.getByLabel('岗位要求', { exact: true }).fill(jobDescription + '补充新的岗位偏好。')
   await page.getByTestId('optimization-page').getByRole('button', { name: '返回编辑器', exact: true }).first().click()
   await page.getByRole('button', { name: '撤回本次优化', exact: true }).click()
   await expect(page.getByTestId('resume-preview')).toContainText(originalDescription)
+})
+
+test('自动核对时逐次提示，耗尽后才显示手动重试', async ({ page }) => {
+  await page.route('**/api/resume/optimize', route => route.fulfill({ json: { changes: [], questions: [] } }))
+  await importResume(page)
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith('/api/resume/match')) return original(input, init)
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const write = (event: unknown) => controller.enqueue(new TextEncoder().encode(JSON.stringify(event) + '\n'))
+          window.addEventListener('first-repair', () => write({ type: 'repair', attempt: 1 }), { once: true })
+          window.addEventListener('second-repair', () => write({ type: 'repair', attempt: 2 }), { once: true })
+          window.addEventListener('repairs-exhausted', () => {
+            write({ type: 'error', error: { message: '自动核对两次后，部分岗位依据仍无法确认。' } })
+            controller.close()
+          }, { once: true })
+        },
+      })
+      return Promise.resolve(new Response(body, { headers: { 'Content-Type': 'application/x-ndjson' } }))
+    }
+  })
+  await startOptimization(page)
+  const dialog = matchDialog(page)
+  await expect(dialog.getByRole('status')).toContainText('正在核对岗位要求')
+  for (const [index, name] of ['first-repair', 'second-repair'].entries()) {
+    await page.evaluate(event => window.dispatchEvent(new Event(event)), name)
+    await expect(dialog.getByRole('status')).toContainText(`正在重新核对岗位依据（第 ${index + 1}/2 次）`)
+    await expect(dialog.getByRole('button', { name: '重试分析' })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: '前往优化' })).toBeDisabled()
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('repairs-exhausted')))
+  await expect(dialog.getByRole('button', { name: '重试分析' })).toBeVisible()
+  await dismissMatchDialog(page)
+  await expect(page.getByRole('button', { name: '确认并调整样式' })).toBeEnabled()
 })
 
 test('匹配分析失败可单独重试，迟到结果和陈旧优化稿不覆盖编辑内容', async ({ page }) => {
@@ -538,8 +614,9 @@ test('匹配分析失败可单独重试，迟到结果和陈旧优化稿不覆�
   await startOptimization(page)
   const review = page.getByTestId('optimization-page')
   await expect(review.getByTestId('resume-preview')).toContainText(after)
-  await review.getByRole('button', { name: '重试分析', exact: true }).click()
-  await expect(review).toContainText('未识别到具体岗位要求')
+  await matchDialog(page).getByRole('button', { name: '重试分析', exact: true }).click()
+  await expect(matchDialog(page)).toContainText('未识别到具体岗位要求')
+  await dismissMatchDialog(page)
   expect(analyses).toBe(2)
   expect(generations).toBe(1)
   await review.getByRole('button', { name: '返回编辑器', exact: true }).click()
@@ -562,6 +639,17 @@ test('拒绝扫描件和伪装文件，PDF 正文可进入模板编辑', async (
   await page.getByRole('button', { name: '使用极简模板', exact: true }).click()
   await expect(page.getByTestId('resume-preview')).toContainText('林小橙')
   await expect(page.getByTestId('resume-preview')).toContainText('校园活动报名平台')
+})
+
+test('重新导入字距较大的中文 PDF 时，项目正文和个人优势进入可导出的简历', async ({ page }) => {
+  await page.setContent('<meta charset="utf-8"><h1>林小橙</h1><h2>项 ⽬ 经 历</h2><p>报名助手</p><p>整理报名反馈，设计了报名表单并请同学试用。</p><h2>个 ⼈ 优 势</h2><p>能够根据试用记录调整表单并逐条验证结果。</p>')
+  const buffer = await page.pdf({ format: 'A4' })
+  await page.goto('/resume')
+  await page.locator('input[type=file]').setInputFiles({ name: '字距样例.pdf', mimeType: 'application/pdf', buffer })
+  await page.getByRole('button', { name: '使用极简模板', exact: true }).click()
+  const pdfText = (await exportPdf(page)).replace(/\s+/g, '')
+  expect(pdfText).toContain('整理报名反馈，设计了报名表单并请同学试用。')
+  expect(pdfText).toContain('能够根据试用记录调整表单并逐条验证结果。')
 })
 
 test('手机宽度下顶部品牌和 AI 入口可见，上传区占满可用宽度', async ({ page }) => {
@@ -654,9 +742,9 @@ test('章节可连续上下拖动，预览顺序同步且保留编辑和隐藏�
   await expect(labels.nth(before.length - 2)).toHaveText('专业技能')
   await keyboardHandle.press('ArrowDown')
   await expect(labels.last()).toHaveText('专业技能')
-  const printFrame = await openPrintPreview(page)
-  await expect(printFrame.locator('h3').last()).toHaveText('专业技能')
-  await expect(printFrame.locator('body')).toContainText('用户确认的技能内容。')
+  const pdf = await exportPdf(page)
+  expect(pdf.indexOf('专业技能')).toBeGreaterThan(pdf.indexOf('项目经历'))
+  expect(pdf).toContain('用户确认的技能内容。')
 })
 
 test('全部预设已存在时可添加多个自定义模块，并沿用八套模板的模块排版', async ({ page }) => {
@@ -703,11 +791,31 @@ test('全部预设已存在时可添加多个自定义模块，并沿用八套�
   await expect(row).toHaveCount(0)
   await expect(preview).not.toContainText('第二个模块的独立内容。')
   await expect(preview).toContainText('组织校内分享，整理报名反馈。')
-  const printFrame = await openPrintPreview(page)
-  await expect(printFrame.locator('body')).toContainText('志愿经历')
-  await expect(printFrame.locator('body')).toContainText('组织校内分享，整理报名反馈。')
-  await expect(printFrame.locator('body')).not.toContainText('第二个模块的独立内容。')
+  const pdf = await exportPdf(page)
+  expect(pdf).toContain('志愿经历')
+  expect(pdf).toContain('组织校内分享，整理报名反馈。')
+  expect(pdf).not.toContain('第二个模块的独立内容。')
   expect(await page.evaluate(() => Object.values(localStorage).join(''))).not.toContain('组织校内分享')
+})
+
+test('长简历按实际 PDF 页数重新选材，编辑稿保留完整内容', async ({ page }) => {
+  await importResume(page)
+  const list = page.locator('[class*="_reorderGroup_"]')
+  await list.getByText('专业技能', { exact: true }).click()
+  const editor = page.locator('[class*="_edit_"]').first().locator('textarea')
+  const rows = Array.from({ length: 80 }, (_, i) =>
+    `- 合成练习 ${i + 1}：整理报名流程的反馈，核对表单字段，记录原型试用中的问题并验证修订结果。`)
+  await editor.fill(rows.join('\n'))
+  const attempts: number[] = []
+  page.on('response', response => {
+    if (response.url().endsWith('/api/agent/resume/pdf')) attempts.push(response.status())
+  })
+  const text = await exportPdf(page)
+  expect(attempts.length).toBeGreaterThan(1)
+  expect(attempts.at(-1)).toBe(200)
+  expect(text).toContain('林小橙')
+  expect(text).toContain('报名流程')
+  expect(await editor.inputValue()).toBe(rows.join('\n'))
 })
 
 test('手机端可以创建自定义模块，再次打开时支持继续添加', async ({ page }) => {

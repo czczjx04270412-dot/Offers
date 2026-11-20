@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "export:learning-contract": "node ../../packages/shared/node_modules/tsx/dist/cli.mjs --tsconfig tsconfig.json scripts/export-learning-contract.ts",
     "test": "vitest run"
   },
   "dependencies": {
@@ -21,10 +22,12 @@
     "@supabase/supabase-js": "^2.116.0",
     "@xyflow/react": "^12.11.6",
     "clsx": "^2.1.1",
+    "docx-preview": "0.3.6",
     "livekit-client": "^2.22.2",
     "livekit-server-sdk": "^2.17.0",
     "lucide-react": "^1.26.0",
     "next": "16.2.11",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "recharts": "^3.10.1",

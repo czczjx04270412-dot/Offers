@@ -27,14 +27,16 @@ export function resumeMatchInstruction(): string {
     '没有写到不等于不会。无证据只能 NOT_SHOWN，绝不能 MISMATCH；软素质也需要具体行动依据，不能凭通用自评判断。明确的学历、毕业时间、行业经历差距不能通过改写变成满足。仅措辞变得更详细不代表获得新的经历或成果。',
     'evidenceIds 为 0 至 4 个 sourceId。before 只能选择 beforeSources 的 ID，after 只能选择 afterSources 的 ID。NOT_SHOWN 使用空数组，其余状态必须有证据。不要自行生成 blockId、quote、jdEvidence 或原文引号，服务端按 ID 回填原始文字，避免复制错误。',
     '先对照两份简历核对事实，再在同一条岗位要求下作出前后判断。真实事实冲突前后都标记 MISMATCH。JD 无可识别的招聘要求时返回空 requirements，不补造要求。',
+    '用 JD 要求的具体交付能力判断匹配。写 PRD 需要本人撰写或修改产品需求文档的直接证据。仅有技术方案、工具名或旁听评审时，按实际相关性标记为 PARTIAL 或 NOT_SHOWN。遵循开发、运营等岗位的同类交付边界。',
   ].join('\n');
 }
 
 export function resumeMatchSources(jd: string, before: AiResumeDocument, after: AiResumeDocument) {
-  const jdSources = [...jd.matchAll(/[^\r\n。；;]+[。；;]?/gu)].flatMap(match => {
+  // Keep source text verbatim. A soft wrap is not a new requirement.
+  const jdSources = jd.split(/(?<=[。；;])|\r?\n(?=\s*(?:\r?\n|[\d一二三四五六七八九十]+[.、．)）]|[-•*]\s|任职要求|岗位职责|职位描述|加分项))|(?<=[\p{Script=Han}：:])(?=\d+[.．](?!\d))/gu).flatMap(source => {
     const parts: string[] = [];
-    for (let offset = 0; offset < match[0].length; offset += 2000) {
-      const quote = match[0].slice(offset, offset + 2000).trim();
+    for (let offset = 0; offset < source.length; offset += 2000) {
+      const quote = source.slice(offset, offset + 2000).trim();
       if (quote) parts.push(quote);
     }
     return parts;
@@ -51,29 +53,38 @@ export function resumeMatchSources(jd: string, before: AiResumeDocument, after: 
   return { jdSources, beforeSources: collect(before, 'b'), afterSources: collect(after, 'a') };
 }
 
-// 模型只选来源 ID；对外展示的引文由服务端从原件快照取回。
-export function parseGeneratedResumeMatch(content: string, jd: string, before: AiResumeDocument, after: AiResumeDocument): ResumeRequirementMatch[] {
+export type MatchSources = ReturnType<typeof resumeMatchSources>;
+
+export function readMatchRows(content: string): unknown[] {
   let value: unknown;
-  try { value = JSON.parse(content) as unknown; } catch { invalid(); }
-  if (!record(value) || !exactKeys(value, ['requirements']) || !Array.isArray(value.requirements) || value.requirements.length > 40) invalid();
-  const sources = resumeMatchSources(jd, before, after);
-  const mapAssessment = (value: unknown, entries: typeof sources.beforeSources) => {
-    if (!record(value) || !exactKeys(value, ['status', 'reason', 'evidenceIds']) || !Array.isArray(value.evidenceIds) || value.evidenceIds.length > 4) invalid();
+  try { value = JSON.parse(content); } catch { invalid('请返回完整 JSON。'); }
+  if (!record(value) || !exactKeys(value, ['requirements']) || !Array.isArray(value.requirements) || value.requirements.length > 40) {
+    invalid('请返回仅包含 requirements 数组的对象，最多 40 项。');
+  }
+  return value.requirements;
+}
+
+// 展示的引文直接取自对应版本的原件快照。
+export function resolveMatchRow(item: unknown, position: number, sources: MatchSources,
+  jd: string, before: AiResumeDocument, after: AiResumeDocument): ResumeRequirementMatch {
+  if (!record(item) || !exactKeys(item, ['label', 'category', 'priority', 'jdSourceId', 'before', 'after'])) {
+    invalid('缺少要求字段或存在多余字段。');
+  }
+  const source = sources.jdSources.find(entry => entry.sourceId === item.jdSourceId);
+  if (!source) invalid('jdSourceId 须选自 jdSources。');
+  function resolveAssessment(value: unknown, side: 'before' | 'after', entries: MatchSources['beforeSources']) {
+    if (!record(value) || !exactKeys(value, ['status', 'reason', 'evidenceIds'])
+      || !Array.isArray(value.evidenceIds) || value.evidenceIds.length > 4) invalid(side + ' 需包含 status、reason 和最多 4 个 evidenceIds。');
     const evidence = value.evidenceIds.map(id => {
-      const source = entries.find(entry => entry.sourceId === id);
-      if (!source) invalid();
-      return { blockId: source.blockId, quote: source.quote };
+      const entry = entries.find(candidate => candidate.sourceId === id);
+      if (!entry) invalid(side + '.evidenceIds 须选自 ' + side + 'Sources。');
+      return { blockId: entry.blockId, quote: entry.quote };
     });
     return { status: value.status, reason: value.reason, evidence };
-  };
-  const requirements = value.requirements.map(item => {
-    if (!record(item) || !exactKeys(item, ['label', 'category', 'priority', 'jdSourceId', 'before', 'after'])) invalid();
-    const source = sources.jdSources.find(entry => entry.sourceId === item.jdSourceId);
-    if (!source) invalid();
-    return { label: item.label, category: item.category, priority: item.priority, jdEvidence: source.quote,
-      before: mapAssessment(item.before, sources.beforeSources), after: mapAssessment(item.after, sources.afterSources) };
-  });
-  return parseResumeMatch(JSON.stringify({ requirements }), jd, before, after);
+  }
+  return validateMatchRow({ label: item.label, category: item.category, priority: item.priority, jdEvidence: source.quote,
+    before: resolveAssessment(item.before, 'before', sources.beforeSources),
+    after: resolveAssessment(item.after, 'after', sources.afterSources) }, position, jd, before, after);
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -85,40 +96,34 @@ function exactKeys(value: Record<string, unknown>, keys: string[]): boolean {
 function text(value: unknown, max: number): value is string {
   return typeof value === 'string' && !!value.trim() && value.length <= max;
 }
-function invalid(): never {
-  throw new SceneExecutionError('RESUME_MATCH_INVALID', 'resume matching evidence or shape is invalid', 502);
+export function invalid(reason: string): never {
+  throw new SceneExecutionError('RESUME_MATCH_INVALID', reason, 502);
 }
-function assessment(value: unknown, document: AiResumeDocument): ResumeMatchAssessment {
+function assessment(value: unknown, document: AiResumeDocument, side: 'before' | 'after'): ResumeMatchAssessment {
   if (!record(value) || !exactKeys(value, ['status', 'reason', 'evidence'])
     || !MATCH_STATUSES.includes(value.status as typeof MATCH_STATUSES[number]) || !text(value.reason, 2000)
-    || !Array.isArray(value.evidence) || value.evidence.length > 4) invalid();
+    || !Array.isArray(value.evidence) || value.evidence.length > 4) invalid(side + ' 的状态、理由或证据格式不正确。');
   const blocks = new Map(document.sections.flatMap(section => section.blocks.map(block => [block.blockId, block] as const)));
   const evidence = value.evidence.map(item => {
-    if (!record(item) || !exactKeys(item, ['blockId', 'quote']) || !text(item.blockId, 200) || !text(item.quote, 2000)) invalid();
+    if (!record(item) || !exactKeys(item, ['blockId', 'quote']) || !text(item.blockId, 200) || !text(item.quote, 2000)) invalid(side + ' 的引用格式不正确。');
     const block = blocks.get(item.blockId);
-    if (!block || ![block.title, block.subtitle, block.dateRange, block.body].some(field => field?.includes(item.quote as string))) invalid();
+    if (!block || ![block.title, block.subtitle, block.dateRange, block.body].some(field => field?.includes(item.quote as string))) invalid(side + ' 的引文必须来自该段原文。');
     return { blockId: item.blockId, quote: item.quote };
   });
-  if ((value.status === 'NOT_SHOWN') !== (evidence.length === 0)) invalid();
+  if ((value.status === 'NOT_SHOWN') !== (evidence.length === 0)) invalid(side + ' 的 NOT_SHOWN 应无证据，其余状态须有对应原文依据。');
   return { status: value.status as ResumeMatchAssessment['status'], reason: value.reason, evidence };
 }
 
-export function parseResumeMatch(content: string, jd: string, before: AiResumeDocument, after: AiResumeDocument): ResumeRequirementMatch[] {
-  let value: unknown;
-  try { value = JSON.parse(content) as unknown; } catch { invalid(); }
-  if (!record(value) || !exactKeys(value, ['requirements']) || !Array.isArray(value.requirements) || value.requirements.length > 40) invalid();
-  const seen = new Set<string>();
-  return value.requirements.map((item, index) => {
-    if (!record(item) || !exactKeys(item, ['label', 'category', 'priority', 'jdEvidence', 'before', 'after'])
-      || !text(item.label, 120) || !MATCH_CATEGORIES.includes(item.category as typeof MATCH_CATEGORIES[number])
-      || !['REQUIRED', 'PREFERRED'].includes(item.priority as string) || !text(item.jdEvidence, 3000)
-      || !jd.includes(item.jdEvidence) || seen.has(item.label)) invalid();
-    seen.add(item.label);
-    const original = assessment(item.before, before);
-    const optimized = assessment(item.after, after);
-    // 硬性事实冲突不会因正文润色而消失。
-    if (item.category === 'HARD' && original.status === 'MISMATCH' && optimized.status !== 'MISMATCH') invalid();
-    return { id: `requirement-${index + 1}`, label: item.label, category: item.category as ResumeRequirementMatch['category'],
-      priority: item.priority as ResumeRequirementMatch['priority'], jdEvidence: item.jdEvidence, before: original, after: optimized };
-  });
+export function validateMatchRow(item: unknown, position: number, jd: string, before: AiResumeDocument, after: AiResumeDocument): ResumeRequirementMatch {
+  if (!record(item) || !exactKeys(item, ['label', 'category', 'priority', 'jdEvidence', 'before', 'after'])
+    || !text(item.label, 120) || !MATCH_CATEGORIES.includes(item.category as typeof MATCH_CATEGORIES[number])
+    || !['REQUIRED', 'PREFERRED'].includes(item.priority as string) || !text(item.jdEvidence, 3000)
+    || !jd.includes(item.jdEvidence)) invalid('检查标签、分类、优先级和岗位来源。');
+  const original = assessment(item.before, before, 'before');
+  const optimized = assessment(item.after, after, 'after');
+  if (item.category === 'HARD' && item.priority === 'REQUIRED' && original.status === 'MISMATCH' && optimized.status !== 'MISMATCH') {
+    invalid('原简历的硬性事实冲突在优化后仍须标记为 MISMATCH。');
+  }
+  return { id: `requirement-${position}`, label: item.label, category: item.category as ResumeRequirementMatch['category'],
+    priority: item.priority as ResumeRequirementMatch['priority'], jdEvidence: item.jdEvidence, before: original, after: optimized };
 }

@@ -21,4 +21,9 @@ playwright-report/
 *.db
 *.sqlite*
 *.zip
-workspace/
+workspace/.relay/
+
+.local/
+.ruff_cache/
+.pytest_cache/
+outputs/

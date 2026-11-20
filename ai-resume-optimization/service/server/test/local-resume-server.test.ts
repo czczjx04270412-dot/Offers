@@ -90,6 +90,46 @@ describe('local DeepSeek resume API', () => {
     } finally { await app.close(); }
   });
 
+  it('audits bulk removal of unrelated project details and hands off the exact PRD requirement', async () => {
+    const input = payload();
+    const jdQuote = '负责撰写 PRD 并说明业务规则';
+    input.jobDescription = '产品实习生\n' + jdQuote;
+    const body = ['- 用 TypeScript 实现接口。', '- 配置 HTTP 请求重试。', '- 整理报名流程和用户反馈。'].join('\n');
+    input.resumeDocument.sections[0]!.blocks[0]!.body = body;
+    input.sourceSnapshotHash = 'sha256:' + createHash('sha256').update(JSON.stringify(input.resumeDocument)).digest('hex');
+    const unitIds = resumeEditingUnits(input.resumeDocument as Parameters<typeof resumeEditingUnits>[0]).map(unit => unit.unitId);
+    const focus = { jdQuote, ruleIds: ['PM-05', 'PM-06'], question: '你亲手写过或改过哪份需求文档？' };
+    const gap = { factGapId: 'prd', category: 'MISSING_RESPONSIBILITY', description: '核实报名项目中本人的 PRD 贡献。', relatedBlockId: 'section-0-block-0', jobFocus: focus };
+    const ruleCards = [{ id: 'PM-05', title: '产物用途', content: '明确产物如何进入交付。' }];
+    const selected = { ...knowledge.select(), roles: [{ id: 'product', documentId: 'ROLE-PM', sourceFile: '产品岗位简历优化规则.md',
+      version: '1.1', hash: '', directions: [], ruleIds: ['PM-05', 'PM-06'] }], ruleCards };
+    const app = await buildLocalResumeApp({ loadConfig: async () => config, knowledge: { select: () => selected }, fetchImpl: async (_url, init) => {
+      const request = phaseInput(init);
+      if (request.phase === 'plan') return sse({
+        optimizationPlan: unitIds.map((unitId, i) => ({ unitId, action: i < 2 ? 'remove' : 'keep', goal: i < 2 ? '删减与本次产品交付无关的接口实现细节。' : '保留岗位相关的用户反馈和流程证据。' })),
+        analysisItems: resumeOptimizationEmptyExample(input.sourceSnapshotHash).analysisItems,
+        factGaps: [gap, { ...gap, factGapId: 'fake', jobFocus: { ...focus, jdQuote: '必须有三年经验' } }],
+      });
+      if (request.phase === 'rewrite') return sse({ reviews: request.fixedPlans.map((plan: { unitId: string; action: string }) => ({
+        unitId: plan.unitId, action: plan.action, afterText: plan.action === 'remove' ? '' : null, rationale: '按岗位保留和删减正文。',
+      })) });
+      expect(request.candidates).toHaveLength(2);
+      return sse({ assessments: request.candidates.map((candidate: { unitId: string; before: string; removal?: boolean }) => {
+        expect(candidate.removal).toBe(true);
+        return { unitId: candidate.unitId, verdict: 'SUBSTANTIVE', reason: '低相关的独立技术细节。', beforeEvidence: candidate.before, afterEvidence: '' };
+      }) });
+    } });
+    try {
+      const response = await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: input });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['x-resume-job-focused']).toBe('1');
+      expect(response.json().result.suggestions[0]).toMatchObject({ beforeText: body, afterText: '- 整理报名流程和用户反馈。' });
+      expect(response.json().result.factGaps[0].jobFocus).toEqual(focus);
+      expect(response.json().result.factGaps).toHaveLength(1);
+      expect((await app.inject({ method: 'POST', url: '/api/resume/role-guidance', headers, payload: { jobDescription: input.jobDescription } })).json()).toEqual({ ruleCards });
+    } finally { await app.close(); }
+  });
+
   it('reloads configuration without exposing the key', async () => {
     const input = payload(); let current = { ...config, apiKey: '' };
     const upstream = vi.fn<typeof fetch>(async (_url, init) => modelResponse(input, init));

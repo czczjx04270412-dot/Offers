@@ -44,6 +44,14 @@ afterAll(async () => {
 });
 
 describe('local resume role knowledge', () => {
+  it('uses the explicit role and direction even without a job description', () => {
+    const selection = knowledge.forDirection('development', ['前端开发']);
+    expect(selection?.guidance[0]).toContain('前端开发');
+    expect(selection?.ruleCards.map(item => item.id)).toContain('DEV-10');
+    expect(selection?.ruleCards.every(item => item.id.startsWith('DEV-'))).toBe(true);
+    expect(knowledge.forDirection('product', ['前端开发'])).toBeUndefined();
+  });
+
   it.each([
     ['运营实习生\n负责社群触达、报名转化与复盘', 'operations', 'OPS-04'],
     ['前端开发实习生\n使用 React 开发组件，并开展性能测量', 'development', 'DEV-05'],

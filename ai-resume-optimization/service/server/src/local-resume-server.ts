@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual, parseEnv } from 'node:util';
 import { resolve } from 'node:path';
@@ -12,9 +13,11 @@ import { finalizeLocalResumeReview, type LocalResumeReviewSummary } from './loca
 import { runLocalResumeReview, type ResumeGenerate } from './local-resume-pipeline.js';
 import { resumeEditingUnits } from './local-resume-content.js';
 import { LocalResumeResultCache } from './local-resume-cache.js';
-import { parseGeneratedResumeMatch, resumeMatchInstruction, resumeMatchSources, type ResumeRequirementMatch } from './local-resume-match.js';
+import { generateResumeMatch } from './local-resume-match-repair.js';
+import { resumeMatchInstruction, resumeMatchSources, type ResumeRequirementMatch } from './local-resume-match.js';
 import { DeepSeekProvider } from './providers/deepseek.provider.js';
 import { ProviderError } from './providers/provider-router.js';
+import { greetingInstruction, generateGreetingText } from './local-greeting.js';
 
 export interface LocalResumeConfig {
   port: number;
@@ -57,9 +60,35 @@ export async function loadLocalResumeConfig(path: string): Promise<LocalResumeCo
     knowledgeDirectory: values.RESUME_KNOWLEDGE_DIR, skillPath: values.RESUME_STAR_SKILL_PATH };
 }
 
+function describeFailure(error: unknown, requestId: string) {
+  if (error instanceof LocalResumeError) return { status: error.statusCode, code: error.code, message: error.message };
+  if (error instanceof ProviderError || error instanceof SceneExecutionError) {
+    const messages: Record<string, string> = {
+      PROVIDER_RATE_LIMITED: 'DeepSeek 请求频繁，请稍后再试。',
+      PROVIDER_REJECTED: 'DeepSeek 拒绝了请求，请核对密钥、模型名称和账户额度。',
+      PROVIDER_UNAVAILABLE: '暂时无法连接 DeepSeek，当前简历已保留，可以再次点击开始优化。',
+      PROVIDER_CANCELLED: '本次优化已取消或等待超时，当前简历已保留，可以再次优化。',
+      PROVIDER_OUTPUT_LIMIT: 'DeepSeek 返回内容被长度上限截断，这次结果未应用，可以再次优化。',
+      PROVIDER_MALFORMED_STREAM: 'DeepSeek 返回数据不完整，这次结果未应用，可以再次优化。',
+      PROVIDER_MALFORMED_RESPONSE: 'DeepSeek 返回结果未通过格式或简历版本校验，这次结果未应用，可以再次优化。',
+      PROVIDER_EMPTY_RESPONSE: 'DeepSeek 未返回可用内容，当前简历已保留，可以再次优化。',
+      RESUME_REVIEW_INCOMPLETE: '本次逐段检查未完成，当前简历已保留，请重新优化。',
+      RESUME_QUALITY_INVALID: '本次优化的质量检查未完成，当前简历已保留，请重新优化。',
+      RESUME_MATCH_INVALID: '自动核对两次后，部分岗位依据仍无法确认。可以重试分析，或取消后导出基础优化稿。',
+    };
+    // 仅记录内部错误码和服务端请求编号，避免记录简历、JD、密钥或供应商原始返回。
+    console.warn(JSON.stringify({ event: 'resume-local-failure', requestId, code: error.code }));
+    const message = messages[error.code] ?? 'DeepSeek 本次优化未完成，当前简历已保留，可以再次优化。';
+    return { status: error.code === 'PROVIDER_RATE_LIMITED' ? 429 : 502, code: error.code, message };
+  }
+  const tooLarge = typeof error === 'object' && error !== null && 'code' in error && error.code === 'FST_ERR_CTP_BODY_TOO_LARGE';
+  return { status: tooLarge ? 413 : 500, code: tooLarge ? 'PAYLOAD_TOO_LARGE' : 'LOCAL_SERVICE_ERROR',
+    message: tooLarge ? '简历内容过大，请精简后重试。' : '本地优化服务暂时无法处理请求，请检查服务端配置。' };
+}
+
 export async function buildLocalResumeApp(options: {
   loadConfig: () => Promise<LocalResumeConfig>;
-  knowledge: Pick<LocalResumeKnowledge, 'select'>;
+  knowledge: Pick<LocalResumeKnowledge, 'select'> & Partial<Pick<LocalResumeKnowledge, 'forDirection'>>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<FastifyInstance> {
@@ -78,33 +107,84 @@ export async function buildLocalResumeApp(options: {
     }
   });
   app.setErrorHandler((error, request, reply) => {
-    if (error instanceof LocalResumeError) return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
-    if (error instanceof ProviderError || error instanceof SceneExecutionError) {
-      const messages: Record<string, string> = {
-        PROVIDER_RATE_LIMITED: 'DeepSeek 请求频繁，请稍后再试。',
-        PROVIDER_REJECTED: 'DeepSeek 拒绝了请求，请核对密钥、模型名称和账户额度。',
-        PROVIDER_UNAVAILABLE: '暂时无法连接 DeepSeek，当前简历已保留，可以再次点击开始优化。',
-        PROVIDER_CANCELLED: '本次优化已取消或等待超时，当前简历已保留，可以再次优化。',
-        PROVIDER_OUTPUT_LIMIT: 'DeepSeek 返回内容被长度上限截断，这次结果未应用，可以再次优化。',
-        PROVIDER_MALFORMED_STREAM: 'DeepSeek 返回数据不完整，这次结果未应用，可以再次优化。',
-        PROVIDER_MALFORMED_RESPONSE: 'DeepSeek 返回结果未通过格式或简历版本校验，这次结果未应用，可以再次优化。',
-        PROVIDER_EMPTY_RESPONSE: 'DeepSeek 未返回可用内容，当前简历已保留，可以再次优化。',
-        RESUME_REVIEW_INCOMPLETE: '本次逐段检查未完成，当前简历已保留，请重新优化。',
-        RESUME_QUALITY_INVALID: '本次优化的质量检查未完成，当前简历已保留，请重新优化。',
-        RESUME_MATCH_INVALID: '岗位匹配的引用依据未通过校验，请重试分析。优化稿已保留。',
-      };
-      // 仅记录内部错误码和服务端请求编号，避免记录简历、JD、密钥或供应商原始返回。
-      console.warn(JSON.stringify({ event: 'resume-local-failure', requestId: request.id, code: error.code }));
-      const message = messages[error.code] ?? 'DeepSeek 本次优化未完成，当前简历已保留，可以再次优化。';
-      return reply.code(error.code === 'PROVIDER_RATE_LIMITED' ? 429 : 502).send({ error: { code: error.code, message } });
-    }
-    const tooLarge = typeof error === 'object' && error !== null && 'code' in error && error.code === 'FST_ERR_CTP_BODY_TOO_LARGE';
-    return reply.code(tooLarge ? 413 : 500).send({ error: { code: tooLarge ? 'PAYLOAD_TOO_LARGE' : 'LOCAL_SERVICE_ERROR',
-      message: tooLarge ? '简历内容过大，请精简后重试。' : '本地优化服务暂时无法处理请求，请检查服务端配置。' } });
+    const { status, code, message } = describeFailure(error, request.id);
+    return reply.code(status).send({ error: { code, message } });
   });
   app.get('/api/resume/health', async () => {
     const config = await options.loadConfig();
     return { status: config.apiKey ? 'ready' : 'configuration-required', provider: 'deepseek', model: config.model };
+  });
+  app.post('/api/resume/role-guidance', async (request, reply) => {
+    const body = request.body as { jobDescription?: unknown; role?: unknown; references?: unknown } | null;
+    if (typeof body?.role === 'string' && Array.isArray(body.references) && body.references.length <= 2
+      && body.references.every(reference => typeof reference === 'string')) {
+      const guidance = options.knowledge.forDirection?.(body.role, body.references);
+      return guidance ?? reply.code(400).send({ error: { message: '求职方向无效。' } });
+    }
+    const jd = body?.jobDescription;
+    if (typeof jd !== 'string' || !jd.trim() || jd.length > 100_000) return reply.code(400).send({ error: { message: '岗位要求无效。' } });
+    const { ruleCards = [] } = options.knowledge.select(jd);
+    return { ruleCards };
+  });
+  app.post('/api/resume/greeting', async (request, reply) => {
+    const config = await options.loadConfig();
+    const input = validateInput(request.body, config);
+    const body = request.body as Record<string, unknown>;
+    if (typeof body.company !== 'string' || !body.company.trim() || body.company.length > 200
+      || typeof body.title !== 'string' || !body.title.trim() || body.title.length > 200) {
+      throw new LocalResumeError('INVALID_INPUT', '请核对企业、岗位和招呼生成要求。', 422);
+    }
+    if (body.templateName !== undefined && (typeof body.templateName !== 'string' || body.templateName.length > 80)) {
+      throw new LocalResumeError('INVALID_INPUT', '请核对招呼模板名称。', 422);
+    }
+    const templateMode = body.mode === 'template';
+    const wordCount = body.wordCount ?? (templateMode ? 60 : 180);
+    if ((body.mode !== undefined && !templateMode) || !Number.isSafeInteger(wordCount)
+      || typeof wordCount !== 'number' || wordCount < 60 || wordCount > 260 || wordCount % 20 !== 0) {
+      throw new LocalResumeError('INVALID_INPUT', '生成字数需为60到260之间的20字整数档。', 422);
+    }
+    const direction = input.resumeDocument.identity.headline || (typeof body.templateName === 'string' ? body.templateName : '');
+    const reference = options.knowledge.select(direction || null);
+    if (!config.apiKey) throw new LocalResumeError('DEEPSEEK_NOT_CONFIGURED', '请先在服务端配置 DeepSeek，再生成招呼。', 503);
+    if (active.has(input.requestId)) throw new LocalResumeError('REQUEST_IN_PROGRESS', '这条招呼正在生成，请等待结果。', 409);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), Math.min(options.timeoutMs ?? 35000, 35000));
+    const disconnect = () => { if (!reply.raw.writableEnded) controller.abort(); };
+    active.add(input.requestId);
+    reply.raw.once('close', disconnect);
+    try {
+      const provider = new DeepSeekProvider({ apiKey: config.apiKey, baseUrl: config.baseUrl,
+        ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+      const messages = [
+        { role: 'system' as const, content: `${reference.instruction}\n\n${greetingInstruction(wordCount, templateMode)}` },
+        { role: 'user' as const, content: JSON.stringify({ resumeDocument: input.resumeDocument,
+          ...(templateMode ? {} : { company: body.company, title: body.title, jobDescription: input.jobDescription }),
+          templateName: body.templateName || '', wordCount, mode: templateMode ? 'template' : 'job' }) },
+      ];
+      const generated = await generateGreetingText({ wordCount, templateMode, signal: controller.signal, messages,
+        generate: async prompt => {
+          let content = '';
+          for await (const chunk of provider.stream({ model: config.model, thinking: 'disabled', responseFormat: 'json_object',
+            temperature: 0, maxOutputTokens: 1200, requireSuccessfulStop: true, messages: prompt }, controller.signal)) {
+            content += chunk.content ?? '';
+          }
+          controller.signal.throwIfAborted();
+          return content;
+        },
+      });
+      if (!generated.ok) {
+        const message = generated.reason === 'length'
+          ? `自动压缩后仍超过${wordCount}字上限，请重新生成。`
+          : '自动修正后生成格式仍不完整，请重新生成。';
+        throw new LocalResumeError('GREETING_INVALID', message, 502);
+      }
+      return { requestId: input.requestId, sourceSnapshotHash: input.sourceSnapshotHash, text: generated.text };
+    } catch (error) {
+      if (error instanceof ProviderError) throw new LocalResumeError(error.code, 'AI 招呼暂未生成，请核对模型服务后重试。', error.code === 'PROVIDER_RATE_LIMITED' ? 429 : 502);
+      throw error;
+    } finally {
+      clearTimeout(timeout); active.delete(input.requestId); reply.raw.removeListener('close', disconnect);
+    }
   });
   app.post('/api/resume/match', async (request, reply) => {
     const config = await options.loadConfig();
@@ -114,38 +194,64 @@ export async function buildLocalResumeApp(options: {
       sourceSnapshotHash: body.optimizedSnapshotHash }, config);
     if (!config.apiKey) throw new LocalResumeError('DEEPSEEK_NOT_CONFIGURED', '请在服务端填写 DEEPSEEK_API_KEY，保存后重新分析。', 503);
     if (active.has(input.requestId)) throw new LocalResumeError('REQUEST_IN_PROGRESS', '这次分析正在处理中，请等待结果。', 409);
-    const cacheKey = createHash('sha256').update(JSON.stringify(['match-v2-source-ids', input.sourceSnapshotHash,
-      optimized.sourceSnapshotHash, input.jobDescription, config.model, config.baseUrl, config.apiKey])).digest('hex');
+    const knowledge = options.knowledge.select(input.jobDescription);
+    const cacheKey = createHash('sha256').update(JSON.stringify(['match-role-first-v1', input.sourceSnapshotHash,
+      optimized.sourceSnapshotHash, input.jobDescription, config.model, config.baseUrl, config.apiKey, knowledge.revision])).digest('hex');
     const respond = (requirements: ResumeRequirementMatch[]) => ({ requestId: input.requestId,
       sourceSnapshotHash: input.sourceSnapshotHash, optimizedSnapshotHash: optimized.sourceSnapshotHash, requirements });
     const previous = matches.get(cacheKey);
     if (previous) return respond(previous);
     const controller = new AbortController();
-    active.add(input.requestId);
-    const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 600_000);
     const disconnect = () => { if (!reply.raw.writableEnded) controller.abort(); };
+    const sources = resumeMatchSources(input.jobDescription, input.resumeDocument, optimized.resumeDocument);
+    const provider = new DeepSeekProvider({ apiKey: config.apiKey, baseUrl: config.baseUrl,
+      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+    const analysis = generateResumeMatch({
+      jd: input.jobDescription, before: input.resumeDocument, after: optimized.resumeDocument, sources, signal: controller.signal,
+      generate: async repair => {
+        const instruction = [resumeMatchInstruction(), knowledge.instruction];
+        if (repair) console.warn(JSON.stringify({ event: 'resume-match-repair', requestId: request.id, reason: repair.reason,
+          issues: repair.pending?.map(({ position, reason }) => ({ position, reason })) }));
+        if (repair?.pending) instruction.push('本轮仅返回待修正项，格式为 {"requirements":[{"position":原位置,"requirement":修正后的完整要求}]}。沿用原岗位来源和有效标签，重名标签按原文区分，禁止更换考察事项或编造证据。');
+        let content = '';
+        for await (const chunk of provider.stream({ model: config.model, thinking: 'disabled', responseFormat: 'json_object',
+          temperature: 0, maxOutputTokens: 16000, requireSuccessfulStop: true, messages: [
+            { role: 'system', content: instruction.join('\n\n') },
+            { role: 'user', content: JSON.stringify(repair ? { ...sources, repair } : sources) },
+          ] }, controller.signal)) {
+          content += chunk.content ?? '';
+          if (content.length > 500_000) throw new LocalResumeError('RESULT_TOO_LARGE', '岗位分析内容过大，请精简 JD 后重试。', 502);
+        }
+        return content;
+      },
+    });
+    const streaming = request.headers.accept?.includes('application/x-ndjson');
+    active.add(input.requestId);
     reply.raw.once('close', disconnect);
-    try {
-      const provider = new DeepSeekProvider({ apiKey: config.apiKey, baseUrl: config.baseUrl,
-        ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
-      let content = '';
-      for await (const chunk of provider.stream({ model: config.model, thinking: 'disabled', responseFormat: 'json_object',
-        temperature: 0, maxOutputTokens: 16000, requireSuccessfulStop: true, messages: [
-          { role: 'system', content: resumeMatchInstruction() },
-          { role: 'user', content: JSON.stringify(resumeMatchSources(input.jobDescription, input.resumeDocument, optimized.resumeDocument)) },
-        ] }, controller.signal)) {
-        content += chunk.content;
-        if (content.length > 500_000) throw new LocalResumeError('RESULT_TOO_LARGE', '岗位分析内容过大，请精简 JD 后重试。', 502);
+    const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 600_000);
+    async function* events() {
+      try {
+        for await (const event of analysis) {
+          if (event.type === 'repair') { yield event; continue; }
+          matches.set(cacheKey, event.requirements);
+          yield { type: 'result' as const, result: respond(event.requirements) };
+        }
+      } catch (error) {
+        const failure = controller.signal.aborted ? new ProviderError('PROVIDER_CANCELLED', 'local matching cancelled', 503) : error;
+        if (!streaming) throw failure;
+        const { code, message } = describeFailure(failure, request.id);
+        yield { type: 'error' as const, error: { code, message } };
+      } finally {
+        clearTimeout(timeout);
+        reply.raw.removeListener('close', disconnect);
+        active.delete(input.requestId);
       }
-      const requirements = parseGeneratedResumeMatch(content, input.jobDescription, input.resumeDocument, optimized.resumeDocument);
-      if (controller.signal.aborted) throw new ProviderError('PROVIDER_CANCELLED', 'local matching cancelled', 503);
-      matches.set(cacheKey, requirements);
-      return respond(requirements);
-    } finally {
-      clearTimeout(timeout);
-      reply.raw.removeListener('close', disconnect);
-      active.delete(input.requestId);
     }
+    if (streaming) {
+      async function* lines() { for await (const event of events()) yield JSON.stringify(event) + '\n'; }
+      return reply.type('application/x-ndjson').header('X-Accel-Buffering', 'no').send(Readable.from(lines()));
+    }
+    for await (const event of events()) if (event.type === 'result') return event.result;
   });
   app.post('/api/resume/optimize', async (request, reply) => {
     const config = await options.loadConfig();
@@ -155,7 +261,7 @@ export async function buildLocalResumeApp(options: {
     const knowledge = options.knowledge.select(input.jobDescription);
     const units = resumeEditingUnits(input.resumeDocument);
     if (units.length > 1000) throw new LocalResumeError('RESUME_TOO_LONG', '简历条目过多，请精简非求职材料后重试。', 422);
-    const cacheKey = createHash('sha256').update(JSON.stringify(['fixed-goals-v1', input.sourceSnapshotHash, input.jobDescription,
+    const cacheKey = createHash('sha256').update(JSON.stringify(['role-first-v1', input.sourceSnapshotHash, input.jobDescription,
       input.additionalFacts, config.model, config.baseUrl, config.apiKey, knowledge.revision])).digest('hex');
     const respond = (result: Record<string, unknown>, summary: LocalResumeReviewSummary, reused: boolean) => {
       const response = { ...responseBase(input.requestId, config.model), result };
@@ -172,6 +278,7 @@ export async function buildLocalResumeApp(options: {
       reply.header('X-Resume-Minor-Units', String(summary.minorUnits));
       reply.header('X-Resume-Unmet-Units', String(summary.unmetUnits));
       reply.header('X-Resume-Result-Reused', String(reused));
+      reply.header('X-Resume-Job-Focused', '1');
       return response;
     };
     const previous = completed.get(cacheKey);
@@ -217,6 +324,15 @@ export async function buildLocalResumeApp(options: {
         return content;
       };
       const review = await runLocalResumeReview(input.resumeDocument, generate);
+      const allowedRules = new Set(knowledge.roles.flatMap(role => role.ruleIds));
+      const blockIds = new Set(input.resumeDocument.sections.flatMap(section => section.blocks.map(block => block.blockId)));
+      review.factGaps = review.factGaps.filter(gap => {
+        if (!gap || typeof gap !== 'object' || !('jobFocus' in gap)) return true;
+        if (!('relatedBlockId' in gap) || (gap.relatedBlockId !== null && (typeof gap.relatedBlockId !== 'string' || !blockIds.has(gap.relatedBlockId)))) return false;
+        const focus = gap.jobFocus as { jdQuote?: unknown; ruleIds?: unknown } | null;
+        return focus && typeof focus.jdQuote === 'string' && !!focus.jdQuote.trim() && input.jobDescription.includes(focus.jdQuote)
+          && Array.isArray(focus.ruleIds) && focus.ruleIds.every(id => typeof id === 'string' && allowedRules.has(id));
+      });
       const base = responseBase(input.requestId, config.model);
       const normalized = finalizeLocalResumeReview(base, review, input.sourceSnapshotHash, input.resumeDocument, { retainRejectedRewrites: true });
       if (controller.signal.aborted) throw new ProviderError('PROVIDER_CANCELLED', 'local resume request cancelled', 503);

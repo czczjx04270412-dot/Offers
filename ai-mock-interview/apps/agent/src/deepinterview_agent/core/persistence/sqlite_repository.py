@@ -16,7 +16,7 @@ from typing import Any
 
 from ...api.views import SessionSummary, SessionView
 from ...shared_models import AnswerRecord, InterviewContext, PrepRequest, ScoreCard
-from .repository import MemoryRepository, _SessionRow, summarize_session
+from .repository import MemoryRepository, _SessionRow, build_session_view, summarize_session
 
 
 class SQLiteRepository:
@@ -98,6 +98,16 @@ class SQLiteRepository:
 
     async def get_session_view(self, session_id: str) -> SessionView | None:
         return await self._operate("get_session_view", session_id, write=False)
+
+    async def get_owned_session_view(
+        self, session_id: str, user_id: str | None
+    ) -> SessionView | None:
+        with self._connect() as db:
+            result = db.execute(
+                "SELECT payload FROM sessions WHERE id=? AND user_id IS ?",
+                (session_id, user_id),
+            ).fetchone()
+        return build_session_view(_SessionRow(**json.loads(result[0]))) if result else None
 
     async def list_sessions(self, user_id: str | None, limit: int, offset: int) -> list[SessionSummary]:
         with self._connect() as db:

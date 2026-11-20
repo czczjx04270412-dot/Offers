@@ -54,6 +54,10 @@ class SessionRepository(Protocol):
 
     async def get_session_view(self, session_id: str) -> SessionView | None: ...
 
+    async def get_owned_session_view(
+        self, session_id: str, user_id: str | None
+    ) -> SessionView | None: ...
+
     async def list_sessions(
         self, user_id: str | None, limit: int, offset: int
     ) -> list[SessionSummary]: ...
@@ -147,23 +151,15 @@ class MemoryRepository:
 
     async def get_session_view(self, session_id: str) -> SessionView | None:
         row = self._rows.get(session_id)
-        if row is None:
+        return build_session_view(row) if row is not None else None
+
+    async def get_owned_session_view(
+        self, session_id: str, user_id: str | None
+    ) -> SessionView | None:
+        row = self._rows.get(session_id)
+        if row is None or row.user_id != user_id:
             return None
-        context = (
-            InterviewContext.model_validate(row.context) if row.context else None
-        )
-        scorecard = (
-            ScoreCard.model_validate(row.scorecard) if row.scorecard else None
-        )
-        return SessionView(
-            session_id=row.id,
-            status=row.status,
-            progress=list(row.progress),
-            prep_warnings=list(row.warnings),
-            context=context,
-            scorecard=scorecard,
-            transcript=list(row.transcript or []),
-        )
+        return build_session_view(row)
 
     async def list_sessions(
         self, user_id: str | None, limit: int, offset: int
@@ -182,6 +178,19 @@ class MemoryRepository:
         if row is None:
             raise KeyError(f"Unknown session_id: {session_id}")
         return row
+
+
+def build_session_view(row: _SessionRow) -> SessionView:
+    return SessionView(
+        session_id=row.id,
+        status=row.status,
+        created_at=row.created_at,
+        progress=list(row.progress),
+        prep_warnings=list(row.warnings),
+        context=InterviewContext.model_validate(row.context) if row.context else None,
+        scorecard=ScoreCard.model_validate(row.scorecard) if row.scorecard else None,
+        transcript=list(row.transcript or []),
+    )
 
 
 def summarize_session(row: _SessionRow) -> SessionSummary:
@@ -304,32 +313,44 @@ class SupabaseRepository:
             await self._update(session_id, {"prep_warnings": existing})
 
     async def get_session_view(self, session_id: str) -> SessionView | None:
+        return await self._get_session_view(session_id)
+
+    async def get_owned_session_view(
+        self, session_id: str, user_id: str | None
+    ) -> SessionView | None:
+        if user_id is None:
+            return None
+        return await self._get_session_view(session_id, user_id)
+
+    async def _get_session_view(
+        self, session_id: str, user_id: str | None = None
+    ) -> SessionView | None:
         def _build() -> Any:
-            return (
+            query = (
                 self._table()
-                .select("id,status,progress,prep_warnings,context,scorecard,transcript")
+                .select("id,status,created_at,progress,prep_warnings,context,scorecard,transcript")
                 .eq("id", session_id)
-                .limit(1)
-                .execute()
             )
+            if user_id is not None:
+                query = query.eq("user_id", user_id)
+            return query.limit(1).execute()
 
         resp = await self._exec(_build)
         rows = getattr(resp, "data", None) or []
         if not rows:
             return None
         row = rows[0]
-        ctx_data = row.get("context")
-        context = InterviewContext.model_validate(ctx_data) if ctx_data else None
-        sc_data = row.get("scorecard")
-        scorecard = ScoreCard.model_validate(sc_data) if sc_data else None
-        return SessionView(
-            session_id=row["id"],
-            status=row.get("status", "prep"),
-            progress=list(row.get("progress") or []),
-            prep_warnings=list(row.get("prep_warnings") or []),
-            context=context,
-            scorecard=scorecard,
-            transcript=list(row.get("transcript") or []),
+        return build_session_view(
+            _SessionRow(
+                id=row["id"],
+                status=row.get("status", "prep"),
+                created_at=row.get("created_at"),
+                progress=row.get("progress") or [],
+                warnings=row.get("prep_warnings") or [],
+                context=row.get("context"),
+                scorecard=row.get("scorecard"),
+                transcript=row.get("transcript"),
+            )
         )
 
     async def list_sessions(

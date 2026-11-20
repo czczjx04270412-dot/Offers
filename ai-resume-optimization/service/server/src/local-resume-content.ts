@@ -10,6 +10,8 @@ interface EditingUnit {
   requiredFacts: string[];
   start: number;
   end: number;
+  lineStart: number;
+  lineEnd: number;
 }
 
 const RESPONSIBILITY = ['独立', '参与', '协助', '主导', '负责'];
@@ -49,7 +51,7 @@ function editingUnits(document: AiResumeDocument): EditingUnit[] {
         units.push({ unitId: `${block.blockId}:unit-${ordinal++}`, targetBlockId: block.blockId,
           sectionTitle: section.title, blockTitle: block.title, label, text,
           requiredFacts: [...new Set([...technicalTerms(text), ...quantities(text), ...RESPONSIBILITY.filter(word => text.includes(word))])],
-          start, end: start + text.length });
+          start, end: start + text.length, lineStart: match.index, lineEnd: match.index + line.length + (block.body.slice(match.index + line.length).match(/^\r?\n/u)?.[0].length ?? 0) });
       }
     }
   }
@@ -67,6 +69,7 @@ function fidelityIssue(before: string, after: string, citedFacts: string[]): str
   const normalized = comparable(after);
   if (technicalTerms(before).some(term => !normalized.includes(comparable(term))
     && !technicalEquivalents[term.toLowerCase()]?.some(alias => normalized.includes(comparable(alias))))) return 'TECHNICAL_FACT_REMOVED';
+  if (/\bPRD\b|产品需求文档/iu.test(after) && !/\bPRD\b|产品需求文档/iu.test(before)) return 'UNSOURCED_PRODUCT_DOCUMENT';
   const beforeNumbers = new Set(quantities(before));
   const afterNumbers = new Set(quantities(after));
   const citedNumbers = new Set(citedFacts.flatMap(quantities));
@@ -85,7 +88,7 @@ function fidelityIssue(before: string, after: string, citedFacts: string[]): str
   return null;
 }
 
-export function assembleResumeUnitEdits(document: AiResumeDocument, edits: unknown[], sourceReferences: ReadonlyMap<string, string[]> = new Map()) {
+export function assembleResumeUnitEdits(document: AiResumeDocument, edits: unknown[], sourceReferences: ReadonlyMap<string, string[]> = new Map(), removals: ReadonlySet<string> = new Set()) {
   const units = new Map(editingUnits(document).map(unit => [unit.unitId, unit]));
   const occurrences = new Map<string, number>();
   for (const edit of edits) {
@@ -109,7 +112,8 @@ export function assembleResumeUnitEdits(document: AiResumeDocument, edits: unkno
     if (references.some(id => units.get(id)?.targetBlockId !== unit.targetBlockId)) {
       rejected.push('INVALID_FACT_SOURCE'); rejectedUnits.push({ unitId: unit.unitId, reason: 'INVALID_FACT_SOURCE' }); continue;
     }
-    const issue = fidelityIssue(unit.text, value.afterText, references.map(id => units.get(id)!.text));
+    const removing = value.afterText === '' && removals.has(unit.unitId);
+    const issue = removing ? null : fidelityIssue(unit.text, value.afterText, references.map(id => units.get(id)!.text));
     if (issue) { rejected.push(issue); rejectedUnits.push({ unitId: unit.unitId, reason: issue }); continue; }
     if (unit.label && comparable(value.afterText).startsWith(comparable(unit.label))) {
       rejected.push('REPEATED_LABEL'); rejectedUnits.push({ unitId: unit.unitId, reason: 'REPEATED_LABEL' }); continue;
@@ -126,8 +130,12 @@ export function assembleResumeUnitEdits(document: AiResumeDocument, edits: unkno
       if (!group?.length || !block.body) continue;
       let afterText = block.body;
       for (const edit of [...group].sort((left, right) => right.unit.start - left.unit.start)) {
-        afterText = afterText.slice(0, edit.unit.start) + edit.afterText + afterText.slice(edit.unit.end);
+        const { unit } = edit;
+        afterText = edit.afterText
+          ? afterText.slice(0, unit.start) + edit.afterText + afterText.slice(unit.end)
+          : afterText.slice(0, unit.lineStart) + afterText.slice(unit.lineEnd);
       }
+      if (group.some(edit => edit.afterText === '')) afterText = afterText.trimEnd();
       suggestions.push({ suggestionId: `suggestion-${suggestions.length + 1}`, category: 'CONTENT_EXPRESSION',
         targetBlockId: block.blockId, targetField: 'BODY', beforeText: block.body, afterText,
         rationale: [...new Set(group.map(edit => edit.rationale))].join('\n').slice(0, 4000), factGap: false });
