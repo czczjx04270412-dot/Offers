@@ -18,6 +18,8 @@ import { industryOptions as industries, jobDirections as roles, jobFilterIssues 
 import { bossLastRequestPage } from './reader'
 import { cachedQueries } from './jobCache'
 import { useAppliedBossJobs } from './useAppliedBossJobs'
+import { bridge } from './bridge'
+import { greetingOwner, greetingSentEvent } from './greetings'
 
 const commonCities = ['全国', '北京', '上海', '深圳', '广州', '杭州', '成都', '武汉', '南京', '苏州', '西安']
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : '操作未完成，请重试。'
@@ -76,6 +78,7 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
   const [error, setError] = useState('')
   const [queryError, setQueryError] = useState('')
   const [notice, setNotice] = useState('')
+  const [contactCheck, setContactCheck] = useState({ busy: false, message: '' })
   const [maxPages, setMaxPages] = useState('10')
   const [history, setHistory] = useState<Filters[]>([])
   useEffect(() => {
@@ -192,6 +195,22 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
   const stop = async () => {
     try { await request('/collect/stop', {}); await refreshStatus() }
     catch (problem) { setError(errorMessage(problem)) }
+  }
+  const verifyContacts = async () => {
+    setContactCheck({ busy: true, message: '正在核对已沟通岗位…' })
+    try {
+      const jobs = platformJobTargets(sessionJobs()).map(({ jobId, jobUrl }) => ({ jobId, jobUrl }))
+      const result = await bridge<{ checked: number; confirmed: string[]; remaining: number; pause: string }>('VERIFY_BOSS_CONTACTS', {
+        jobs, userId: greetingOwner(),
+      })
+      if (result.confirmed.length) window.dispatchEvent(new Event(greetingSentEvent))
+      const counts = result.checked || result.remaining
+        ? `已核对 ${result.checked} 个，确认 ${result.confirmed.length} 个，${result.remaining} 个仍待核对。`
+        : '当前结果没有待核对的沟通记录。'
+      setContactCheck({ busy: false, message: counts + (result.pause ? ` ${result.pause}` : '') })
+    } catch (problem) {
+      setContactCheck({ busy: false, message: errorMessage(problem) })
+    }
   }
   const reset = () => { setFilters(previous => ({ ...initialFilters, keyword: previous.keyword, city: previous.city })); setPage(1); setError(''); setQueryError(''); setEnabled(true) }
   const cities = [...new Set([...commonCities, ...(status?.cities || [])])]
@@ -320,6 +339,8 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
             </div>
           </div>
           <div className={styles.resultActions}>
+            {platform === 'boss' && total > 0 && <button type="button" className={styles.readButton}
+              disabled={contactCheck.busy || collecting} onClick={() => { void verifyContacts() }}>核对已沟通</button>}
             {history.length > 0 && <label className={styles.readCount}>历史搜索<select aria-label="历史搜索" value="" disabled={collecting} onChange={event => {
               const cached = history[Number(event.target.value)]
               if (cached) void collect(false, false, cached)
@@ -342,6 +363,7 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
           {filters.sort === 'newest' && <p>按平台披露的发布或更新时间从新到旧排列，未披露时间的岗位排在最后。</p>}
           <p>岗位详情会自动补全。未获取到的岗位信息统一显示“未知”。</p>
         </details>
+        {contactCheck.message && <div className={styles.resultFeedback} role="status">{contactCheck.message}</div>}
         {displayedError && <div className={styles.error} role="alert"><span>{displayedError}</span>{invalidSalary
           ? <button type="button" onClick={() => { change('salary_min', ''); change('salary_max', ''); setQueryError('') }}>清除薪资条件</button>
           : <button type="button" onClick={() => { setQueryError(''); void connect() }}>重试连接</button>}</div>}

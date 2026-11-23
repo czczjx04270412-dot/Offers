@@ -92,7 +92,7 @@ export function parseLocalResumeReview(content: string, resumeDocument: AiResume
   for (const rejection of checked.rejectedUnits) { reviews.delete(rejection.unitId); pending.push(rejection); }
   for (const item of pending.filter(item => item.reason === 'PLAN_NOT_APPLIED')) {
     rejectedPlans.push(item);
-    planFeedback.set(item.unitId, '必须落实 fixedPlans 中的原定目标，不能照抄原句或把 rewrite 改为 keep。');
+    planFeedback.set(item.unitId, '候选改写没有落实原定目标。');
   }
   return { analysisItems: [], factGaps: [], reviews, pending,
     rejectedRewrites: [...checked.rejectedUnits, ...rejectedPlans], plans, planFeedback, quality: new Map() };
@@ -110,32 +110,21 @@ export function finalizeLocalResumeReview(
 ): { result: Record<string, unknown>; summary: LocalResumeReviewSummary } {
   const units = resumeEditingUnits(resumeDocument);
   const decisions = new Map(review.reviews);
-  const protectedUnits: typeof units = [];
+  const protectedUnits = new Map<string, string>();
   let unmetUnits = 0;
   const warnings: Array<{ factGapId: string; category: 'OTHER'; description: string; relatedBlockId: string }> = [];
   const rejected = new Map(review.rejectedRewrites.map(item => [item.unitId, item.reason]));
   for (const pending of review.pending) {
-    // 只有格式完整、确实被模型检查过、又被计划或源文保真校验拒绝的改写可保留原句。
-    // 漏检、重复结论、非法结论仍拒绝整份结果，不能伪装为已完成检查。
+    // Only decisions explicitly rejected or deferred by the pipeline may use the original.
     const unit = units.find(unit => unit.unitId === pending.unitId);
     if (!options.retainRejectedRewrites || !unit || rejected.get(pending.unitId) !== pending.reason) continue;
     decisions.set(unit.unitId, { unitId: unit.unitId, action: 'keep', afterText: null,
       rationale: '本段未通过编辑计划或源文保真校验，已保留原文。' });
-    protectedUnits.push(unit);
-    if (pending.reason === 'PLAN_NOT_APPLIED' || pending.reason === 'QUALITY_GOAL_UNMET') unmetUnits += 1;
+    protectedUnits.set(unit.unitId, review.planFeedback.get(unit.unitId) ?? '候选改写未通过事实或结构校验。');
+    if (['PLAN_NOT_APPLIED', 'QUALITY_GOAL_UNMET', 'QUALITY_CHECK_UNAVAILABLE', 'PLAN_UNAVAILABLE', 'REVIEW_CHECK_UNAVAILABLE'].includes(pending.reason)) unmetUnits += 1;
   }
   if (units.some(unit => !decisions.has(unit.unitId))) {
     throw new SceneExecutionError('RESUME_REVIEW_INCOMPLETE', 'local resume review did not cover all source units', 502);
-  }
-  const existingGapIds = new Set(review.factGaps.flatMap(value => value && typeof value === 'object' && 'factGapId' in value ? [value.factGapId] : []));
-  for (const unit of protectedUnits.slice(0, 10)) {
-    let index = warnings.length + 1;
-    while (existingGapIds.has(`protected-review-${index}`)) index += 1;
-    const factGapId = `protected-review-${index}`;
-    existingGapIds.add(factGapId);
-    const location = [unit.sectionTitle, unit.blockTitle, unit.label].filter(Boolean).join(' · ');
-    warnings.push({ factGapId, category: 'OTHER', relatedBlockId: unit.targetBlockId,
-      description: `「${location}」未完成本次优化目标，已保留原文。目标：${review.plans.get(unit.unitId)?.goal ?? ''}。${review.planFeedback.get(unit.unitId) ?? '候选改写未通过事实或结构校验。'}` });
   }
   const rewrites = [...decisions.values()].filter(item => item.action !== 'keep');
   if (rewrites.some(item => !review.quality.has(item.unitId) || review.quality.get(item.unitId)!.verdict === 'UNMET')) {
@@ -148,13 +137,34 @@ export function finalizeLocalResumeReview(
   });
   const removals = new Set(rewrites.filter(item => item.action === 'remove').map(item => item.unitId));
   const assembled = assembleResumeUnitEdits(resumeDocument, edits, new Map([...review.plans].map(([id, plan]) => [id, plan.factUnitIds])), removals);
+  const changedBlocks = assembled.suggestions.filter(item => item.beforeText !== item.afterText);
+  const suggestions = changedBlocks.filter(item => item.beforeText.length <= 30_000 && item.afterText.length <= 30_000).slice(0, 200);
+  const deliveredBlocks = new Set(suggestions.map(item => item.targetBlockId));
+  const unavailableBlocks = new Set(changedBlocks.map(item => item.targetBlockId).filter(id => !deliveredBlocks.has(id)));
+  const assembledIds = new Set(assembled.appliedUnitIds);
+  const appliedUnits = units.filter(unit => assembledIds.has(unit.unitId) && deliveredBlocks.has(unit.targetBlockId));
+  for (const unit of units) if (assembledIds.has(unit.unitId) && unavailableBlocks.has(unit.targetBlockId)) {
+    protectedUnits.set(unit.unitId, '该区块合并后的改写超出结果长度或数量上限。');
+    unmetUnits += 1;
+  }
+  const existingGapIds = new Set(review.factGaps.flatMap(value => value && typeof value === 'object' && 'factGapId' in value ? [value.factGapId] : []));
+  for (const unit of units.filter(unit => protectedUnits.has(unit.unitId)).slice(0, 10)) {
+    let index = warnings.length + 1;
+    while (existingGapIds.has(`protected-review-${index}`)) index += 1;
+    const factGapId = `protected-review-${index}`;
+    existingGapIds.add(factGapId);
+    const location = [unit.sectionTitle, unit.blockTitle, unit.label].filter(Boolean).join(' · ');
+    const goal = review.plans.get(unit.unitId)?.goal;
+    warnings.push({ factGapId, category: 'OTHER', relatedBlockId: unit.targetBlockId,
+      description: `「${location}」${goal ? '未完成本次优化目标' : '待核对'}，已保留原文。${goal ? `优化目标：${goal.replace(/[。！？.!?]+$/u, '')}。` : ''}${protectedUnits.get(unit.unitId)!}`.slice(0, 4000) });
+  }
   const result = normalizeResumeOptimizationResult(base, JSON.stringify({
-    analysisItems: review.analysisItems, suggestions: assembled.suggestions, factGaps: [...warnings, ...review.factGaps].slice(0, 100),
+    analysisItems: review.analysisItems, suggestions, factGaps: [...warnings, ...review.factGaps].slice(0, 100),
     kind: 'RESUME_OPTIMIZATION', sourceSnapshotHash, resumeDocument,
   }), sourceSnapshotHash);
-  return { result, summary: { reviewedUnits: units.length, changedUnits: assembled.appliedUnitIds.length,
-    retainedUnits: units.length - assembled.appliedUnitIds.length,
-    substantiveUnits: rewrites.filter(item => review.quality.get(item.unitId)!.verdict === 'SUBSTANTIVE').length,
-    minorUnits: rewrites.filter(item => review.quality.get(item.unitId)!.verdict === 'MINOR').length, unmetUnits,
-    ...(protectedUnits.length ? { protectedUnits: protectedUnits.length } : {}) } };
+  return { result, summary: { reviewedUnits: units.length, changedUnits: appliedUnits.length,
+    retainedUnits: units.length - appliedUnits.length,
+    substantiveUnits: appliedUnits.filter(item => review.quality.get(item.unitId)!.verdict === 'SUBSTANTIVE').length,
+    minorUnits: appliedUnits.filter(item => review.quality.get(item.unitId)!.verdict === 'MINOR').length, unmetUnits,
+    ...(protectedUnits.size ? { protectedUnits: protectedUnits.size } : {}) } };
 }

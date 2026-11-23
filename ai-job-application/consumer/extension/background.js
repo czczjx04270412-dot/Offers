@@ -64,13 +64,19 @@ async function readApplications(message, sender) {
   const tab = tabs.find(item => item.windowId === sender.tab.windowId && item.status === 'complete') || tabs[0];
   if (!tab && forResults === true) return localResults();
   if (!tab) throw new Error('请连接 BOSS 并完成登录后同步。');
-  const loaded = await ready(tab.id);
-  if (forResults === true && destinationState(loaded, '') === 'verification') return localResults();
-  const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: readBossApplications, args: [{ force: force === true }] });
-  const result = results[0]?.result;
-  if (forResults === true && result?.error && result.accountId) return localResults(undefined, result.accountId);
+  let result;
+  try {
+    const loaded = await ready(tab.id);
+    if (forResults === true && destinationState(loaded, '') === 'verification') return localResults();
+    const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: readBossApplications, args: [{ force: force === true }] });
+    result = results[0]?.result;
+  } catch (error) {
+    if (forResults === true) return localResults();
+    throw error;
+  }
+  if (forResults === true) return result?.error ? localResults(undefined, result.accountId) : localResults(result);
   if (!result || result.error) throw new Error(result?.error || 'BOSS 未返回投递记录。');
-  return forResults === true ? localResults(result) : result;
+  return result;
 }
 async function handle(message, sender) {
   if (message.command === 'PING') {
@@ -91,7 +97,8 @@ async function handle(message, sender) {
   if (message.command === 'PING') {
     return { installed: true, browser_running: (await bossTabs(sender)).length > 0,
       version: chrome.runtime.getManifest().version, updating: await updater.check(), rendered_metadata: false, background_read: true,
-      search_ready: true, greetings: true, greeting_concurrency: greetings.concurrency, greeting_batch_capacity: greetings.concurrency, followup: true, application_history: true, job_navigation: true, official_autofill: true, official_autofill_systems: ['moka', 'feishu', 'beisen'], platforms: ['boss', 'liepin', 'shixiseng'] };
+      search_ready: true, greetings: true, greeting_concurrency: greetings.concurrency, greeting_batch_capacity: greetings.concurrency,
+      greeting_retry: true, followup: true, application_history: true, job_navigation: true, official_autofill: true, official_autofill_systems: ['moka', 'feishu', 'beisen'], platforms: ['boss', 'liepin', 'shixiseng'] };
   }
   if (message.command === 'READ_BOSS_APPLICATIONS') return readApplications(message, sender);
   if (message.command === 'OPEN_BOSS') {
@@ -120,6 +127,16 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
   const key = sender.tab.id;
+  if (message.command === 'VERIFY_BOSS_CONTACTS') {
+    if (openingJobs.size || inFlight.size || (busyUntil.get(readerTabId) || 0) > Date.now()) {
+      reply({ ok: false, error: '请等岗位读取结束后再核对。' });
+      return false;
+    }
+    greetings.verifyContacts(sender, message.payload)
+      .then(data => reply({ ok: true, data }), error => reply({ ok: false, error: error.message || '无法核对 BOSS 沟通状态。' }))
+      .finally(() => updater.flush());
+    return true;
+  }
   if (message.command === 'FINISH_GREETING_BATCH') {
     greetings.finish(sender, message.payload)
       .then(() => reply({ ok: true, data: {} }), error => reply({ ok: false, error: error.message }));

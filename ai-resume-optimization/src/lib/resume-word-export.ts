@@ -1,4 +1,5 @@
 import type { ResumeData } from '@resume/types/resume'
+import { normalizeResumeMarkdown } from './resume-markdown'
 import { getBasicContactItems, formatBasicField } from '@resume/utils/formatBasicField'
 
 const escape = (value: string | undefined) => (value || '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!))
@@ -28,7 +29,7 @@ export async function createResumeWordBlob(resume: ResumeData): Promise<Blob> {
   const processor = getProcessor({ plugins: [gfm()] })
   const photoSource = resume.menuSections.some(section => section.id === 'basic' && section.enabled) && resume.basic.photoConfig.visible !== false
     ? await wordPhoto(resume.basic.photo) : ''
-  const body = (value = '') => String(processor.processSync(value))
+  const body = (value = '') => String(processor.processSync(normalizeResumeMarkdown(value)))
   const entry = (title: string, subtitle: (string | undefined)[], text: string) => `<h3>${escape(title)}</h3><p>${line(subtitle)}</p>${body(text)}`
   const photo = (src: string, width: number, height: number) => /^data:image\/(?:png|jpeg);base64,/i.test(src)
     ? `<p><img src="${escape(src)}" width="${Math.min(200, width)}" height="${Math.min(200, height)}" /></p>` : ''

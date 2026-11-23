@@ -20,9 +20,11 @@ async function mockReader(page: Page) {
       if (request?.channel !== 'knowvia-jobs-request') return
       win.commands.push(request)
       let data: unknown = {}
-      if (request.command === 'PING') data = { installed: true, browser_running: true, search_ready: true }
+      if (request.command === 'PING') data = { installed: true, browser_running: true, search_ready: true,
+        greetings: true, greeting_concurrency: 2, greeting_retry: true }
       if (request.command === 'PREPARE') data = { ready: true }
       if (request.command === 'FETCH_DETAIL') data = { graduateYear: 2027, applicationDeadline: '2027-06-30' }
+      if (request.command === 'SEND_GREETING') data = { state: 'sent', message: '合成招呼已发送。' }
       if (request.command === 'FETCH_PAGE') data = { hasMore: request.payload.page < 3, jobs: [{
         encryptJobId: `cached-${request.payload.page}`, jobName: `缓存测试岗位${request.payload.page}`,
         brandName: '合成企业', salaryDesc: '10-20K', jobDegree: '本科', cityName: '深圳', jobType: 4,
@@ -146,8 +148,8 @@ test('BOSS左侧打招呼按钮准备可编辑的模板预览', async ({ page })
   const preview = page.getByRole('region', { name: '招呼发送预览' })
   await expect(preview.getByLabel('招呼内容')).toHaveValue('您好，我对贵公司的{job_title}岗位很感兴趣，希望有机会进一步沟通。')
   await page.getByRole('button', { name: '关闭预览', exact: true }).click()
-  await expect(page.getByRole('checkbox')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '取消选择', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: '选择 合成企业 · 缓存测试岗位1', exact: true })).toBeChecked()
+  await expect(page.getByRole('button', { name: '取消选择', exact: true })).toBeVisible()
   await expect(button).toBeEnabled()
   expect(await page.evaluate(() => (window as unknown as { commands: { command: string }[] }).commands.slice(0)
     .filter(request => /GREET|SEND|APPLY/.test(request.command)))).toEqual([])
@@ -247,7 +249,7 @@ async function actionRequests(page: Page): Promise<JobActionRequest[]> {
   return page.evaluate(() => (window as unknown as { __jobActionRequests?: JobActionRequest[] }).__jobActionRequests || [])
 }
 
-test('BOSS先勾选再打招呼，仅提交选中岗位，取消与修改条件清空选择', async ({ page }) => {
+test('BOSS关闭预览保留勾选，确认发送、取消选择或修改条件时清空', async ({ page }) => {
   await observeActions(page)
   await prepareSearch(page)
   await page.getByRole('button', { name: '继续读取', exact: true }).click()
@@ -263,8 +265,20 @@ test('BOSS先勾选再打招呼，仅提交选中岗位，取消与修改条件�
   const requests = await actionRequests(page)
   expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({ action: 'greet', selection: { type: 'platform_jobs', jobs: [{ jobId: 'cached-1', company: '合成企业' }] } })
+  const preview = page.getByRole('dialog')
   await page.getByRole('button', { name: '关闭预览', exact: true }).click()
+  await expect(preview).toBeHidden()
   expect(requests[0].selection.jobs).toHaveLength(1)
+  await expect(first).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: '选择 合成企业 · 缓存测试岗位2', exact: true })).not.toBeChecked()
+  await expect(page.locator('#root').getByText('已选 1 个岗位', { exact: true })).toBeVisible()
+  await button.click()
+  await expect(preview.getByRole('listitem')).toHaveCount(1)
+  await expect(preview.getByRole('listitem')).toContainText('缓存测试岗位1')
+  await preview.getByRole('button', { name: '确认发送招呼', exact: true }).click()
+  await expect(preview.getByText('合成招呼已发送。')).toBeVisible()
+  await preview.getByRole('button', { name: '关闭预览', exact: true }).click()
+  await expect(preview).toBeHidden()
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '取消选择', exact: true })).toHaveCount(0)
   await button.click()

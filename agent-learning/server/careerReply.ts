@@ -4,6 +4,7 @@ import { CareerError, type CareerErrorCode } from './careerErrors'
 import { careerExperienceIssue, hasExperienceDenial, onlyExperienceDenials } from './careerExperience'
 import { checkCareerNumbers } from './careerNumbers'
 import { prdContribution } from './careerTopic'
+import { isExperienceStage, resumeReviewStages, usesProductReferences } from './careerProduct'
 import type { CareerDraft, CareerFact, CareerMessage, CareerQuestion, CareerTask } from './career-types'
 
 const text = (max: number) => z.string().trim().min(1).max(max)
@@ -13,7 +14,8 @@ const resultSchema = z.object({
   facts: z.array(z.object({ text: text(5000), requirementId: text(200),
     evidence: z.array(z.object({ turnId: text(200), quote: text(10000) })).min(1).max(8) })).max(20),
   draft: z.object({ blockId: text(200), requirementId: text(200), text: text(50000),
-    factIndexes: z.array(z.number().int().nonnegative()).min(1).max(20) }).optional(),
+    factIndexes: z.array(z.number().int().nonnegative()).max(20),
+    originalEvidence: z.array(z.object({ blockId: text(200), quote: text(5000) })).max(12).optional() }).optional(),
 })
 
 function reject(code: CareerErrorCode, reason: string): never { throw new CareerError(502, reason, code) }
@@ -51,13 +53,20 @@ export function readCareerTurn(raw: unknown, task: CareerTask, question: CareerQ
   if (!parsed.success) reject('invalid_output', '回复缺少有效的判断、事实、引文或追问。')
   const result = parsed.data
   const proposed = result.draft
+  const productStage = task.factGaps.find(gap => gap.id === question.requirementId)?.generalReview?.productStage
+  const stages = task.general?.direction && resumeReviewStages(task)
+  const skills = question.kind === 'fact_gap' && stages?.get(question.blockId || '') === 'skills'
+  const canCiteResume = !!task.general?.direction && question.kind === 'fact_gap' && !!question.blockId
   if (result.question && result.question.requirementId !== question.requirementId) reject('topic_mismatch', '追问偏离当前访谈主题。')
-  if (result.question && (task.jobFocused || task.guidedAgenda)) checkQuestionText(result.question.text, question.text)
+  if (result.question && task.general) {
+    if ((result.question.text.match(/[？?]/gu)?.length ?? 0) > 1) reject('topic_mismatch', '一轮只问一个会改变写法的具体事实。')
+  } else if (result.question && (task.jobFocused || task.guidedAgenda)) checkQuestionText(result.question.text, question.text)
   if (result.decision === 'explain' && (result.question || proposed || result.facts.length)) reject('invalid_output', '解释术语时只给说明，不提取经历、不换题。')
   if (result.decision === 'finish' && (!closing || proposed || result.facts.length || result.question)) reject('invalid_output', '当前访谈状态还不能结束。')
   if ((result.decision === 'sufficient' && !proposed) || (result.decision === 'followup' && !result.question)) reject('invalid_output', '请提供可确认的草稿或一个具体的下一步问题。')
   if (proposed && (result.decision !== 'sufficient' || proposed.requirementId !== question.requirementId
-    || proposed.factIndexes.some(index => !result.facts[index]))) reject('unverified_claim', '草稿缺少当前主题的事实引用。')
+    || proposed.factIndexes.some(index => !result.facts[index])
+    || (!proposed.factIndexes.length && (!canCiteResume || !proposed.originalEvidence?.length)))) reject('unverified_claim', '草稿缺少当前主题的事实引用。')
   if (proposed && question.blockId && proposed.blockId !== question.blockId) reject('draft_block', '草稿必须对应当前待补充项的简历区块')
   const pendingDraft = task.drafts?.find(item => item.status === 'pending')
   if (proposed && pendingDraft && proposed.blockId !== pendingDraft.blockId) reject('draft_block', '这轮只调整用户正在确认的同一段经历。')
@@ -101,10 +110,21 @@ export function readCareerTurn(raw: unknown, task: CareerTask, question: CareerQ
   if (proposed) {
     const targetBody = readBody(proposed.blockId)
     if (targetBody === undefined) reject('unverified_claim', '草稿引用的简历区块不存在。')
+    if (canCiteResume && proposed.text.replace(/[\s\p{P}]/gu, '') === targetBody.replace(/[\s\p{P}]/gu, '')) {
+      reject('invalid_output', '草稿仅调整了标点或排版。请根据已知事实做实质整理；没有新依据就说明可保留的内容。')
+    }
+    if (canCiteResume) for (const item of proposed.originalEvidence || []) {
+      const synthesis = skills || usesProductReferences(productStage)
+      const related = isExperienceStage(stages?.get(item.blockId))
+      if ((item.blockId !== proposed.blockId && !(synthesis && related)) || !readBody(item.blockId)?.includes(item.quote)) {
+        reject('unverified_claim', '草稿引用无法在允许的简历区块中逐字核对。')
+      }
+      facts.push({ id: randomUUID(), requirementId: question.requirementId, text: item.quote, evidence: [], resumeEvidence: item })
+    }
     const usedFacts = [...new Map([...task.facts.filter(fact => fact.requirementId === proposed.requirementId),
-      ...proposed.factIndexes.map(index => facts[index])].map(fact => [fact.id, fact])).values()]
+      ...proposed.factIndexes.map(index => facts[index]), ...facts.filter(fact => fact.resumeEvidence && !fact.evidence.length)].map(fact => [fact.id, fact])).values()]
     const citations = usedFacts.flatMap(fact => fact.evidence)
-    const userQuotes = citations.map(item => item.quote)
+    const userQuotes = [...citations.map(item => item.quote), ...usedFacts.flatMap(fact => fact.resumeEvidence ? [fact.resumeEvidence.quote] : [])]
     if (task.jobFocused && prdContribution(proposed.text) > prdContribution([targetBody, ...userQuotes].join('\n'))) {
       clarification = '先核对交付物。你当时亲手写过或改过的是哪一份文档？说一句自己处理的内容就好。'
     } else {
@@ -118,7 +138,7 @@ export function readCareerTurn(raw: unknown, task: CareerTask, question: CareerQ
   // existing PRD/metric clarification path before validating persistable prose.
   if (!clarification) {
     const deniedTurns = new Set(answers.filter(answer => onlyExperienceDenials(answer.content)).map(answer => answer.id))
-    if (facts.some(fact => fact.evidence.every(item => deniedTurns.has(item.turnId)))) {
+    if (facts.some(fact => fact.evidence.length && fact.evidence.every(item => deniedTurns.has(item.turnId)))) {
       reject('unverified_claim', '引用的回答只说明没有这段经历。请省略这条事实和相关简历表述；确无经历时返回 no_experience。')
     }
     const topicAnswers = answers.map(answer => answer.content)

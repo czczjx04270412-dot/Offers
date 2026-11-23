@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, Input, Modal, message } from 'antd'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Alert, Button, Input, Modal } from 'antd'
 import { DownloadOutlined } from '@ant-design/icons'
 import { Viewer } from '@bytemd/react'
 import { Link, useNavigate } from 'react-router'
 import type { CareerDraft, CareerStatus, CareerTask } from '@learning/api/career'
+import { nextGeneralGap } from '@learning/lib/career-agenda.mjs'
+import { resumeDirections } from '@learning/lib/resume-directions.mjs'
 import type { ChatSessionRuntime } from '../../runtime'
 import { useCareerConversation } from './useCareerConversation'
 import { useStreamingAutoFollow } from '@learning/hooks/useStreamingAutoFollow'
@@ -13,7 +15,9 @@ import { markdownPluginsNoHighlight } from '@learning/utils/markdown'
 import { applyCoachedResume } from '@resume/api/resume-coach'
 import { normalizeResumes } from '@resume/utils/resumePersistence'
 import { coachingResumeForDelivery } from '@resume/lib/finished-coaching-resume'
-import { compactCareerResume } from '@resume/lib/resume-selection.mjs'
+import { createResumeSnapshot, targetKey } from '@resume/api/resume-ai-document'
+import { measureResumeLayout } from '@resume/lib/download-resume-pdf'
+import { ResumePdfOverflowError } from '@resume/lib/resume-export'
 import { ResumePreview } from '@resume/components/PreviewPanel'
 import ChatComposer from '../ChatComposer'
 import CopyReplyButton from '../CopyReplyButton'
@@ -28,6 +32,22 @@ const statusLabels: Record<CareerStatus, string> = { MATCHED: '已有匹配依�
 const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && /\p{Script=Han}/u.test(error.message) && !/https?:\/\//i.test(error.message) ? error.message : fallback
 const progress: Record<string, string> = { start: '正在阅读简历、核对岗位要求，整理第一条问题…', direction: '正在按你选择的方向梳理项目和实习经历…', turn: '正在梳理你的回答，核对经历细节…', confirm: '正在保存你确认的表述…', reassess: '正在依据新补充的经历评估岗位匹配…', finish: '正在整理最新简历…', learning: '正在保存学习练习…' }
+
+function ScoreMeter({ label, accessibleLabel = label, current, initial, pending }: {
+  label: string; accessibleLabel?: string; current: number; initial: number; pending: boolean
+}) {
+  const change = current - initial
+  const status = pending ? '待复评' : change ? `${change > 0 ? '+' : ''}${change} 分` : ''
+  return <div role="meter" aria-label={accessibleLabel} aria-valuemin={0} aria-valuemax={100}
+    aria-valuenow={current} aria-valuetext={`当前 ${current} 分，初始 ${initial} 分${pending ? '，待复评' : ''}`}>
+    <div className={styles.scoreHeading}>{label} <strong>{current}<small> / 100</small></strong></div>
+    <div className={styles.scoreTrack} aria-hidden="true">
+      <span className={styles.scoreFill} style={{ width: `${current}%` }} />
+      <i className={styles.scoreBaseline} style={{ left: `${initial}%` }} />
+    </div>
+    <div className={styles.scoreCaption}>初始 {initial} 分{status && <span>{status}</span>}</div>
+  </div>
+}
 
 function DraftReview({ draft, task, busy, feedback, onConfirm, onKeep }: { feedback?: ReactNode; draft: CareerDraft; task: CareerTask; busy: boolean; onConfirm: (id: string, text: string, edited: boolean) => void; onKeep?: () => void }) {
   const current = currentDraftBody(task, draft.blockId)
@@ -45,10 +65,11 @@ function DraftReview({ draft, task, busy, feedback, onConfirm, onKeep }: { feedb
       const count = value.split(/\r\n|\r|\n/).filter(line => line.trim()).length
       const label = review.changes.length === 1 ? '候选简历表述' : '候选简历表述（第' + (index + 1) + '处）'
       return <div key={index}>
-        {change.before.length > count && <div>
-          <span>{count ? '以下 ' + change.before.length + ' 段将替换为 ' + count + ' 段' : '将删除以下表述'}</span>
+        {change.before.length > 0 && (task.general || change.before.length > count) && <div>
+          <span>{count ? task.general ? '修改前' : `以下 ${change.before.length} 段将替换为 ${count} 段` : '将删除以下表述'}</span>
           <blockquote>{change.before.map(row => row.text).join('\n')}</blockquote>
         </div>}
+        {task.general && !!count && <span>{change.before.length ? '修改后' : '新增表述'}</span>}
         {editing ? <Input.TextArea aria-label={label} value={value} onChange={({ target: { value: next } }) => setEdits(previous => ({ ...previous, [index]: next }))}
           autoSize={{ minRows: 2, maxRows: 10 }} maxLength={50000} disabled={busy} />
           : !!count && <blockquote aria-label={label}>{value}</blockquote>}
@@ -65,6 +86,23 @@ function DraftReview({ draft, task, busy, feedback, onConfirm, onKeep }: { feedb
   </section>
 }
 
+function ConfirmedChange({ change, pending }: { change: CareerTask['changes'][number]; pending: boolean }) {
+  const receipt = change.scoreReview
+  const diff = useMemo(() => reviewParagraphs(change.before, change.after).changes, [change.before, change.after])
+  return <div>
+    {receipt ? <div role="status">
+      <strong>{receipt.edits > 1 ? `最近 ${receipt.edits} 次修改合并复评` : '本次方向匹配度'}　{receipt.before} → {receipt.after} 分</strong>
+      {receipt.rows.map(row => <details key={row.label} open={row === receipt.rows.find(item => item.weight !== undefined && item.after < item.weight)}><summary>{row.label} · {row.before} → {row.after}{row.weight && ` / ${row.weight}`} 分</summary>
+        <p>{row.reason}</p>{!!row.standards?.length && <ul>{row.standards!.map(standard => <li key={standard}>{standard}</li>)}</ul>}</details>)}
+      {!receipt.rows.length && <p>已保存文字调整，本次复评没有发现影响方向得分的新依据。</p>}
+    </div> : pending && <p role="status">修改已保存，正在复评方向匹配度。</p>}
+    {!!diff.length && <details><summary>查看本次修改对比</summary>{diff.map((part, index) => <div key={index}>
+      {part.before.length > 0 && <><span>修改前</span><blockquote>{part.before.map(row => row.text).join('\n')}</blockquote></>}
+      {part.text && <><span>修改后</span><blockquote>{part.text}</blockquote></>}
+    </div>)}</details>}
+  </div>
+}
+
 export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { onConfigure: (onSaved: () => void) => void; id: string; onUpdate: (task: CareerTask) => void; runtime: ChatSessionRuntime }) {
   const navigate = useNavigate()
   const conversation = useCareerConversation(id, runtime, onUpdate)
@@ -73,17 +111,38 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
   const [answer, setAnswer] = useState('')
   const [applyError, setApplyError] = useState<{ source: 'analysis' | 'download'; text: string }>()
   const [downloadError, setDownloadError] = useState('')
+  const [draftLayoutError, setDraftLayoutError] = useState<{ id: string; text: string }>()
+  const [checkingDraft, setCheckingDraft] = useState(false)
+  const draftPreflight = useRef<AbortController | null>(null)
   const [showHints, setShowHints] = useState(false)
   const [mode, setMode] = useState<0 | 1>(0)
   const [downloading, setDownloading] = useState<'pdf' | 'word'>()
   const [applying, setApplying] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [copyFailedId, setCopyFailedId] = useState('')
+  const attemptedBackground = useRef(new Set<string>())
   const { textareaRef } = useAutoResizeTextarea({ value: answer, minHeight: 44, maxHeight: 280 })
   const { containerRef, endRef, showJumpToBottom, onUserScroll, scrollToBottomAndLock } = useStreamingAutoFollow({
     isStreaming: busy, depKey: `${messages?.length}-${streamContent.length}-${task?.drafts.length}`, bottomThreshold: 24,
   })
+  useEffect(() => () => draftPreflight.current?.abort(), [task?.id])
   useEffect(() => { setShowHints(false) }, [task?.question?.requirementId, task?.question?.text])
+  useEffect(() => {
+    if (!task?.general?.direction || loading || busy || task.pendingOperation || task.finalizedAt || feedback) return
+    const next = !task.question && !task.drafts.some(draft => draft.status === 'pending') ? nextGeneralGap(task) : undefined
+    const review = next?.generalReview
+    const replay = review?.needsReview && review.savedAnswerId && !review.retriedAnswer ? next : undefined
+    const plan = review?.autoPlan ? next : undefined
+    const shouldScore = (task.general.directionRating?.version !== 4 || task.reassessment === 'pending')
+      && !attemptedBackground.current.has(task.id + ':score:' + task.resumeVersion)
+    const key = task.id + (shouldScore ? ':score:' + task.resumeVersion : replay ? ':answer:' + replay.generalReview!.savedAnswerId
+      : plan ? ':plan:' + plan.id : '')
+    if ((!shouldScore && !replay && !plan) || attemptedBackground.current.has(key)) return
+    attemptedBackground.current.add(key)
+    if (shouldScore) void run('reassess', { mode }, task)
+    else if (replay) void run('turn', { action: 'retry_review', requirementId: replay.id, mode }, task)
+    else void run('direction', { directionId: task.general.direction.id, mode }, task)
+  }, [task, loading, busy, feedback, mode, run])
   const turn = async (action: 'answer' | 'hint' | 'skip' | 'no_experience' | 'revisit', requirementId?: string) => {
     if (!task || busy || (action === 'answer' && !answer.trim())) return
     const submitted = answer.trim()
@@ -94,8 +153,37 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
     if (next && action === 'hint') setShowHints(true)
   }
   const confirm = async (draftId: string, text: string, edited: boolean) => {
-    const next = await run('confirm', { draftId, text, edited })
-    if (next?.reassessment === 'pending') await run('reassess', { mode }, next)
+    if (!task || draftPreflight.current) return
+    const verification = new AbortController()
+    draftPreflight.current = verification
+    setDraftLayoutError(undefined)
+    setCheckingDraft(true)
+    try {
+      const draft = task.drafts.find(item => item.id === draftId)
+      const activeTarget = task.targets.find(item => item.blockId === draft?.blockId)
+      if (activeTarget) {
+        const resume = normalizeResumes([structuredClone(task.currentResume)])[0]
+        const target = [...createResumeSnapshot(resume).targets.values()].find(item => targetKey(item) === targetKey(activeTarget))
+        if (!target) throw new Error('当前段落找不到对应的简历内容。')
+        target.apply(text)
+        await measureResumeLayout(resume, verification.signal)
+      }
+      verification.signal.throwIfAborted()
+      const next = await run('confirm', { draftId, text, edited }, task)
+      if (!next?.general && next?.reassessment === 'pending') await run('reassess', { mode }, next)
+    } catch (error) {
+      if (!verification.signal.aborted) setDraftLayoutError({ id: draftId, text: error instanceof ResumePdfOverflowError
+        ? '按当前版式已超过两页，请缩短本段草稿后再确认。' : errorText(error, '暂时无法核对排版。') })
+    } finally {
+      if (draftPreflight.current === verification) {
+        draftPreflight.current = null
+        setCheckingDraft(false)
+      }
+    }
+  }
+  const chooseDirection = async (directionId: string) => {
+    scrollToBottomAndLock()
+    await run('direction', { directionId, mode })
   }
   const apply = async (source: 'analysis' | 'download') => {
     if (!task || applying) return
@@ -109,22 +197,13 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
     if (downloading || !task?.finalResume || task.finalResumeVersion !== task.resumeVersion) return
     setDownloading(format); setDownloadError('')
     try {
-      const deliveryTask = task.finalSelectionVersion === 2 ? task : await run('finish', {}, task)
+      const deliveryTask = task.finalSelectionVersion === 3 ? task : await run('finish', {}, task)
       if (!deliveryTask?.finalResume) throw new Error('最新下载稿尚未生成，请重试。')
       const resume = normalizeResumes([coachingResumeForDelivery(deliveryTask)])[0]
       if (!resume) throw new Error('这份简历暂时无法导出，请重新生成。')
       if (format === 'pdf') {
         const { downloadResumePdf } = await import('@resume/lib/download-resume-pdf')
-        const evidence = deliveryTask.changes.flatMap(change => change.evidence.map(item => item.quote))
-        const { compacted } = await downloadResumePdf(resume, deliveryTask.jobDescription, evidence, {
-          select: budget => normalizeResumes([compactCareerResume(deliveryTask, deliveryTask.currentResume, budget)])[0] || resume,
-          save: async budget => {
-            if (budget === undefined && (deliveryTask.finalAssessment || deliveryTask.general)) return
-            const saved = await run('finish', budget === undefined ? {} : { budget }, deliveryTask)
-            if (!saved || (!saved.general && !saved.finalAssessment) || budget !== undefined && saved.finalBudget !== budget) throw new Error('下载稿尚未同步，请重新下载。')
-          },
-        })
-        if (compacted) message.success('PDF 已精简至两页以内，编辑稿保留完整内容。')
+        await downloadResumePdf(resume)
       } else {
         const { downloadResumeWord } = await import('@resume/lib/resume-word-export')
         await downloadResumeWord(resume)
@@ -136,12 +215,27 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
   const general = task?.general
   const choosingDirection = ready && !!general && !general.direction
   const finalReady = !!task?.finalResume && !!task.finalizedAt && task.finalResumeVersion === task.resumeVersion && !task.pendingOperation
-  const preview = previewOpen && finalReady ? normalizeResumes([task.finalResume])[0] : null
-  const downloadAssessment = finalReady && task.finalSelectionVersion === 2 ? task.finalAssessment : undefined
+  const preview = previewOpen && finalReady ? normalizeResumes([coachingResumeForDelivery(task)])[0] : null
+  const downloadAssessment = finalReady && task.finalSelectionVersion === 3 && (!general || general.directionRating?.version === 4) ? task.finalAssessment : undefined
   const displayedScore = downloadAssessment?.score ?? task?.score
   const displayedRequirements = downloadAssessment?.requirements ?? task?.requirements
-  const closing = ready && !choosingDirection && !task?.question && !pendingDrafts.length && !finalReady
+  const closing = ready && !choosingDirection && !task?.question && !pendingDrafts.length && !finalReady && !task?.factGaps.some(gap => gap.generalReview?.needsReview)
+  const nextGap = task && nextGeneralGap(task)
+  const waitingReview = nextGap?.generalReview?.needsReview ? nextGap.generalReview : undefined
+  const continueReview = () => {
+    if (waitingReview?.savedAnswerId) void run('turn', { action: 'retry_review', requirementId: nextGap?.id, mode })
+    else if (task?.general?.direction) void chooseDirection(task.general.direction.id)
+  }
+  const awaitingReview = task?.factGaps.filter(gap => gap.generalReview?.needsReview).length || 0
+  const directionRating = general?.directionRating?.version === 4 ? general.directionRating : undefined
+  const directionRows = downloadAssessment?.requirements ?? directionRating?.assessments
+  const upgradeProductReview = !general?.productReview && !!general?.direction?.dimensions?.length
+    && resumeDirections.some(direction => direction.id === general.direction?.id && direction.role === 'product')
   const lastAssistantId = task?.messages.slice().reverse().find(message => message.role === 'assistant' && !message.partial)?.id
+  const changeByReceipt = useMemo(() => {
+    const byDraft = new Map(task?.changes.map(change => [change.draftId, change]))
+    return new Map(task?.messages.filter(item => item.reviewedDraftId).map(item => [item.id, byDraft.get(item.reviewedDraftId!)]))
+  }, [task])
   const currentQuestion = task?.question
   // Task snapshots carry accepted and committed messages even when a history read lags the stream.
   const visibleMessages = ready ? (messages || []).filter(message => !message.career_message_id && !message.partial)
@@ -150,7 +244,7 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
       message.role === 'user' && message.action === 'confirm' ? { ...message, content: '已确认这次简历调整。' } : message))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : []
   const missing = feedback === 'missing_task'
-  const blocked = missing || feedback === 'load' || feedback === 'invalid_resume'
+  const blocked = missing || feedback === 'load' || feedback === 'invalid_resume' || !!awaitingReview && !task?.question && !pendingDrafts.length && !finalReady
   const wantsInput = feedback === 'user_action' || feedback === 'invalid_request'
   let note: ReactNode
   let action: ReactNode
@@ -193,18 +287,16 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
   return <section className={`${chat.container} ${styles.page}`} data-testid="career-coach" aria-label="简历优化对话">
     <div className={chat.top}>
       <header className={styles.coachHeader}>
-        {ready && general?.direction && <div className={styles.score}><div className={styles.scoreHeading}>当前方向</div><strong>{general.direction.label}</strong></div>}
-        {ready && task && !general && <div className={styles.score} role="meter" aria-label="岗位适配度" aria-valuemin={0}
-          aria-valuemax={100} aria-valuenow={task.score.value} aria-valuetext={`完整简历 ${task.score.value} 分，初始 ${task.originalScore.value} 分`}>
-          <div className={styles.scoreHeading}>{finalReady ? '完整稿适配度' : '岗位适配度'} <strong>{task.score.value}<small> / 100</small></strong></div>
-          <div className={styles.scoreTrack} aria-hidden="true">
-            <span className={styles.scoreFill} style={{ width: `${task.score.value}%` }} />
-            <i className={styles.scoreBaseline} style={{ left: `${task.originalScore.value}%` }} />
-          </div>
-          <div className={styles.scoreCaption}>初始 {task.originalScore.value} 分
-            {task.reassessment === 'pending' ? <span>待复评</span> : task.score.value !== task.originalScore.value &&
-              <span>{task.score.value > task.originalScore.value ? '+' : ''}{task.score.value - task.originalScore.value} 分</span>}
-          </div>
+        {ready && general?.direction && <div className={styles.score}>
+          <div className={styles.scoreHeading}>当前方向</div>
+          <strong className={styles.directionName}>{general.direction.label}</strong>
+          {directionRating && <ScoreMeter label="方向匹配度" current={directionRating.current.value} initial={directionRating.original.value}
+            pending={task!.reassessment === 'pending'} />}
+          {!directionRating && <span className={styles.scoreCaption}>{busy && kind === 'reassess' ? '正在评估方向匹配度…' : '方向匹配度 · 待评估'}</span>}
+        </div>}
+        {ready && task && !general && <div className={styles.score}>
+          <ScoreMeter label={finalReady ? '完整稿适配度' : '岗位适配度'} accessibleLabel="岗位适配度"
+            current={task.score.value} initial={task.originalScore.value} pending={task.reassessment === 'pending'} />
         </div>}
         <div className={styles.resumeTitle} role="heading" aria-level={1}>{task?.title || '简历优化'}</div>
       </header>
@@ -212,9 +304,21 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
       <div className={`${chat.chatConversation} ${styles.conversation}`} ref={containerRef} onScroll={onUserScroll} role="log" aria-label="与 KNOWVIA AI 的对话">
         {ready && <div className={`${chat.aiReply} ${styles.assistant}`}>
           <div className={styles.analysis} aria-label={general ? '简历优化进度' : '岗位分析与评分'}>
+            {general?.direction && <details>
+              <summary>{downloadAssessment ? `下载稿方向匹配度 ${downloadAssessment.score.value} / 100` : directionRating ? `方向匹配度 ${directionRating.current.value} / 100 · 初始 ${directionRating.original.value} 分` : '方向匹配度 · 待评估'}</summary>
+              <p>按所选方向评估简历已写出的证据。达到 Wiki 完整标准计满分，缺关键依据计半分。初始分依据原稿，当前分依据已确认的简历版本。</p>
+              {directionRows?.map(row => <details key={row.id}>
+                <summary>{row.label}{row.weight !== undefined && `（${row.weight} 分）`} · {statusLabels[row.after.status]}</summary>
+                <p>{row.after.reason}</p>
+                {row.after.evidence.map((citation, index) => <blockquote key={index}>{citation.quote}</blockquote>)}
+              </details>)}
+            </details>}
+            {general?.direction && (!directionRating || task!.reassessment === 'pending') && !busy &&
+              <Button type="link" onClick={() => void run('reassess', { mode })}>{directionRating ? '更新方向评分' : '评估方向匹配度'}</Button>}
+            {general?.direction && feedbackTarget === 'reassess' && feedbackRow}
             {!general && <><p>{downloadAssessment ? '下载稿岗位适配度' : '当前岗位适配度'} <strong>{displayedScore!.value} / 100</strong><span> · 初始 {task!.originalScore.value} 分</span>
               {downloadAssessment && displayedScore!.value !== task!.score.value && <span> · 完整稿 {task!.score.value} 分</span>}</p>
-            {finalReady && task!.finalSelectionVersion !== 2 && <Button type="link" disabled={busy || !!downloading} onClick={() => void run('finish')}>重新生成下载稿</Button>}
+            {finalReady && task!.finalSelectionVersion !== 3 && <Button type="link" disabled={busy || !!downloading} onClick={() => void run('finish')}>重新生成下载稿</Button>}
             <details><summary>查看岗位分析与待补充事项</summary>
               <p>已有依据 {displayedScore!.matched} 项，可补充细节 {displayedScore!.partial} 项，待确认 {displayedScore!.unknown} 项。{displayedScore!.hardMismatch > 0 && `${displayedScore!.hardMismatch} 项硬条件存在明确差距。`}</p>
               {task!.factGaps?.map(gap => <p key={gap.id}>{gap.description}{task!.skippedRequirementIds.includes(gap.id) && <Button type="link" disabled={busy || !!pendingDrafts.length} onClick={() => void turn('revisit', gap.id)}>重新补充</Button>}</p>)}
@@ -227,6 +331,12 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
             </details>
             {task!.reassessment === 'pending' && <p>补充已保存，当前显示上次评分。<Button type="link" disabled={busy} onClick={() => void run('reassess', { mode })}>重新评估适配度</Button></p>}
             {feedbackTarget === 'reassess' && feedbackRow}</>}
+            {(!general || directionRating && !task!.changes.at(-1)?.scoreReview) && task!.scoreFeedback && task!.reassessment === 'current' && <div role="status">
+              <p>{task!.scoreFeedback.delta
+                ? `本次修改已复评，${task!.scoreFeedback.delta > 0 ? '+' : ''}${task!.scoreFeedback.delta} 分。`
+                : '本次修改已保存，原有匹配项的评分保持稳定。'}</p>
+              {task!.scoreFeedback.gained.map(item => <p key={item.label}><strong>{item.label}</strong> · {item.reason}</p>)}
+            </div>}
             {general?.direction && task!.skippedRequirementIds.length > 0 && <details><summary>继续补充已跳过的经历</summary>
               {task!.factGaps.filter(gap => task!.skippedRequirementIds.includes(gap.id)).map(gap =>
                 <Button key={gap.id} type="link" disabled={busy || !!pendingDrafts.length} onClick={() => void turn('revisit', gap.id)}>{gap.generalReview?.label || gap.description}</Button>)}
@@ -240,6 +350,8 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
         {visibleMessages.map(message => <div key={message.id} className={message.role === 'user' ? chat.userQuestion : `${chat.aiReply} ${styles.assistant}`}>
           {message.role === 'user' ? message.content : <section aria-label={message.id === lastAssistantId && currentQuestion && !pendingDrafts.length ? '当前问题' : undefined}>
             <div className={chat.markdownContent}><Viewer value={message.content} plugins={markdownPluginsNoHighlight} /></div>
+            {general && changeByReceipt.get(message.id) && <ConfirmedChange change={changeByReceipt.get(message.id)!}
+              pending={task!.reassessment === 'pending' && changeByReceipt.get(message.id) === task!.changes.at(-1)} />}
             {message.id === lastAssistantId && currentQuestion && !pendingDrafts.length && <QuestionOptions hints={currentQuestion.hints}
               expanded={showHints} disabled={busy} onHint={() => currentQuestion.hints.length ? setShowHints(value => !value) : void turn('hint')}>
               <button disabled={busy} onClick={() => void turn('skip')}>暂时想不起来</button>
@@ -250,16 +362,24 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
           </section>}
         </div>)}
         {choosingDirection && <div className={`${chat.aiReply} ${styles.assistant}`}><DirectionPicker task={task!} busy={busy}
-          onSelect={directionId => { scrollToBottomAndLock(); void run('direction', { directionId, mode }) }} /></div>}
+          onSelect={directionId => { void chooseDirection(directionId) }} /></div>}
         {!!submission && !visibleMessages.some(message => message.id === submissionMessageId) && <div className={chat.userQuestion}>{submission}</div>}
-        {pendingDrafts.map((draft, index) => <div className={`${chat.aiReply} ${styles.assistant}`} key={draft.id}><DraftReview draft={draft} task={task!} busy={busy} feedback={feedbackTarget === 'draft' && index === 0 ? feedbackRow : null} onConfirm={confirm} onKeep={general ? () => void turn('skip') : undefined} /></div>)}
+        {pendingDrafts.map((draft, index) => <div className={`${chat.aiReply} ${styles.assistant}`} key={draft.id}>{draftLayoutError?.id === draft.id && <Alert type="warning" message={draftLayoutError.text} />}<DraftReview draft={draft} task={task!} busy={busy || checkingDraft} feedback={feedbackTarget === 'draft' && index === 0 ? feedbackRow : null} onConfirm={confirm} onKeep={general ? () => void turn('skip') : undefined} /></div>)}
         {task?.learning.map(item => <div className={`${chat.aiReply} ${styles.assistant}`} key={item.id}><details className={styles.learning} aria-label="岗位能力学习任务"><summary>{item.title}</summary><p>{item.exercise}</p>
           <div className={styles.actions}>{item.fileId ? <Link to="/agent-learning">已加入学习规划，前往查看</Link> : <Button disabled={busy} onClick={() => void run('learning', { learningId: item.id })}>加入学习规划</Button>}
             <Button disabled={busy || !!pendingDrafts.length} onClick={() => void turn('revisit', item.requirementId)}>练习后补充经历</Button></div>
           {feedbackTarget === 'learning' && item.id === retryRequest?.learningId && feedbackRow}
         </details></div>)}
+        {(waitingReview || upgradeProductReview) && general?.direction && !currentQuestion && !pendingDrafts.length && <div className={`${chat.aiReply} ${styles.assistant}`}>
+          {waitingReview && <p>当前待核对 · {waitingReview.label}</p>}
+          <div className={styles.actions}>
+            <Button type="primary" disabled={busy} onClick={continueReview}>{upgradeProductReview && !waitingReview ? '按简历顺序继续核对' : waitingReview?.autoPlan ? '继续核对' : '重试本段'}</Button>
+            {waitingReview && <Button disabled={busy} onClick={() => void turn('skip', nextGap?.id)}>沿用原文，继续</Button>}
+            {!finalReady && waitingReview && <Button disabled={busy} onClick={() => void run('finish')}>按当前内容生成简历</Button>}
+          </div>
+        </div>}
         {closing && <div className={`${chat.aiReply} ${styles.assistant}`} aria-label="结束前的补充确认">
-          <div className={styles.actions}><Button type="primary" disabled={busy} onClick={() => void run('finish')}>没有了，生成简历</Button>
+          <div className={styles.actions}><Button type={awaitingReview ? 'default' : 'primary'} disabled={busy} onClick={() => void run('finish')}>{awaitingReview ? '按当前内容生成简历' : '没有了，生成简历'}</Button>
             <Button disabled={busy} onClick={() => textareaRef.current?.focus()}>我还想补充</Button></div>
           {feedbackTarget === 'closing' && feedbackRow}
         </div>}

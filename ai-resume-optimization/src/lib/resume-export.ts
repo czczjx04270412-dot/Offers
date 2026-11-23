@@ -92,8 +92,10 @@ async function snapshot(element: HTMLElement): Promise<string> {
   return root.outerHTML
 }
 
-export async function printResume(element: HTMLElement, title: string, beforeDownload?: () => Promise<void>): Promise<void> {
-  const timeout = AbortSignal.timeout(45_000)
+export async function requestResumePdf(element: HTMLElement, title: string, signal?: AbortSignal) {
+  const deadline = AbortSignal.timeout(45_000)
+  const timeout = signal ? AbortSignal.any([signal, deadline]) : deadline
+  timeout.throwIfAborted()
   const expired = new Promise<never>((_, reject) => timeout.addEventListener('abort', () => {
     reject(new Error('生成 PDF 超时，请检查图片和本地服务后重试。'))
   }, { once: true }))
@@ -118,7 +120,10 @@ export async function printResume(element: HTMLElement, title: string, beforeDow
   }
   const file = await response.blob()
   if (await file.slice(0, 5).text() !== '%PDF-') throw new Error('收到的 PDF 文件不完整，请重试。')
-  await beforeDownload?.()
+  return { file, pages: pages as 1 | 2, height: Number(response.headers.get('X-Resume-Height')) }
+}
+
+export function saveResumePdf(file: Blob, title: string) {
   const url = URL.createObjectURL(file)
   const download = document.createElement('a')
   download.href = url

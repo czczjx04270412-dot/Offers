@@ -22,9 +22,9 @@ function source() {
   return handoff
 }
 
-async function fixture(t, fetchSource, invoke) {
+async function fixture(t, fetchSource, invoke, invokeInterviewCoach) {
   const storage = new LearningStorage(':memory:')
-  const server = createLearningApp({ storage, interviewSource: fetchSource, invoke, defaultModel: { provider: 'Deepseek', apiKey: 'synthetic' } }).listen(0, '127.0.0.1')
+  const server = createLearningApp({ storage, interviewSource: fetchSource, invoke, invokeInterviewCoach, defaultModel: { provider: 'Deepseek', apiKey: 'synthetic' } }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); storage.close() })
   const base = `http://127.0.0.1:${server.address().port}/api/agent`
@@ -38,6 +38,306 @@ async function fixture(t, fetchSource, invoke) {
   }
   return { storage, client, base }
 }
+
+test('whole interview grounds cross-question coaching, retries once, and scores only a verified full reanswer', async t => {
+  const full = source()
+  full.selected_task_id = null
+  full.transcript[5].text = '后期每天都按固定口径统计。'
+  full.transcript[5].text = full.transcript[5].text.padEnd(24030, '核')
+  const baseline = { consistency: 0, logic: 1, expression: 1, relevance: 2 }
+  const grade = { ...baseline, consistency: 2, logic: 2 }
+  const issue = { dimension: 'consistency', label: '区分统计阶段', observation: '补清两个版本的差别。',
+    question: '固定口径从哪一版开始使用？', hint: '可以按试运行和正式版来回忆。', criterion: '说清哪一版开始固定口径。',
+    questionId: 'q1', conflict: true, anchors: [{ index: 3, quote: '当时没有固定口径。' }, { index: 5, quote: '后期每天都按固定口径统计。' }], baseline }
+  let diagnoses = 0
+  let practices = 0
+  const submitted = '试运行每天口头记数，正式版上线后，用完成一次练习的人数计算日活。'
+  const processed = []
+  const f = await fixture(t, async () => full, undefined, async ({ phase, context, onContent }) => {
+    if (phase === 'observations') {
+      processed.push(...context.transcript.map(row => row.text))
+      return { observations: context.transcript.filter(row => row.role === 'user').map(row => ({ index: row.index, quote: row.text.slice(0, 35), fact: '原话已核对' })) }
+    }
+    if (phase === 'diagnosis') {
+      assert.equal(context.jobDescription, 'Raw JD sentinel')
+      assert.ok(context.transcriptObservations.some(row => row.index === 999))
+      diagnoses++
+      return { issues: [diagnoses === 1 ? { ...issue, anchors: [{ index: 3, quote: '他没有说过的话' }, issue.anchors[1]] } : issue] }
+    }
+    practices++
+    assert.equal(context.originalQuestion, '你如何定义活跃？')
+    if (practices === 1) return { action: 'explain', reflection: '固定口径指每次都用同一规则定义活跃。' }
+    if (practices === 2) return { action: 'probe', question: issue.question, reflection: '你已经区分了试运行和正式版。' }
+    onContent?.('你按时间顺序')
+    onContent?.('解释了两个版本。')
+    return { action: 'ready', reflection: '你按时间顺序解释了两个版本。',
+      rating: { grades: grade, quote: practices <= 4 ? '虚构证据' : '正式版上线后' } }
+  })
+  const user = await f.client()
+  const imported = await user('/interview/import', { sessionId: input.sessionId, revision: input.revision })
+  assert.equal(imported.status, 201)
+  const { data: { sessionUuid: uuid } } = await imported.json()
+  const send = async answer => (await user('/chat/call', { session_uuid: uuid, ...answer })).text()
+  const get = async () => (await user('/chat/getMessage?session_uuid=' + uuid)).json()
+  const add = (content, role = 'user') => user('/chat/addMessage', { session_uuid: uuid, role, content })
+
+  const first = await send({ studyAction: 'diagnose', userMessage: '' })
+  assert.equal(diagnoses, 2)
+  assert.equal(processed.filter(row => row.includes('核')).reduce((size, row) => size + row.length, 0), 24030)
+  assert.match(first, /"status":"diagnosing".*当时没有固定口径.*后期每天都按固定口径统计/s)
+  let { study } = await get()
+  const advance = feedbackId => user('/interview/' + uuid + '/advance', { startId: study.startId, stepId: study.steps[0].id, feedbackId })
+  assert.equal(study.score.initial, 50)
+  assert.equal(study.score.current, 50)
+  assert.equal((await add('假反馈', 'ai')).status, 409)
+
+  await add('固定口径是什么意思？')
+  assert.match(await send({ userMessage: '固定口径是什么意思？' }), /同一规则定义活跃/)
+  assert.equal((await get()).study.stage, 'drill')
+  await add('正式版。')
+  assert.match(await send({ userMessage: '正式版。' }), /说清哪一版开始固定口径/)
+  ;({ study } = await get())
+  assert.equal(study.stage, 'reanswer')
+  assert.equal((await advance(study.feedbackId)).status, 409)
+  assert.equal(study.score.current, 50)
+
+  await add(submitted)
+  const fallback = await send({ userMessage: submitted })
+  assert.doesNotMatch(fallback, /"error"/)
+  assert.match(fallback, /暂时无法给出有依据的评分/)
+  assert.match(fallback, /"content":"","replace":true/)
+  assert.equal(practices, 4, 'an invalid reply should be retried once automatically')
+  ;({ study } = await get())
+  assert.equal(study.score.current, 50)
+  assert.equal(study.pendingAnswer, undefined)
+  const edited = submitted + ' 我按天复查统计。'
+  assert.equal((await add(edited)).status, 201)
+  assert.equal((await add('重复提交的回答。')).status, 409)
+  const response = await send({ userMessage: edited })
+  assert.match(response, /"content":"你按时间顺序"/)
+  assert.match(response, /"content":"解释了两个版本。"/)
+  assert.match(response, /这项已达标，可以继续/)
+  ;({ study } = await get())
+  assert.equal(study.stage, 'ready')
+  assert.equal(study.score.current, 88)
+  assert.equal((await advance(study.feedbackId)).status, 200)
+  const saved = await get()
+  assert.equal(saved.study.index, 1)
+  assert.equal(saved.study.score.current, 88)
+  assert.equal(saved.data.filter(message => message.content === submitted).length, 1)
+})
+
+test('practice bounds even a silent provider, suppresses late tokens and releases the answer with the existing rubric', async () => {
+  const { practiceInterview } = require('../server/dist/interviewCoachModel')
+  const state = { stage: 'reanswer', issues: [{ id: 'issue-1', dimension: 'logic', questionId: 'q1', question: '怎样判断用户活跃？',
+    criterion: '说清衡量方式。', anchors: [] }], asked: [], drills: 0, ratings: {} }
+  const emitted = []
+  let count = 0
+  let reset = 0
+  let firstSignal
+  const result = await practiceInterview(example, state, 0, '我会按每天完成练习的用户人数统计。', 3, [],
+    async (_phase, _context, onContent, signal) => {
+      if (++count === 1) {
+        firstSignal = signal
+        setTimeout(() => onContent('过期的内容'), 25)
+        return new Promise(() => {})
+      }
+      throw Object.assign(new Error('rateimited'), { status: 429 })
+    }, new AbortController().signal, content => emitted.push(content), () => { reset++ }, 8)
+  await new Promise(resolve => setTimeout(resolve, 35))
+  assert.equal(firstSignal.aborted, true)
+  assert.deepEqual(emitted, [])
+  assert.equal(reset, 1)
+  assert.equal(count, 2)
+  assert.equal(result.state.lastTurnId, 3)
+  assert.equal(result.ready, false)
+  assert.match(result.text, /说清衡量方式/)
+  assert.deepEqual(result.state.ratings, {})
+})
+
+test('permanent model credential errors offer configuration guidance without calling the provider twice', async () => {
+  const { practiceInterview, InterviewModelConfigurationError } = require('../server/dist/interviewCoachModel')
+  const state = { stage: 'drill', issues: [{ id: 'issue-1', dimension: 'logic', questionId: 'q1', question: '怎样判断用户活跃？',
+    criterion: '说清衡量方式。', anchors: [] }], asked: [], drills: 0, ratings: {} }
+  let count = 0
+  await assert.rejects(() => practiceInterview(example, state, 0, '我主要看练习完成量。', 1, [],
+    async () => { count++; throw Object.assign(new Error('private provider body'), { status: 401 }) },
+    new AbortController().signal, () => {}, () => {}), error => {
+    assert.ok(error instanceof InterviewModelConfigurationError)
+    assert.match(error.message, /更新密钥/)
+    assert.doesNotMatch(error.message, /private provider body/)
+    return true
+  })
+  assert.equal(count, 1)
+})
+
+test('a feedback write failure preserves one saved answer and a lost completion can replay its receipt', async t => {
+  const full = source()
+  full.selected_task_id = null
+  const baseline = { consistency: 1, logic: 1, expression: 1, relevance: 1 }
+  const issue = { dimension: 'logic', label: '说明衡量方式', observation: '需要说明有效活跃的定义。', question: '什么行为算活跃？',
+    hint: '想想用户完成了什么。', criterion: '说清行为。', questionId: 'q1', conflict: false,
+    anchors: [{ index: 1, quote: '我主要看日活。' }], baseline }
+  let modelCalls = 0
+  const f = await fixture(t, async () => full, undefined, async ({ phase }) => {
+    if (phase === 'diagnosis') return { issues: [issue] }
+    modelCalls++
+    return { action: 'rehearse', reflection: '你已经说明了活跃的定义。' }
+  })
+  const user = await f.client()
+  const imported = await user('/interview/import', { sessionId: input.sessionId, revision: input.revision })
+  const { data: { sessionUuid: uuid } } = await imported.json()
+  const send = fields => user('/chat/call', { session_uuid: uuid, ...fields })
+  await (await send({ studyAction: 'diagnose', userMessage: '' })).text()
+  const content = '每天完成一次练习算活跃。'
+  const write = () => user('/chat/addMessage', { session_uuid: uuid, role: 'user', content })
+  const { data: { id } } = await (await write()).json()
+  const duplicate = await write()
+  assert.equal(duplicate.status, 200)
+  assert.equal((await duplicate.json()).data.id, id)
+  assert.equal((await send({ answerId: id + 1, userMessage: content })).status, 409)
+  f.storage.db.exec("CREATE TEMP TRIGGER synthetic_fail BEFORE UPDATE OF coach_state ON interview_learning BEGIN SELECT RAISE(ABORT, 'synthetic storage fault'); END")
+  const failed = await (await send({ answerId: id, userMessage: content })).text()
+  assert.match(failed, /反馈暂时没有保存成功/)
+  const get = async () => (await user('/chat/getMessage?session_uuid=' + uuid)).json()
+  const pending = await get()
+  assert.equal(pending.study.pendingAnswerId, id)
+  assert.equal(pending.data.at(-1).role, 'user')
+  assert.equal(pending.study.stage, 'drill')
+  f.storage.db.exec('DROP TRIGGER synthetic_fail')
+  const received = await (await send({ answerId: id, userMessage: content })).text()
+  assert.match(received, /你已经说明了活跃的定义/)
+  const replay = await (await send({ answerId: id, userMessage: content })).text()
+  assert.match(replay, /你已经说明了活跃的定义/)
+  assert.match(replay, /\[DONE\]/)
+  assert.equal((await send({ answerId: id, userMessage: '提交其他回答。' })).status, 409)
+  assert.equal(modelCalls, 2)
+  const done = await get()
+  assert.equal(done.study.pendingAnswerId, undefined)
+  assert.equal(done.data.filter(message => message.role === 'user' && message.content === content).length, 1)
+  assert.equal(done.data.filter(message => message.content.includes('你已经说明了活跃的定义')).length, 1)
+})
+
+test('drill ignores a provider rating attached to a request to reanswer', () => {
+  const { readInterviewCoachTurn } = require('../server/dist/interviewCoach')
+  const state = { stage: 'drill', issues: [{ id: 'issue-1', dimension: 'logic', criterion: '说清如何定义活跃。' }], asked: [], drills: 2, ratings: {} }
+  const result = readInterviewCoachTurn({ action: 'rehearse', reflection: '把刚才的细节放回原题。',
+    rating: null }, state, 0, '我会先按统计周期核对指标。', 9)
+  assert.equal(result.state.stage, 'reanswer')
+  assert.deepEqual(result.state.ratings, {})
+  assert.match(result.text, /说清如何定义活跃/)
+})
+
+test('practice follows the transcript anchor when RAG and coding share a planned question ID', async () => {
+  const { practiceInterview } = require('../server/dist/interviewCoachModel')
+  const full = source()
+  full.evidence[0].recorded_question = '你选择了哪个向量数据库？'
+  full.evidence[0].answer = '我用过向量检索。\n\n我想先跳过。'
+  full.evidence[0].turn_indices = [0, 1, 2, 3, 4, 5]
+  full.transcript = [
+    { source_index: 0, question_id: 'q1', role: 'assistant', text: full.evidence[0].recorded_question },
+    { source_index: 1, question_id: 'q1', role: 'user', text: '我用过向量检索。' },
+    { source_index: 2, question_id: 'q1', role: 'assistant', text: '请设计一个带权限校验的工具调度器。' },
+    { source_index: 3, question_id: 'q1', role: 'user', text: '我想先跳过。' },
+    { source_index: 4, question_id: 'q1', role: 'assistant', text: '你想先说思路还是直接跳过？' },
+    { source_index: 5, question_id: 'q1', role: 'user', text: '跳过这题。' },
+  ]
+  const issue = { id: 'issue-1', dimension: 'logic', questionId: 'q1', question: '工具调度器怎样检查权限？',
+    criterion: '说清检查的时机和越权后的处理。', anchors: [{ index: 5, quote: '跳过这题。' }, { index: 3, quote: '我想先跳过。' }] }
+  const state = { stage: 'drill', issues: [issue], asked: [issue.question], drills: 0, ratings: {} }
+  const result = await practiceInterview(full, state, 0, '每次执行前检查。', 8,
+    [{ role: 'ai', content: '先说清时机。\n\n**请重新回答这道题，可以沿用刚才的表述。**\n\n你选择了哪个向量数据库？' }],
+    async (_phase, context) => {
+      assert.equal(context.originalQuestion, '请设计一个带权限校验的工具调度器。')
+      assert.equal(context.originalAnswer, '我想先跳过。')
+      assert.doesNotMatch(JSON.stringify(context.previousTurns), /向量数据库/)
+      return { action: 'rehearse', reflection: '检查时机已经清楚。' }
+    }, new AbortController().signal, () => {}, () => {})
+  assert.match(result.text, /说清检查的时机和越权后的处理/)
+  assert.doesNotMatch(result.text, /向量数据库|请设计一个/)
+})
+
+test('a complete first answer passes immediately with exact evidence and off-topic or partial answers stay in practice', () => {
+  const { readInterviewCoachTurn, InterviewReplyError } = require('../server/dist/interviewCoach')
+  const state = { stage: 'drill', issues: [{ id: 'issue-1', dimension: 'logic', criterion: '顺着处理流程说清负责的人。' }], asked: [], drills: 0, ratings: {} }
+  const answer = '达到上限后，停止 Reflect。\n涉及权限的任务交由管理员审批。'
+  const modelReply = { action: 'ready', reflection: '你已说明触发条件和处理人。',
+    rating: { grades: { consistency: 2, logic: 2, expression: 2, relevance: 2 }, quote: '达到上限后,停止Reflect。' } }
+  const rated = readInterviewCoachTurn(modelReply, state, 0, answer, 7)
+  assert.equal(rated.ready, true)
+  assert.equal(rated.state.stage, 'ready')
+  assert.doesNotMatch(rated.text, /接着刚才的回答|重新回答/)
+  assert.equal(rated.state.ratings['issue-1'].quote, '达到上限后，停止 Reflect。')
+  const partial = readInterviewCoachTurn({ ...modelReply, rating: { ...modelReply.rating, grades: { ...modelReply.rating.grades, relevance: 0 } } },
+    state, 0, answer, 8)
+  assert.equal(partial.ready, false)
+  assert.deepEqual(partial.state.ratings, {})
+  assert.throws(() => readInterviewCoachTurn({ ...modelReply, rating: { ...modelReply.rating, quote: '达到第5次上限后，停止 Reflect。' } },
+    state, 0, answer, 9), InterviewReplyError)
+})
+
+test('availability accepts duration and weekly days, asks about timely arrival, and honors the next-item request', async t => {
+  const full = source()
+  full.selected_task_id = null
+  full.context.job_description = '实习5个月，每周至少到岗4天。'
+  full.context.requirements = ['实习5个月，每周至少到岗4天']
+  const baseline = { consistency: 1, logic: 1, expression: 1, relevance: 1 }
+  const availability = { dimension: 'relevance', label: '实习时长与届别口径', observation: '请补充具体起止月份。',
+    question: '你的实习具体起止月份是什么？', hint: '说清起止月份。', criterion: '给出实习起止月份、每周到岗天数。',
+    questionId: 'q1', conflict: false, anchors: [{ index: 1, quote: '我主要看日活。' }], baseline }
+  let modelPracticeCalls = 0
+  const f = await fixture(t, async () => full, undefined, async ({ phase }) => {
+    if (phase !== 'diagnosis') {
+      modelPracticeCalls++
+      return { action: 'probe', question: availability.question, reflection: '还要说明起止月份。' }
+    }
+    return { issues: [availability, { ...availability, dimension: 'logic', label: '统一比较条件', observation: '先说明比较周期。',
+      question: '你会比较哪一天的留存？', hint: '从首次使用之后算起。', criterion: '说明比较周期。',
+      questionId: 'q3', anchors: [{ index: 5, quote: '我会比较不同渠道的留存。' }] }] }
+  })
+  const user = await f.client()
+  const create = await user('/interview/import', { sessionId: input.sessionId, revision: input.revision })
+  const { data: { sessionUuid: uuid } } = await create.json()
+  const stream = async fields => (await user('/chat/call', { session_uuid: uuid, ...fields })).text()
+  const get = async () => (await user('/chat/getMessage?session_uuid=' + uuid)).json()
+  const send = async content => {
+    assert.equal((await user('/chat/addMessage', { session_uuid: uuid, role: 'user', content })).status, 201)
+    return stream({ userMessage: content })
+  }
+  assert.match(await stream({ studyAction: 'diagnose', userMessage: '' }), /及时到岗/)
+  const reply = await send('2028毕业，目前研1\n可实习六个月每周到岗五天')
+  assert.match(reply, /六个月.*五天.*及时到岗/s)
+  assert.doesNotMatch(reply, /起止月份/)
+  const next = await send('好的下一个')
+  assert.match(next, /先跳过.*比较哪一天的留存/s)
+  const { study } = await get()
+  assert.equal(modelPracticeCalls, 0)
+  assert.equal(study.index, 1)
+  assert.equal(study.steps[0].skipped, true)
+  assert.equal(study.score.current, study.score.initial)
+  assert.equal(study.pendingAnswer, undefined)
+})
+
+test('an explicit arrival deadline remains relevant and a short confirmation is enough', () => {
+  const { respondToInterviewControl } = require('../server/dist/interviewCoach')
+  const full = source()
+  full.context.job_description = '希望12月1日前到岗，连续实习五个月。'
+  const state = { stage: 'drill', issues: [{ id: 'issue-1', label: '确认实习安排', criterion: '到岗' }], asked: [], drills: 0, ratings: {} }
+  const followup = respondToInterviewControl(full, state, 0, '我可以连续实习半年、每周到岗五天。', 1, [])
+  assert.match(followup.text, /你能在12月1日前到岗吗/)
+  const latest = [{ role: 'ai', content: followup.text }]
+  const later = respondToInterviewControl(full, followup.state, 0, '我12月8日才能到岗。', 2, latest)
+  assert.equal(later.ready, false)
+  assert.match(later.text, /已记下你给出的到岗时间/)
+  const confirmed = respondToInterviewControl(full, followup.state, 0, '可以。', 2, latest)
+  assert.equal(confirmed.ready, true)
+  assert.deepEqual(confirmed.state.ratings, {})
+  full.context.job_description = '连续实习五个月。'
+  const oldTurn = respondToInterviewControl(full, state, 0, '“2026年11月至5月”，并确认这六个月每周到岗五天。', 3,
+    [{ role: 'ai', content: '请说明具体起止月份。' }])
+  assert.match(oldTurn.text, /实习时长六个月.*每周到岗五天.*及时到岗/s)
+  assert.doesNotMatch(oldTurn.text, /实习时长11月/)
+})
 
 test('verified import creates one native chat, scopes tutor context, and preserves the source snapshot', async t => {
   let available = source()

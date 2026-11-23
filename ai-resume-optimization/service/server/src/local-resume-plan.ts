@@ -27,28 +27,34 @@ export function localResumePlanningInstruction(): string {
   const { analysisItems, factGaps } = resumeOptimizationEmptyExample('');
   return [resumeEditorialInstruction,
     `analysisItems 必须包含示例中的八个维度，每项严格为 dimension, status, summary, evidence。状态为 ${AI_RESUME_ANALYSIS_STATUSES.join(', ')}；NOT_EVALUATED 的 evidence 为空，其余引用输入事实。`,
-    `factGaps 每项为 factGapId, category, description, relatedBlockId, jobFocus。category 为 ${AI_RESUME_FACT_GAP_CATEGORIES.join(', ')}。jobFocus 含 jdQuote（JD 逐字原句）、ruleIds（从 selectedRuleIds 选出具体适用规则，无适用规则时为空）、question（让用户回忆的第一个简短问题）。`,
+    `factGaps 每项为 factGapId, category, description, relatedBlockId, jobFocus。category 为 ${AI_RESUME_FACT_GAP_CATEGORIES.join(', ')}。jobFocus 含 jdQuote（JD 逐字原句）、ruleIds（仅用 jobWiki 中该原句对应的规则，无适用规则时为空）、question（让用户回忆的第一个简短问题）。`,
     '只列影响 JD 关键工作且在现有事实中确实缺少的证据。每项优先绑定具体项目或经历的块 ID，请用户回忆那段经历中的一个动作或交付物。有了产物再核实本人具体写了什么、改了哪里。仅在无法定位经历时 relatedBlockId 为 null。禁止把格式问题、通用 STAR 信息或与 JD 无关的数字当作待补充事项。',
     'analysisItems 和 factGaps 遵循下列空示例的字段和枚举。optimizationPlan 必须覆盖每个 editingUnits 一次，不设最低改写数。',
     JSON.stringify({ optimizationPlan: [], analysisItems, factGaps }),
   ].join('\n');
 }
 
-export function parseLocalResumePlan(content: string, document: AiResumeDocument) {
+export function inspectLocalResumePlan(content: string, document: AiResumeDocument) {
   let value: Record<string, unknown>;
   try { value = JSON.parse(content) as Record<string, unknown>; }
-  catch { throw new SceneExecutionError('PROVIDER_MALFORMED_RESPONSE', 'invalid resume planning JSON', 502); }
+  catch { return undefined; }
   if (!value || Array.isArray(value) || Object.keys(value).length !== 3
     || !['optimizationPlan', 'analysisItems', 'factGaps'].every(key => Object.hasOwn(value, key))
     || !Array.isArray(value.optimizationPlan)
     || !Array.isArray(value.analysisItems) || !Array.isArray(value.factGaps) || value.factGaps.length > 100) {
-    throw new SceneExecutionError('PROVIDER_MALFORMED_RESPONSE', 'invalid resume planning shape or incomplete coverage', 502);
+    return undefined;
   }
   const plans = parseResumeEditorialPlans(value.optimizationPlan, document);
-  if (plans.size !== resumeEditingUnits(document).length || value.optimizationPlan.length !== plans.size) {
+  return { plans, analysisItems: value.analysisItems, factGaps: value.factGaps, suppliedUnits: value.optimizationPlan.length };
+}
+
+export function parseLocalResumePlan(content: string, document: AiResumeDocument) {
+  const result = inspectLocalResumePlan(content, document);
+  if (!result) throw new SceneExecutionError('PROVIDER_MALFORMED_RESPONSE', 'invalid resume planning shape', 502);
+  if (result.plans.size !== resumeEditingUnits(document).length || result.suppliedUnits !== result.plans.size) {
     throw new SceneExecutionError('RESUME_REVIEW_INCOMPLETE', 'editorial plan did not cover all source units', 502);
   }
-  return { plans, analysisItems: value.analysisItems, factGaps: value.factGaps };
+  return result;
 }
 
 export function parseResumeEditorialPlans(value: unknown, document: AiResumeDocument): Map<string, ResumeEditorialPlan> {

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { GrowthRequestError } from './growthWorkspace'
 import type { LearningStorage } from './storage'
 import { interviewSteps, interviewStepOpening } from './interviewGuide'
+import { interviewCoachOpening, nextInterviewIssue } from './interviewCoach'
 
 const importSchema = z.object({
   sessionId: z.string().regex(/^sess_[a-f0-9]{32}$/),
@@ -40,7 +41,7 @@ interface InterviewEvidence {
 export interface InterviewHandoff {
   selected_task_id: string | null
   source: { session_id: string; report_revision: string; created_at?: string | null }
-  context: { role: string; company: string; requirements: string[]; assessment_limits: string[] }
+  context: { role: string; company: string; job_description?: string; requirements: string[]; assessment_limits: string[] }
   coverage: { planned: number; answered: number }
   report?: {
     planned_questions: unknown[]
@@ -56,7 +57,7 @@ export interface InterviewHandoff {
   }
   tasks: InterviewTask[]
   evidence: InterviewEvidence[]
-  transcript: { source_index: number; role: 'assistant' | 'user'; text: string }[]
+  transcript: { source_index: number; question_id?: string | null; role: 'assistant' | 'user'; text: string }[]
 }
 export type InterviewSource = (input: ImportRequest, authCookies: string) => Promise<unknown>
 
@@ -166,15 +167,19 @@ export function createInterviewLearningRouter(storage: LearningStorage, loadSour
     ensureIdle(session.uuid)
     const guide = storage.interviewLearning(res.locals.owner, session.uuid)
     if (!guide) throw new GrowthRequestError(404, '面试学习资料不存在。')
-    const steps = interviewSteps(guide.snapshot)
+    const steps = guide.coach?.issues ?? interviewSteps(guide.snapshot)
     const step = steps[guide.stepIndex]
     if (!step || req.body?.stepId !== step.id || req.body?.startId !== guide.startId) {
       throw new GrowthRequestError(409, '学习进度已更新，请查看当前步骤。')
     }
-    if (!guide.feedbackId || req.body.feedbackId !== guide.feedbackId) {
+    if (!guide.feedbackId || req.body.feedbackId !== guide.feedbackId || (guide.coach && guide.coach.stage !== 'ready')) {
       throw new GrowthRequestError(409, '先完成本步的小练习，收到反馈后再继续。')
     }
-    if (!storage.advanceInterview(session, guide.stepIndex + 1, interviewStepOpening(steps[guide.stepIndex + 1]), guide.startId, guide.feedbackId)) {
+    const nextIndex = guide.stepIndex + 1
+    const coach = guide.coach && nextInterviewIssue(guide.coach, nextIndex)
+    const opening = coach ? interviewCoachOpening(coach.issues[nextIndex], guide.snapshot, Boolean(coach.skipped?.length))
+      : interviewStepOpening(interviewSteps(guide.snapshot)[nextIndex])
+    if (!storage.advanceInterview(session, nextIndex, opening, guide.startId, guide.feedbackId, coach)) {
       throw new GrowthRequestError(409, '对话已更新，请查看最新练习反馈。')
     }
     res.json({ data: { ok: true } })

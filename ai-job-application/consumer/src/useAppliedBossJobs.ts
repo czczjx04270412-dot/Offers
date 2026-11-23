@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { bridge } from './bridge'
-import { greetingOwner, greetingSentEvent } from './greetings'
+import { greetingOwner, greetingSentEvent, type GreetingSentDetail } from './greetings'
 
 interface AppliedSnapshot {
   accountId?: string
@@ -10,6 +10,8 @@ interface AppliedSnapshot {
 }
 
 const empty = new Set<string>()
+const validJobId = (id: unknown): id is string => typeof id === 'string' && /^[\w-]{1,100}$/.test(id)
+const bossResultKey = (id: string) => `boss:/job_detail/${id}.html`
 
 export function useAppliedBossJobs(enabled: boolean) {
   const owner = enabled ? greetingOwner() : ''
@@ -23,19 +25,29 @@ export function useAppliedBossJobs(enabled: boolean) {
       const version = ++request
       try {
         const snapshot = await bridge<AppliedSnapshot>('READ_BOSS_APPLICATIONS', { forResults: true, userId: owner, force, cachedOnly })
-        if (!current || version !== request || greetingOwner() !== owner) return
-        // Older extensions return the full confirmed delivery snapshot.
-        const delivered = snapshot.jobIds ?? snapshot.records?.filter(row =>
-          row.status === 'applied' && row.evidence === 'boss-deliver-list').map(row => row.jobId) ?? []
-        const ids = snapshot.accountId ? [...delivered, ...(snapshot.greetingJobIds || [])] : []
-        setResult({ owner, keys: new Set(ids.filter(id => typeof id === 'string' && /^[\w-]{1,100}$/.test(id)).map(id => `boss:/job_detail/${id}.html`)) })
-      } catch {
-        if (current && version === request) setResult({ owner, keys: empty })
-      }
+        if (current && version === request && greetingOwner() === owner && snapshot.accountId) {
+          // Older extensions return the full confirmed delivery snapshot.
+          const delivered = snapshot.jobIds ?? snapshot.records?.filter(row =>
+            row.status === 'applied' && row.evidence === 'boss-deliver-list').map(row => row.jobId) ?? []
+          const ids = [...delivered, ...(snapshot.greetingJobIds || [])]
+          setResult({ owner, keys: new Set(ids.filter(validJobId).map(bossResultKey)) })
+        }
+      } catch { /* A read failure provides no new evidence about prior confirmations. */ }
+      return current && version === request
     }
     const onFocus = () => { void read(true) }
-    const onSent = () => { void read(false, true) }
-    queueMicrotask(() => { void read(false) })
+    const onSent = (event: Event) => {
+      const { detail } = event as CustomEvent<GreetingSentDetail>
+      if (detail?.ownerId === owner && greetingOwner() === owner && validJobId(detail.jobId)) {
+        const key = bossResultKey(detail.jobId)
+        setResult(previous => ({ owner, keys: new Set([...(previous.owner === owner ? previous.keys : empty), key]) }))
+      }
+      void read(false, true)
+    }
+    queueMicrotask(async () => {
+      if (!current || request !== 0) return
+      if (await read(false, true)) void read(false)
+    })
     window.addEventListener('focus', onFocus)
     window.addEventListener(greetingSentEvent, onSent)
     return () => {

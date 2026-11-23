@@ -15,6 +15,30 @@
 .studyDetails { display: grid; gap: 8px; margin-top: 6px; }
 .studyDetails ul { padding-left: 20px; margin: 0; }
 .studyDetails p { white-space: pre-wrap; margin: 4px 0; }
+.studyScore {
+  position: absolute;
+  top: 10px;
+  left: 16px;
+  z-index: 3;
+  width: min(170px, 24%);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.studyScore > :first-child, .studyScore > :nth-child(3) { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+.studyScore summary { cursor: pointer; width: fit-content; margin-top: 2px; }
+.studyScoreDetails {
+  position: absolute;
+  box-sizing: border-box;
+  width: 205px;
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-color);
+}
+.studyScoreDetails p { margin: 0 0 8px; }
+.studyScoreDetails dl, .studyScoreDetails dd { margin: 0; }
+.studyScoreDetails dl > div { display: flex; justify-content: space-between; padding-block: 2px; }
+.studyStatus { color: var(--text-secondary); font-size: 14px; margin: 0 0 5px; }
 .nextStep {
   border: 1px solid var(--border-color);
   border-radius: 16px;
@@ -29,6 +53,7 @@
   .container.studyPage { flex: 1; min-height: 0; height: auto; }
   .top .chatConversation.guidedConversation { --message-left: 38px; --message-width: calc(100% - 50px); }
   .studyContext { align-self: flex-end; width: calc(100% - 56px); margin-right: 12px; box-sizing: border-box; }
+  .studyScore { position: relative; top: auto; left: auto; align-self: flex-start; width: min(170px, calc(100% - 56px)); margin: 0 0 8px 44px; }
 }
 .container {
   width: 84%;

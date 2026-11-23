@@ -7,23 +7,35 @@ import type { LearningStorage } from './storage'
 import { invokeCareerModel, type InvokeCareer, type InvokeCareerParams } from './careerModel'
 import { createCareerRuntime, type CareerMutation } from './careerRuntime'
 import { CareerError, logCareerError, type CareerErrorCode } from './careerErrors'
+import { checkCareerNumbers } from './careerNumbers'
 import { MetricClarification, readCareerStart, readCareerTurn } from './careerReply'
 import { careerExperienceIssue, onlyExperienceDenials } from './careerExperience'
-import { closingPrompt } from './careerCompatibility'
-import { advance, careerInterviewContext, nextQuestion, prdContribution, prdDocument, topicOf } from './careerTopic'
-import { readDirectionPlan, readDirectionSuggestions, resumeDirections, stageGeneralReview } from './careerGeneral'
+import { endOfReview, updateFinalAssessment, useConfirmedResumeForFinal } from './careerCompatibility'
+import { advance, careerInterviewContext, directionFollowupCount, maxDirectionFollowups, nextQuestion, prdContribution, prdDocument, scopeVersion, topicOf } from './careerTopic'
+import { readDirectionPlan, readDirectionSuggestions, recoverAgentDirectionReview, resumeDirections, stageGeneralReview } from './careerGeneral'
+import { recordDirectionScore } from './careerScoreReceipt'
+import { careerReviewStage, isExperienceStage, productStages, resumeReviewStages, sectionReviewAgenda } from './careerProduct'
 import { resolveProviderConfig, getModelByMode } from './utils/aiProvider'
-import type { CareerAssessment, CareerFactGap, CareerMessage, CareerRequirement, CareerResume, CareerRoleRule, CareerScore, CareerTarget, CareerTask, LoadCareerGuidance } from './career-types'
+import type { CareerAssessment, CareerFactGap, CareerMessage, CareerRequirement, CareerResume, CareerScore, CareerTarget, CareerTask, LoadCareerGuidance, LoadCareerJobWiki } from './career-types'
 
 const text = (max = 10000) => z.string().trim().min(1).max(max)
 const assessmentSchema = z.object({ status: z.enum(['MATCHED', 'PARTIAL', 'NOT_SHOWN', 'MISMATCH']), reason: text(2000), evidence: z.array(z.object({ blockId: text(200), quote: text(10000) })).max(8) })
+const directionAssessmentSchema = assessmentSchema.extend({ proof: z.array(z.number().int().nonnegative()).max(5).optional().catch(undefined) })
 const reassessmentEnvelope = z.object({ assessments: z.array(z.unknown()) })
 const reassessmentRow = z.object({ requirementId: text(200), assessment: z.unknown() })
 const verdictSchema = z.object({ verdicts: z.array(z.object({ id: text(200), accepted: z.boolean(), reason: text(800) })) })
-type EvidenceCheck = { id: string; kind: 'question' | 'claim' | 'match'; goal: string; text: string; evidence: string[]; asked?: string[] }
+const missingEvidenceReview = '缺少该项核对结果'
+
+type EvidenceCheck = { id: string; kind: 'question' | 'claim' | 'match' | 'direction_match' | 'direction_full' | 'keep' | 'product_draft' | 'direction_draft'; goal: string; text: string; evidence: string[]; asked?: string[]; blockText?: string; rules?: CareerTask['roleRules']; hint?: string; criteria?: { standard: string; quote: string }[]; previous?: { status: CareerAssessment['status']; evidence: string[]; stillPresent: boolean } }
 const requirementSchema = z.object({ id: text(200), label: text(1000), category: z.enum(['HARD', 'SKILL', 'EXPERIENCE', 'SOFT']), priority: z.enum(['REQUIRED', 'PREFERRED']), jdEvidence: text(10000), before: assessmentSchema, after: z.unknown().optional() })
 const targetSchema = z.object({ blockId: text(200), section: z.enum(['education', 'experience', 'projects', 'skills', 'selfEvaluation', 'custom']), itemId: text(200).optional(), customSectionId: text(200).optional(), text: z.string().max(50000) })
 const mutationSchema = z.object({ revision: z.number().int().nonnegative(), requestId: text(100) })
+const { nextGeneralGap } = require('@knowvia/agent-learning/career-agenda') as typeof import('../src/lib/career-agenda.mjs')
+const { resumeBodyLimits, resumeLayoutIssue } = require('@knowvia/ai-resume-optimization/layout') as typeof import('../../ai-resume-optimization/src/lib/resume-layout.mjs')
+const layoutSchema = z.object({ pages: z.union([z.literal(1), z.literal(2)]), extraChars: z.number().int().min(0).max(180) })
+function bodyLimits(task: CareerTask) {
+  return task.layout ? resumeBodyLimits(task.layout, task.document.sections.flatMap((section: any) => section.blocks)) : {}
+}
 const modeSchema = z.union([z.literal(0), z.literal(1)]).default(0)
 function fail(message: string, status = 400, code: CareerErrorCode = 'invalid_request'): never { throw new CareerError(status, message, code) }
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -94,27 +106,24 @@ function validateAssessment(assessment: CareerAssessment, available: ReturnType<
   if (issue) fail(issue, 400, 'unverified_claim')
 }
 
-interface ScoreRepair {
-  requirements: CareerRequirement[]
-  correction: {
-    issues: { requirementId: string; reason: string }[]
-    snippets: { blockId: string; quote: string; newlyConfirmed: boolean }[]
-  }
+type ScoreCorrection = {
+  issues: { requirementId: string; reason: string }[]
+  snippets: { blockId: string; quote: string; newlyConfirmed: boolean }[]
 }
 function isNewConfirmedQuote(task: CareerTask, blockId: string, quote: string) {
   return task.changes.some(change => change.blockId === blockId && change.evidence.length > 0 && change.after.includes(quote) && !change.before.includes(quote))
 }
+const assessmentRank = { MATCHED: 2, PARTIAL: 1, NOT_SHOWN: 0, MISMATCH: 0 }
 function reassessmentIssue(task: CareerTask, requirement: CareerRequirement, assessment: CareerAssessment, available: ReturnType<typeof blocks>) {
   const issue = evidenceIssue(assessment, available)
   if (issue) return issue
   if (requirement.category === 'HARD' && requirement.priority === 'REQUIRED' && requirement.before.status === 'MISMATCH' && assessment.status !== 'MISMATCH') return '硬性不符不能通过润色消除'
   if (task.jobFocused && assessment.status === 'MATCHED' && /(?:撰写|编写|修改|起草|产出|write|author)/iu.test(requirement.jdEvidence)
     && prdDocument.test(requirement.label) && !assessment.evidence.some(item => prdContribution(item.quote))) return 'PRD 匹配需引用实际撰写或修改的依据'
-  const rank = { MATCHED: 2, PARTIAL: 1, NOT_SHOWN: 0, MISMATCH: 0 }
-  if (rank[assessment.status] > Math.max(rank[requirement.before.status], rank[requirement.after.status]) && !assessment.evidence.some(item => isNewConfirmedQuote(task, item.blockId, item.quote))) return '新增匹配判断缺少新确认的经历依据'
+  if (assessmentRank[assessment.status] > Math.max(assessmentRank[requirement.before.status], assessmentRank[requirement.after.status]) && !assessment.evidence.some(item => isNewConfirmedQuote(task, item.blockId, item.quote))) return '新增匹配判断缺少新确认的经历依据'
 }
 function repairSnippets(task: CareerTask, requirements: CareerRequirement[], available: ReturnType<typeof blocks>, quotedBlockIds: Set<string>) {
-  const snippets: ScoreRepair['correction']['snippets'] = []
+  const snippets: ScoreCorrection['snippets'] = []
   const add = (blockId: string, quote: string) => {
     if (!quote || snippets.some(item => item.blockId === blockId && item.quote === quote)) return
     snippets.push({ blockId, quote, newlyConfirmed: isNewConfirmedQuote(task, blockId, quote) })
@@ -148,7 +157,7 @@ function repairSnippets(task: CareerTask, requirements: CareerRequirement[], ava
 export function careerScore(requirements: CareerRequirement[]): CareerScore {
   let points = 0, weights = 0
   for (const item of requirements) {
-    const weight = item.priority === 'REQUIRED' ? 2 : 1
+    const weight = item.weight ?? (item.priority === 'REQUIRED' ? 2 : 1)
     weights += weight
     points += weight * (item.after.status === 'MATCHED' ? 1 : item.after.status === 'PARTIAL' ? .5 : 0)
   }
@@ -199,42 +208,12 @@ function invalidateFinal(task: CareerTask) {
   delete task.finalResume; delete task.finalResumeVersion; delete task.finalizedAt; delete task.finalSelectionVersion
   delete task.finalBudget; delete task.finalAssessment
 }
-const { compactCareerResume, formatEvidenceText } = require('@knowvia/ai-resume-optimization/selection') as typeof import('../../ai-resume-optimization/src/lib/resume-selection.mjs')
-function updateFinalAssessment(task: CareerTask) {
-  if (!task.finalResume || task.general) return
-  const available = blocks({ ...task, currentResume: task.finalResume })
-  const formatted = new Map(available.map(block => [block.blockId, [block.title, block.subtitle, block.dateRange, block.body]
-    .filter((field): field is string => !!field).map(formatEvidenceText)]))
-  const survives = (item: CareerAssessment['evidence'][number]) => {
-    const needle = formatEvidenceText(item.quote)
-    return !!needle && formatted.get(item.blockId)?.some(field => field.includes(needle))
-  }
-  const requirements: CareerRequirement[] = task.requirements.map(row => {
-    const evidence = row.after.evidence.filter(survives)
-    if (evidence.length === row.after.evidence.length) return row
-    if (row.after.status === row.before.status && row.before.evidence.length && row.before.evidence.every(survives)) {
-      return { ...row, after: row.before }
-    }
-    // Title-only citations do not independently demonstrate work or skills.
-    const substantive = evidence.filter(item => {
-      const block = available.find(row => row.blockId === item.blockId)
-      return block?.body && formatEvidenceText(block.body).includes(formatEvidenceText(item.quote))
-    })
-    return { ...row, after: substantive.length && ['MATCHED', 'PARTIAL'].includes(row.after.status)
-      ? { status: 'PARTIAL', evidence: substantive, reason: '下载稿保留了部分相关依据。' }
-      : { status: 'NOT_SHOWN', evidence: [], reason: '下载稿未保留足够的岗位依据。' } }
-  })
-  task.finalAssessment = { requirements, score: careerScore(requirements) }
-}
-function finalize(task: CareerTask, budget?: number) {
+function finalize(task: CareerTask) {
   if (task.drafts.some(draft => draft.status === 'pending')) fail('请先确认当前草稿，再生成最新简历', 409, 'user_action')
   if (task.status !== 'closing' || task.question) fail('请先完成或跳过当前问题，再结束补充', 409, 'user_action')
-  task.finalResume = compactCareerResume(task, task.currentResume, budget)
-  task.finalSelectionVersion = 2
-  task.finalBudget = budget
   task.finalResumeVersion = task.resumeVersion
   task.finalizedAt = now()
-  updateFinalAssessment(task)
+  useConfirmedResumeForFinal(task)
   task.status = 'completed'
 }
 function addLearning(task: CareerTask, requirementId: string) {
@@ -254,7 +233,7 @@ function addLearning(task: CareerTask, requirementId: string) {
   task.learning.push({ id: randomUUID(), requirementId, title: `练习：${label}`, exercise: `${startingPoint}\n\n${exercise}\n\n请保留过程和证据，完成后可回来补充简历。` })
 }
 function createTask(body: unknown): CareerTask {
-  const snapshot = z.object({ resume: z.unknown(), document: z.unknown(), targets: z.array(targetSchema).min(1).max(200) })
+  const snapshot = z.object({ layout: layoutSchema.optional(), resume: z.unknown(), document: z.unknown(), targets: z.array(targetSchema).min(1).max(200) })
   const input = parse(z.union([
     snapshot.extend({ mode: z.literal('general') }),
     snapshot.extend({ mode: z.undefined(), originalResume: z.unknown().optional(), originalDocument: z.unknown().optional(), guidedAgenda: z.boolean().optional(), jobDescription: text(100000), requirements: z.array(requirementSchema).min(1).max(40), questions: z.array(z.unknown()).max(100).optional(), factGaps: z.array(z.unknown()).max(100).optional(), jobFocused: z.boolean().optional() }),
@@ -278,10 +257,10 @@ function createTask(body: unknown): CareerTask {
   if (input.mode === 'general') {
     const timestamp = now()
     const score = careerScore([])
-    return { id: randomUUID(), revision: 0, resumeVersion: 0, sourceKey: hash([resume, 'general-resume-v1']),
+    return { id: randomUUID(), revision: 0, resumeVersion: 0, sourceKey: hash(input.layout ? [resume, 'general-resume-wiki-v1', input.layout] : [resume, 'general-resume-wiki-v1']),
       title: (typeof resume.title === 'string' && resume.title.trim().slice(0, 100)) || '通用简历优化',
       createdAt: timestamp, updatedAt: timestamp, status: 'interviewing', originalResume: clone(resume), currentResume: clone(resume),
-      document, targets, jobDescription: '', requirements: [], originalScore: score, score, reassessment: 'current',
+      document, targets, layout: input.layout, jobDescription: '', requirements: [], originalScore: score, score, reassessment: 'current',
       messages: [], question: null, facts: [], drafts: [], changes: [], learning: [], completedRequirementIds: [], skippedRequirementIds: [],
       factGaps: [], guidedAgenda: true, general: { suggestions: [] } }
   }
@@ -305,12 +284,13 @@ function createTask(body: unknown): CareerTask {
   })
   const timestamp = now()
   const originalScore = careerScore(requirements.map(item => ({ ...item, after: item.before })))
-  const source = input.guidedAgenda ? [resume, originalResume, input.jobDescription, 'guided-v1'] : input.jobFocused ? [resume, input.jobDescription, 'role-first-v1'] : [resume, input.jobDescription]
-  const task: CareerTask = { id: randomUUID(), revision: 0, resumeVersion: 0, sourceKey: hash(source), title: input.jobDescription.split('\n')[0].slice(0, 60), createdAt: timestamp, updatedAt: timestamp, status: 'interviewing', originalResume: clone(originalResume), currentResume: clone(resume), document, targets, jobDescription: input.jobDescription, requirements, originalScore, score: careerScore(requirements), reassessment: 'current', messages: [], question: null, facts: [], drafts: [], changes: [], learning: [], completedRequirementIds: [], skippedRequirementIds: [], factGaps: normalizeFactGaps(input, targets), ...(input.jobFocused ? { jobFocused: true } : {}), ...(input.guidedAgenda ? { guidedAgenda: true } : {}) }
+  const source = input.guidedAgenda ? [resume, originalResume, input.jobDescription, input.jobFocused ? 'guided-wiki-v1' : 'guided-v1']
+    : input.jobFocused ? [resume, input.jobDescription, 'role-first-wiki-v1'] : [resume, input.jobDescription]
+  const task: CareerTask = { id: randomUUID(), revision: 0, resumeVersion: 0, sourceKey: hash(input.layout ? [...source, input.layout] : source), layout: input.layout, title: input.jobDescription.split('\n')[0].slice(0, 60), createdAt: timestamp, updatedAt: timestamp, status: 'interviewing', originalResume: clone(originalResume), currentResume: clone(resume), document, targets, jobDescription: input.jobDescription, requirements, originalScore, score: careerScore(requirements), reassessment: 'current', messages: [], question: null, facts: [], drafts: [], changes: [], learning: [], completedRequirementIds: [], skippedRequirementIds: [], factGaps: normalizeFactGaps(input, targets), ...(input.jobFocused ? { jobFocused: true } : {}), ...(input.guidedAgenda ? { guidedAgenda: true } : {}) }
   return task
 }
 
-export function createCareerRouter(storage: LearningStorage, modelOf: (owner: string) => { provider: string; model?: string; apiKey: string } | undefined, invokeCareer: InvokeCareer = invokeCareerModel, loadRoleRules?: (jd: string) => Promise<CareerRoleRule[]>, loadGuidance?: LoadCareerGuidance) {
+export function createCareerRouter(storage: LearningStorage, modelOf: (owner: string) => { provider: string; model?: string; apiKey: string } | undefined, invokeCareer: InvokeCareer = invokeCareerModel, loadRoleRules?: LoadCareerJobWiki, loadGuidance?: LoadCareerGuidance) {
   const router = express.Router()
   router.use((_req, res, next) => { res.locals.career = true; next() })
   const runtime = createCareerRuntime(storage)
@@ -322,7 +302,16 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     try {
       const candidate = createTask(req.body), owner = ownerOf(res)
       const found = storage.careerBySource(owner, candidate.sourceKey)
-      if (!found && candidate.jobFocused && loadRoleRules) candidate.roleRules = await loadRoleRules(candidate.jobDescription)
+      if (!found && candidate.jobFocused && loadRoleRules) {
+        const quotes = [...new Set([...candidate.requirements.filter(item => item.category !== 'HARD').map(item => item.jdEvidence),
+          ...candidate.factGaps.flatMap(gap => gap.jobFocus ? [gap.jobFocus.jdQuote] : [])])]
+        const wiki = await loadRoleRules(candidate.jobDescription, quotes)
+        if (Array.isArray(wiki)) candidate.roleRules = wiki
+        else if (wiki) {
+          candidate.roleRules = wiki.ruleCards
+          candidate.jobWiki = { revision: wiki.revision, jobScopes: wiki.jobScopes }
+        } else fail('岗位知识规则暂时无法读取，请重试', 503, 'provider')
+      }
       const existing = found ?? storage.careerBySource(owner, candidate.sourceKey)
       if (existing) {
         const additions = candidate.factGaps.filter(gap => !(existing.factGaps || []).some(previous => previous.id === gap.id ||
@@ -348,21 +337,21 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
   })
   router.get('/tasks/:id', (req, res, next) => { try { res.json({ data: taskOf(req, res) }) } catch (error) { next(error) } })
   async function model(task: CareerTask, owner: string, phase: InvokeCareerParams['phase'], signal: AbortSignal, mode: 0 | 1,
-    options: { context?: Record<string, unknown>; verification?: EvidenceCheck[]; scoreRepair?: ScoreRepair; correction?: Record<string, unknown>; onContent?: (text: string) => void } = {}) {
+    options: { context?: Record<string, unknown>; verification?: EvidenceCheck[]; correction?: Record<string, unknown>; onContent?: (text: string) => void } = {}) {
     signal.throwIfAborted()
     const config = modelOf(owner)
     const provider = config && resolveProviderConfig(config.provider)
     if (!config || !provider) return fail('请先在学习助手中配置模型密钥', 409, 'configuration')
-    const context = options.context ?? (options.verification ? { checks: options.verification } : options.scoreRepair ? { ...options.scoreRepair } : phase === 'reassess'
-      ? { jobDescription: task.jobDescription, requirements: task.requirements, originalScore: task.originalScore, score: task.score, blocks: blocks(task),
-        changes: task.changes.map(({ blockId, draftId, evidence }) => ({ blockId, draftId, evidence })) }
-      : careerInterviewContext(task, blocks(task)))
+    const context = options.context ?? (options.verification ? { checks: options.verification } : careerInterviewContext(task, blocks(task)))
+    const layout = task.layout && (phase === 'plan_direction' || phase === 'turn' || phase === 'closing')
+      ? { layout: { pages: task.layout.pages, maxPages: 2, maxBodyChars: bodyLimits(task) } } : {}
+    const jobWiki = phase === 'reassess' && task.jobWiki ? { jobWiki: task.jobWiki, roleRules: task.roleRules } : {}
     try {
       return await invokeCareer({ config: { provider, apiKey: config.apiKey, modelName: mode === 1 ? getModelByMode(provider, mode) : config.model || getModelByMode(provider, mode) }, mode, phase,
-        context: options.correction ? { ...context, correction: options.correction } : context, signal, onContent: options.onContent })
+        context: { ...context, ...jobWiki, ...layout, ...(options.correction && { correction: options.correction }) }, signal, onContent: options.onContent })
     } catch (error) {
       if (signal.aborted) throw new CareerError(502, '生成已停止', 'stopped')
-      if (phase === 'reassess' && error instanceof SyntaxError) return null
+      if ((phase === 'reassess' || phase === 'rate_direction') && error instanceof SyntaxError) return null
       if (error instanceof SyntaxError) throw new CareerError(502, '模型回复不是有效 JSON', 'invalid_output')
       const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : undefined
       if (status === 401 || status === 403) throw new CareerError(409, '模型服务拒绝了当前凭据', 'configuration')
@@ -377,7 +366,7 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     return new Map(unique.flatMap(check => {
       const results = verdicts.success ? verdicts.data.verdicts.filter(item => item.id === check.id) : []
       if (results.length === 1 && results[0].accepted) return []
-      return [[check.id, results.length === 1 ? results[0].reason : '缺少该项核对结果'] as const]
+      return [[check.id, results.length === 1 ? results[0].reason : missingEvidenceReview] as const]
     }))
   }
 
@@ -404,9 +393,12 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     }
   }
   const mutate = (path: string, operation: CareerMutation) => runtime.register(router, path, operation)
+  const continuation = (task: CareerTask) => task.question?.text || endOfReview(task)
   const reviewBlocks = (task: CareerTask) => {
     const eligible = new Set(task.targets.filter(target => ['projects', 'experience', 'custom', 'selfEvaluation'].includes(target.section)).map(target => target.blockId))
-    return blocks(task).filter(block => eligible.has(block.blockId))
+    const sections = new Map<string, string>()
+    for (const section of task.document.sections) for (const block of section.blocks) sections.set(block.blockId, section.title)
+    return blocks(task).filter(block => eligible.has(block.blockId) && block.body.trim()).map(block => ({ ...block, sectionTitle: sections.get(block.blockId) }))
   }
   function advanceTopic(task: CareerTask, completedId?: string) {
     if (completedId) advance(task, completedId)
@@ -418,12 +410,13 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     const kept: string[] = []
     while (task.question) {
       const review = task.factGaps.find(gap => gap.id === task.question?.requirementId)?.generalReview
-      if (!review || review.question || review.rewrite) break
-      kept.push(review.label)
+      if (!review?.keepReason || !review.evidence?.length || review.needsReview) break
+      kept.push(review.keepReason.startsWith('已按原件核对教育信息') ? review.keepReason : `「${review.label}」沿用原文`)
       advance(task, task.question.requirementId)
     }
     stageGeneralReview(task)
-    return kept.length ? `已核对${kept.map(label => `「${label}」`).join('、')}，沿用原文。\n\n` : ''
+    if (!task.question && task.factGaps.some(gap => gap.generalReview?.needsReview)) task.status = 'interviewing'
+    return kept.length ? kept.map(item => item + '。').join('\n\n') + '\n\n' : ''
   }
   mutate('start', async (task, owner, req, signal) => {
     const input = parse(mutationSchema.extend({ mode: modeSchema }), req.body)
@@ -436,14 +429,24 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
         const limit = Math.min(2200, Math.floor(45000 / available.length))
         const context = { blocks: available.map(block => ({ ...block, body: block.body.slice(0, limit) })),
           directions: resumeDirections.map(({ id, label }) => ({ id, label })) }
-        const raw = await model(task, owner, 'recommend_direction', signal, input.mode ?? 0, { context })
-        suggestions = readDirectionSuggestions(raw, available)
-        if (!suggestions) fail('求职方向建议暂未生成，请重试', 502, 'invalid_output')
+        const correction = { instruction: '只返回含 suggestions 数组的 JSON 对象，每项必须有 directionId、blockId 和对应区块的逐字 quote。最多两项，无依据则返回空数组。' }
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const raw = await model(task, owner, 'recommend_direction', signal, input.mode ?? 0,
+              { context, correction: attempt ? correction : undefined })
+            suggestions = readDirectionSuggestions(raw, context.blocks)
+            if (suggestions !== undefined) break
+          } catch (error) {
+            if (!(error instanceof CareerError) || error.code !== 'invalid_output' || signal.aborted) throw error
+          }
+          logCareerError(new CareerError(502, '求职方向建议格式或简历引文无效', 'invalid_output'))
+          if (attempt === 0) runtime.checkingReply(signal)
+        }
       }
       task.general.suggestions = suggestions ?? []
       task.startedAt = now()
       const message = task.general.suggestions.length ? '我根据简历中的经历整理了主投和备选方向。你可以选最想投的方向，我会按你的选择逐段优化。'
-        : '你可以先选最想投的方向，我会按你的选择逐段梳理简历。'
+        : '暂时没有可确认的方向推荐。你可以先选最想投的方向，我会按你的选择逐段梳理简历。'
       runtime.publishContent(signal, message)
       addMessage(task, 'assistant', message)
       return
@@ -456,70 +459,175 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     task.messages = []
     task.startedAt = now()
     task.status = task.question ? 'interviewing' : 'closing'
-    const questionText = '\n\n' + (task.question?.text || closingPrompt)
+    const questionText = '\n\n' + (task.question?.text || endOfReview(task))
     runtime.publishContent(signal, questionText)
     addMessage(task, 'assistant', result.reflection + questionText)
   })
   mutate('direction', async (task, owner, req, signal) => {
     const input = parse(mutationSchema.extend({ directionId: text(100), mode: modeSchema }), req.body)
-    if (!task.general || !task.startedAt || task.general.direction) fail('请在通用简历优化中选择方向', 409, 'user_action')
+    if (!task.general || !task.startedAt) fail('请在通用简历优化中选择方向', 409, 'user_action')
     const direction = resumeDirections.find(item => item.id === input.directionId) || fail('请选择一个求职方向', 400, 'user_action')
-    runtime.beforeModel(task, signal)
-    const knowledge = await loadGuidance?.(direction)
-    if (!knowledge?.ruleCards.length || !knowledge.guidance.length) fail('岗位方向规则暂时无法读取，请重试', 503, 'provider')
-    task.general.direction = { id: direction.id, label: direction.label, guidance: knowledge.guidance }
-    task.roleRules = knowledge.ruleCards
-    const available = reviewBlocks(task)
-    const summaryIds = new Set(task.targets.filter(target => target.section === 'selfEvaluation').map(target => target.blockId))
-    const limit = Math.min(4000, Math.floor(55000 / Math.max(1, available.length)))
-    const context = { direction: task.general.direction, roleRules: task.roleRules,
-      blocks: available.map(block => ({ ...block, body: block.body.slice(0, limit), ...(summaryIds.has(block.blockId) && { section: '个人优势' }) })) }
-    const raw = available.length ? await model(task, owner, 'plan_direction', signal, input.mode ?? 0, { context }) : { reviews: [] }
-    const gaps = readDirectionPlan(raw, available, summaryIds)
-    if (!gaps) return fail('经历优化顺序暂未生成，请重试', 502, 'invalid_output')
-    const checks: EvidenceCheck[] = []
-    for (const gap of gaps) {
-      const review = gap.generalReview!
-      const goal = `按「${direction.label}」优化「${review.label}」：${gap.description}`
-      if (review.rewrite && review.evidence) checks.push({ id: gap.id, kind: 'claim', goal, text: review.rewrite,
-        evidence: review.evidence.map(item => item.quote) })
-      if (review.question) checks.push({ id: gap.id, kind: 'question', goal, text: review.question,
-        evidence: [context.blocks.find(block => block.blockId === gap.relatedBlockId)?.body || ''] })
+    const previous = task.general.direction
+    const upgrade = !!previous && direction.role === 'product' && !!previous.dimensions?.length && !task.general.productReview
+    const nextGap = nextGeneralGap(task)
+    const nextReview = nextGap?.generalReview
+    if (previous && (previous.id !== direction.id || (!upgrade && !nextReview?.needsReview) || nextReview?.savedAnswerId
+      || task.question || task.drafts.some(draft => draft.status === 'pending'))) {
+      fail('请先完成当前段落的核对', 409, 'user_action')
     }
-    const issues = await verifyEvidence(task, owner, signal, checks)
-    task.factGaps = gaps.map(gap => issues.has(gap.id) ? { ...gap, generalReview: { label: gap.generalReview!.label } } : gap)
-    addMessage(task, 'user', `按「${direction.label}」优化简历。`)
+    runtime.beforeModel(task, signal)
+    if (!previous || !task.roleRules?.length || !previous.revision || !previous.dimensions?.length) {
+      const knowledge = await loadGuidance?.(direction)
+      if (!knowledge?.ruleCards.length || !knowledge.guidance.length) fail('岗位方向规则暂时无法读取，请重试', 503, 'provider')
+      task.general.direction = { id: direction.id, label: direction.label, guidance: knowledge.guidance,
+        ...(knowledge.revision && { revision: knowledge.revision, dimensions: knowledge.dimensions }) }
+      task.roleRules = knowledge.ruleCards
+    }
+    const selected = task.general.direction!
+    if (!task.general.directionRating && selected.dimensions?.length) task.reassessment = 'pending'
+    const product = direction.role === 'product' && !!selected.dimensions?.length
+    const sections = sectionReviewAgenda(task, product, blocks(task))
+    const priorGaps = new Map(task.factGaps.map(gap => [gap.id, gap]))
+    task.general.sectionReview = true
+    if (product) task.general.productReview = true
+    const toPlan = new Set(sections.filter(gap => !gap.generalReview?.keepReason).map(gap => gap.relatedBlockId))
+    const headings = new Map<string, string>()
+    for (const section of task.document.sections) for (const block of section.blocks) headings.set(block.blockId, section.title)
+    const reviewable = blocks(task).filter(block => toPlan.has(block.blockId)).map(block => ({ ...block, sectionTitle: headings.get(block.blockId) }))
+    const stages = resumeReviewStages(task)
+    const summaryIds = new Set(task.targets.filter(target => stages.get(target.blockId) === 'strengths').map(target => target.blockId))
+    const limit = Math.min(4000, Math.floor(55000 / Math.max(1, reviewable.length)))
+    const sources = reviewable.map(block => ({ ...block, stage: stages.get(block.blockId), body: block.body.slice(0, limit), ...(summaryIds.has(block.blockId) && { section: '个人优势' }) }))
+    const candidates = sources.filter(block => {
+      const prior = priorGaps.get('direction-review-' + block.blockId)
+      if (prior && (task.completedRequirementIds.includes(prior.id) || prior.generalReview?.savedAnswerId)) return false
+      return !previous || upgrade || !!prior?.generalReview?.needsReview
+    })
+    const firstSection = task.document.sections.find((section: any) => section.blocks.some((entry: any) => entry.blockId === candidates[0]?.blockId))
+    const sectionIds = new Set(firstSection?.blocks.map((entry: any) => entry.blockId))
+    // Collect facts from the latest confirmed resume when each new section begins.
+    let batch = selected.dimensions?.length || previous ? candidates.filter(block => sectionIds.has(block.blockId)).slice(0, 8) : candidates
+    const batchIds = new Set(batch.map(block => block.blockId))
+    const later = new Set(candidates.filter(block => !batchIds.has(block.blockId)).map(block => block.blockId))
+    const planned = new Map<string, CareerFactGap>()
+    let issues = new Map<string, string>()
+    for (let attempt = 0; batch.length && attempt < 2; attempt++) {
+      const rating = task.general.directionRating
+      const hasSummary = batch.some(block => summaryIds.has(block.blockId))
+      const hasSkills = batch.some(block => block.stage === 'skills')
+      const references = sources.filter(block => !batch.includes(block) && (hasSummary || hasSkills && isExperienceStage(block.stage)))
+      const context = { direction: selected, roleRules: task.roleRules, blocks: batch,
+        ...(rating?.version === 4 && { directionEvidence: rating.assessments.map(({ id, label, after }) => ({ id, label, ...after })) }),
+        ...(references.length > 0 && { referenceBlocks: references }) }
+      const retryIssues = batch.flatMap(block => {
+        const id = 'direction-review-' + block.blockId
+        const issue = attempt ? issues.get(id) : priorGaps.get(id)?.generalReview?.lastIssue
+        return issue ? [{ blockId: block.blockId, issue }] : []
+      })
+      const correction = retryIssues.length ? { instruction: '只修复下列区块。按各自维度重新判断，改写与保留均需逐字引文；缺一条关键事实时只问一个问题。',
+        issues: retryIssues } : undefined
+      let gaps: CareerFactGap[]
+      try {
+        const raw = await model(task, owner, 'plan_direction', signal, input.mode ?? 0, { context, correction })
+        const limits = bodyLimits(task)
+        gaps = readDirectionPlan(raw, batch, summaryIds, selected.dimensions, sources, (blockId, rewrite) => {
+          const target = task.targets.find(item => item.blockId === blockId)!
+          return resumeLayoutIssue(careerBody(task.currentResume, target), rewrite, limits[blockId])
+        })
+        const checks: EvidenceCheck[] = []
+        for (const gap of gaps) {
+          const review = gap.generalReview!
+          if (review.needsReview) continue
+          const block = reviewable.find(block => block.blockId === gap.relatedBlockId)!
+          const dimension = selected.dimensions?.find(item => item.id === review.dimensionId)
+          checks.push({ id: gap.id, kind: review.question ? 'question' : review.rewrite ? (product ? 'product_draft' : 'direction_draft') : 'keep',
+            goal: [direction.label, review.label, dimension?.evidence, gap.description, ...(dimension?.fullEvidence ?? [])].filter(Boolean).join(' · '),
+            rules: dimension ? task.roleRules?.filter(rule => dimension.ruleIds.includes(rule.id)) : task.roleRules,
+            text: (review.question || review.rewrite || review.keepReason)!, ...(review.question && review.hint && { hint: review.hint }), evidence: review.evidence?.map(item => item.quote) || [block.body,
+              ...(stages.get(block.blockId) === 'skills' ? sources.filter(source => isExperienceStage(source.stage)).map(source => source.body) : [])],
+            ...((review.keepReason || review.rewrite) && { blockText: block.body }) })
+        }
+        issues = await verifyEvidence(task, owner, signal, checks)
+      } catch (error) {
+        if (signal.aborted || !(error instanceof CareerError) || (error.code !== 'invalid_output' &&
+          !(error.code === 'provider' && (repairableReply(error) || direction.id === 'agent' || product || batch.every(block => block.stage === 'skills'))))) throw error
+        gaps = readDirectionPlan(null, batch, summaryIds, selected.dimensions)
+        issues = new Map(gaps.map(gap => [gap.id, error.message]))
+      }
+      for (const gap of gaps) {
+        const review = gap.generalReview!
+        if (issues.has(gap.id)) gap.generalReview = { label: review.label, dimensionId: review.dimensionId, needsReview: true }
+        if (review.needsReview && !issues.has(gap.id)) issues.set(gap.id, review.lastIssue || '缺少有效的维度、单项决定或对应原文依据')
+        planned.set(gap.id, gap)
+      }
+      batch = batch.filter(block => planned.get('direction-review-' + block.blockId)?.generalReview?.needsReview)
+      if (!attempt && batch.length) runtime.checkingReply(signal)
+    }
+    // Keep the skill section open if neither attempt produced an evidenced decision.
+    // This question only asks the candidate for a preference. It writes no fact or score.
+    for (const gap of planned.values()) {
+      const review = gap.generalReview
+      if (!review?.needsReview || stages.get(gap.relatedBlockId!) !== 'skills' || !selected.dimensions?.length) continue
+      const dimensionId = review.dimensionId ?? priorGaps.get(gap.id)?.generalReview?.dimensionId
+      gap.generalReview = { label: review.label, dimensionId, question: productStages.skills.question, hint: '选一项你确实用过的技能，说一个使用场景就好。' }
+      gap.description = productStages.skills.objective
+    }
+    let recovered = 0
+    if (direction.id === 'agent' && selected.dimensions?.length) {
+      const previousGaps = new Map(task.factGaps.map(gap => [gap.id, gap]))
+      for (const [id, gap] of planned) {
+        if (!gap.generalReview?.needsReview || !gap.relatedBlockId || !['experience', 'project', 'other'].includes(stages.get(gap.relatedBlockId) || '')) continue
+        const restored = recoverAgentDirectionReview(gap, selected.dimensions, previousGaps.get(id))
+        if (restored === gap) continue
+        planned.set(id, restored)
+        recovered++
+      }
+    }
+    task.factGaps = sections.map(gap => {
+      const prior = priorGaps.get(gap.id)
+      const plan = planned.get(gap.id)
+      if (plan) {
+        // A validated decision keeps the role's question and drafting policy for subsequent turns.
+        if (product && plan.generalReview?.needsReview) return gap
+        if (plan.generalReview) Object.assign(plan.generalReview, { label: gap.generalReview!.label, productStage: gap.generalReview?.productStage })
+        return plan
+      }
+      if (later.has(gap.relatedBlockId!) && (upgrade || !prior?.generalReview?.needsReview || prior.generalReview.autoPlan)) {
+        return { ...gap, generalReview: { ...gap.generalReview!, autoPlan: true, needsReview: true } }
+      }
+      return prior ?? gap
+    })
+    if (previous && task.finalizedAt) invalidateFinal(task)
+    if (!previous || !nextReview?.autoPlan) addMessage(task, 'user', previous ? '重新核对待分析的段落。' : `按「${direction.label}」优化简历。`)
     const kept = advanceTopic(task)
-    const message = `接下来按「${direction.label}」优化。` + '\n\n' + kept + (task.question?.text || closingPrompt)
+    const message = (recovered ? '我会沿用这几段的原文，先确认招聘方最需要看见的内容。'
+      : previous ? '' : `接下来按「${direction.label}」优化。`) + (previous && !recovered ? '' : '\n\n') + kept + (task.question?.text || endOfReview(task))
     runtime.publishContent(signal, message)
     addMessage(task, 'assistant', message)
   })
   mutate('finish', (task, _owner, req) => {
-    const input = parse(mutationSchema.extend({ budget: z.union([z.literal(2400), z.literal(1800), z.literal(1300), z.literal(900)]).optional() }), req.body)
+    parse(mutationSchema, req.body)
     if (task.general && !task.general.direction) fail('请先选择求职方向', 409, 'user_action')
     if (task.status === 'completed' && task.finalizedAt && task.finalResumeVersion === task.resumeVersion && !task.drafts.some(draft => draft.status === 'pending')) {
-      if (task.finalSelectionVersion !== 2 || input.budget !== undefined && task.finalBudget !== input.budget) {
-        task.finalResume = compactCareerResume(task, task.currentResume, input.budget)
-        task.finalBudget = input.budget
-        task.finalSelectionVersion = 2
-      }
-      updateFinalAssessment(task)
+      if (task.finalSelectionVersion !== 3) useConfirmedResumeForFinal(task)
+      else updateFinalAssessment(task)
       return
     }
     if (task.guidedAgenda && task.question && !task.drafts.some(draft => draft.status === 'pending')) {
-      const remaining = task.factGaps.filter(gap => !task.completedRequirementIds.includes(gap.id)).map(gap => gap.id)
+      const remaining = task.factGaps.filter(gap => !gap.generalReview?.needsReview && !task.completedRequirementIds.includes(gap.id)).map(gap => gap.id)
       if (task.question.kind === 'requirement') remaining.push(task.question.requirementId)
       task.skippedRequirementIds = [...new Set([...task.skippedRequirementIds, ...remaining])]
       task.completedRequirementIds = [...new Set([...task.completedRequirementIds, ...remaining])]
       task.question = null
       task.status = 'closing'
     }
+    if (task.general && !task.question && task.factGaps.some(gap => gap.generalReview?.needsReview)) task.status = 'closing'
     finalize(task)
     addMessage(task, 'user', '没有补充了，请生成最新简历。', 'finish')
-    addMessage(task, 'assistant', '已整理你确认的内容，最新简历已生成，可以直接下载。')
+    addMessage(task, 'assistant', '已生成你确认的完整简历，可以预览或下载。')
   })
   mutate('turn', async (task, owner, req, signal) => {
-    const input = parse(mutationSchema.extend({ action: z.enum(['answer', 'hint', 'skip', 'no_experience', 'revisit']), answer: z.string().max(20000).optional(), requirementId: text(200).optional(), mode: modeSchema }), req.body)
+    const input = parse(mutationSchema.extend({ action: z.enum(['answer', 'hint', 'skip', 'no_experience', 'revisit', 'retry_review']), answer: z.string().max(20000).optional(), requirementId: text(200).optional(), mode: modeSchema }), req.body)
     if (task.general && !task.general.direction) fail('请先选择求职方向', 409, 'user_action')
     if (task.general && input.action === 'skip') task.drafts = task.drafts.filter(draft => draft.status !== 'pending')
     if (task.drafts.some(draft => draft.status === 'pending') &&
@@ -528,6 +636,38 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     }
     if (!task.startedAt) fail('请先完成简历初步分析，再继续回答', 409, 'user_action')
     task.skippedRequirementIds ||= []
+    const nextGap = nextGeneralGap(task)
+    if (input.action === 'skip' && !task.question && nextGap?.id === input.requirementId && nextGap?.generalReview?.needsReview) {
+      const { label } = nextGap.generalReview
+      delete nextGap.generalReview.needsReview
+      delete nextGap.generalReview.autoPlan
+      task.skippedRequirementIds.push(nextGap.id)
+      if (task.finalizedAt) invalidateFinal(task)
+      addMessage(task, 'user', `沿用「${label}」的原文，继续。`, 'skip')
+      const kept = advanceTopic(task, nextGap.id)
+      const message = `「${label}」已沿用原文。\n\n` + kept + continuation(task)
+      runtime.publishContent(signal, message)
+      addMessage(task, 'assistant', message)
+      return
+    }
+    if (input.action === 'retry_review') {
+      const gap = task.factGaps.find(item => item.id === input.requirementId)
+      const review = gap?.generalReview
+      const saved = task.messages.find(item => item.id === review?.savedAnswerId && item.topicId === gap?.id && item.role === 'user' && item.action === 'answer' && !item.partial)
+      if (!gap || gap.id !== nextGap?.id || !review?.needsReview || !saved || task.question) fail('当前没有可恢复的回答', 409, 'user_action')
+      if (task.finalizedAt) invalidateFinal(task)
+      delete review.needsReview
+      delete review.savedAnswerId
+      const savedQuestion = review.savedQuestion
+      delete review.savedQuestion
+      review.retriedAnswer = true
+      task.question = savedQuestion?.requirementId === gap.id && savedQuestion.blockId === gap.relatedBlockId
+        ? savedQuestion : nextQuestion(task, gap.id)
+      if (!task.question) fail('这段经历已处理', 409, 'user_action')
+      task.status = 'interviewing'
+      await reviewAnswer(task, owner, signal, input.mode ?? 0, saved, false, '核对本题已保存的回答。结合原文整理有依据的修改，仍需确认时只指出一个具体缺口。')
+      return
+    }
     if (input.action === 'revisit') {
       if (!input.requirementId || !(task.skippedRequirementIds.includes(input.requirementId) || task.learning.some(item => item.requirementId === input.requirementId) ||
         task.guidedAgenda && task.requirements.some(item => item.id === input.requirementId && item.after.status !== 'MATCHED'))) fail('请选择可继续补充的问题', 400, 'user_action')
@@ -535,6 +675,18 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
       if (!requirement || requirement.hardMismatch) fail('硬性条件差距不能通过经历润色消除', 400, 'user_action')
       task.completedRequirementIds = task.completedRequirementIds.filter(id => id !== input.requirementId)
       task.skippedRequirementIds = task.skippedRequirementIds.filter(id => id !== input.requirementId)
+      const review = task.general && requirement.gap?.generalReview
+      if (review && (review.savedAnswerId || !review.question && !review.rewrite && !review.keepReason)) {
+        review.needsReview = true
+        if (!review.savedAnswerId) review.autoPlan = true
+        invalidateFinal(task)
+        addMessage(task, 'user', `重新核对：${review.label}`, 'revisit')
+        const kept = advanceTopic(task)
+        const message = kept + continuation(task)
+        runtime.publishContent(signal, message)
+        addMessage(task, 'assistant', message)
+        return
+      }
       task.question = nextQuestion(task, input.requirementId)
       if (!task.question) fail('该岗位要求当前已匹配，无需重新回答', 400, 'user_action')
       invalidateFinal(task)
@@ -578,11 +730,13 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
       if (input.action === 'skip' && !task.skippedRequirementIds.includes(question.requirementId)) task.skippedRequirementIds.push(question.requirementId)
       const kept = advanceTopic(task, question.requirementId)
       const response = task.general ? '可以，这段经历先沿用原文。' : input.action === 'skip' ? '可以，先跳过不会改变岗位匹配判断。' : question.kind === 'supplement' ? '没关系，这部分不会写进简历。' : '没关系，已准备一个可以真正动手完成的小练习。练习完成前不会写进简历。'
-      addMessage(task, 'assistant', response + '\n\n' + kept + (task.question?.text || closingPrompt))
+      addMessage(task, 'assistant', response + '\n\n' + kept + (task.question?.text || endOfReview(task)))
       return
     }
     const answer = input.answer?.trim() || fail('请先写下你的回答', 400, 'user_action')
     const user = addMessage(task, 'user', answer, 'answer')
+    const review = topicOf(task, question.requirementId)?.gap?.generalReview
+    if (review) delete review.retriedAnswer
     if (/^(?:这个|该|本|这一个)项目(?:里|中)?(?:我)?(?:确实)?(?:没有|没|未)(?:做|参与|负责|接触)/u.test(answer) && offerOtherProject(task)) return
     await reviewAnswer(task, owner, signal, input.mode ?? 0, user, closing)
   })
@@ -600,11 +754,15 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
 
   function canDefer(task: CareerTask, error: unknown) {
     return (task.guidedAgenda || task.jobFocused) && error instanceof CareerError &&
-      ['unverified_claim', 'unverified_number', 'topic_mismatch', 'invalid_output', 'draft_block'].includes(error.code)
+      (['unverified_claim', 'unverified_number', 'topic_mismatch', 'invalid_output', 'draft_block'].includes(error.code) || !!task.general && repairableReply(error))
   }
 
   async function reviewAnswer(task: CareerTask, owner: string, signal: AbortSignal, mode: 0 | 1, user: CareerMessage, closing: boolean, initialIssue?: string) {
     const question = task.question!
+    const productStage = topicOf(task, question.requirementId)?.gap?.generalReview?.productStage
+    const followups = directionFollowupCount(question)
+    const followupLimit = !!task.general && followups >= maxDirectionFollowups
+    const followupProgress = task.general ? { followups: followups + 1 } : {}
     const reviewingDraft = task.drafts.find(draft => draft.status === 'pending')
     const replacePendingDraft = () => {
       if (!reviewingDraft) return
@@ -615,25 +773,39 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
       const target = task.targets.find(target => target.blockId === blockId)
       return target && careerBody(task.currentResume, target)
     }
-    const answers = careerInterviewContext(task, []).messages
+    const context = careerInterviewContext(task, blocks(task))
+    const answers = context.messages
     let reply: ReturnType<typeof readCareerTurn>
     const normalizedQuestion = (text: string) => text.normalize('NFKC').replace(/[\s\p{P}]/gu, '').toLowerCase()
     const repeated = (text: string) => (task.jobFocused || task.guidedAgenda) &&
       (normalizedQuestion(text) === normalizedQuestion(question.text) || task.messages.some(message =>
         message.role === 'assistant' && message.topicId === question.requirementId && normalizedQuestion(message.content).endsWith(normalizedQuestion(text))))
     const defer = () => {
+      const review = task.general && topicOf(task, question.requirementId)?.gap?.generalReview
+      if (review) {
+        review.savedAnswerId = user.id
+        review.savedQuestion = question
+        review.needsReview = true
+        delete review.autoPlan
+        task.question = null
+        task.status = 'interviewing'
+        const message = review.retriedAnswer ? endOfReview(task) : '这段回答已保存，我会先重新核对「' + review.label + '」。'
+        runtime.publishContent(signal, '\n\n' + message)
+        addMessage(task, 'assistant', message)
+        return
+      }
       if (question.kind !== 'supplement') task.skippedRequirementIds = [...new Set([...task.skippedRequirementIds, question.requirementId])]
       const kept = advanceTopic(task, question.requirementId)
-      const message = '你的回答已经保留。暂时无法核对的细节先放在一边，之后可以回来补充。\n\n' + kept + (task.question?.text || closingPrompt)
+      const message = '你的回答已经保留。暂时无法核对的细节先放在一边，之后可以回来补充。\n\n' + kept + (task.question?.text || endOfReview(task))
       runtime.publishContent(signal, '\n\n' + message)
       addMessage(task, 'assistant', message)
     }
     const clarify = (prompt: string) => {
       replacePendingDraft()
       if (closing) invalidateFinal(task)
-      if (repeated(prompt) || task.general && question.generalFollowup) { defer(); return }
+      if (repeated(prompt) || followupLimit) { defer(); return }
       task.status = 'interviewing'
-      task.question = { ...question, text: prompt, ...(task.general && { generalFollowup: true }) }
+      task.question = { ...question, text: prompt, ...followupProgress }
       runtime.publishContent(signal, '\n\n' + prompt)
       addMessage(task, 'assistant', prompt)
     }
@@ -642,6 +814,17 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
         async raw => {
           const candidate = readCareerTurn(raw, task, question, user, closing, answers, readBody)
           if (candidate.clarification) return candidate
+          if (candidate.draft) {
+            const { blockId, text } = candidate.draft
+            const issue = resumeLayoutIssue(readBody(blockId) || '', text, bodyLimits(task)[blockId])
+            if (issue) throw new CareerError(502, issue, 'invalid_output')
+          }
+          const followup = candidate.result.question
+          if (task.general && followup && (followupLimit || repeated(followup.text))) {
+            throw new CareerError(502, followupLimit
+              ? '追问已到上限。请使用已有证据整理草稿。'
+              : '这个问题已经问过。请使用原文和历次回答，改问另一个会改变写法的细节；没有缺口就先整理草稿。', 'topic_mismatch')
+          }
           const goal = (task.general?.direction ? task.general.direction.label + ' · ' : '') + (topicOf(task, question.requirementId)?.label || question.text)
           const checks: EvidenceCheck[] = candidate.facts.map(fact => ({
             id: fact.id, kind: 'claim', goal, text: fact.text,
@@ -653,14 +836,23 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
             const original = readBody(draft.blockId) || ''
             const added = draft.text.split(/\r?\n/u).map(line => line.trim()).filter(line => line && !original.includes(line))
             const cited = [...task.facts, ...candidate.facts].filter(item => draft.factIds.includes(item.id))
-            if (added.length) checks.push({ id: 'draft', kind: 'claim', goal, text: added.join('\n'),
-              evidence: [original, ...cited.flatMap(fact => fact.evidence.map(source => answers.find(answer => answer.id === source.turnId)?.content || source.quote))],
+            const scoped = task.general?.direction?.dimensions?.find(item => item.id === topicOf(task, question.requirementId)?.gap?.generalReview?.dimensionId)
+            if (added.length || productStage || scoped) checks.push({ id: 'draft', kind: productStage ? 'product_draft' : scoped ? 'direction_draft' : 'claim',
+              goal, text: productStage || scoped ? draft.text : added.join('\n'),
+              ...((productStage || scoped) && { rules: scoped ? task.roleRules?.filter(rule => scoped.ruleIds.includes(rule.id)) : task.roleRules, blockText: original }),
+              evidence: [original, ...cited.flatMap(fact => [
+                ...fact.evidence.map(source => answers.find(answer => answer.id === source.turnId)?.content || source.quote),
+                ...(fact.resumeEvidence ? [fact.resumeEvidence.quote] : []),
+              ])],
             })
           }
-          const followup = candidate.result.question
-          if (followup && !repeated(followup.text)) checks.push({ id: 'question', kind: 'question', goal, text: followup.text,
+          if (followup && !repeated(followup.text)) checks.push({ id: 'question', kind: 'question', goal: [goal, context.activeTopic?.completionCriteria].filter(Boolean).join('\n'), text: followup.text,
+            ...(context.roleRules && { rules: context.roleRules }),
+            ...(followup.hints.length && { hint: followup.hints.join('\n') }),
             asked: [question.text, ...task.messages.filter(message => message.topicId === question.requirementId && message.role === 'assistant' && !message.partial).slice(-4).map(message => message.content)],
-            evidence: [...(task.general && question.blockId ? [readBody(question.blockId) || ''] : []), ...answers.slice(-8).map(answer => answer.content)] })
+            evidence: [...(task.general && question.blockId ? [readBody(question.blockId) || ''] : []),
+              ...(context.activeTopic?.skillReview ? context.referenceBlocks?.map(block => block.body) ?? [] : []),
+              ...answers.slice(-8).map(answer => answer.content)] })
           const issues = await verifyEvidence(task, owner, signal, checks)
           if (issues.size) {
             const issue = issues.values().next().value!
@@ -706,12 +898,12 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
       task.drafts.push(draft)
       task.status = 'draft_ready'
     } else if (result.question) {
-      if (repeated(result.question.text) || task.general && question.generalFollowup) {
+      if (!task.general && repeated(result.question.text)) {
         for (const fact of facts) if (!task.facts.some(existing => existing.id === fact.id)) task.facts.push(fact)
         defer()
         return
       }
-      task.question = { ...question, ...result.question, scopeVersion: 'active-topic-v1', ...(task.general && { generalFollowup: true }) }
+      task.question = { ...question, ...result.question, scopeVersion, ...followupProgress }
     }
     for (const fact of facts) if (!task.facts.some(existing => existing.id === fact.id)) task.facts.push(fact)
     let stalled = 0
@@ -722,7 +914,7 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     }
     const support = stalled === 2 && result.decision === 'followup' ? '\n\n暂时想不起来也没关系。可以点“给我提示”换个回忆角度，或先跳过，之后再回来补充；这不会被判断为没有能力。' : ''
     if (support && task.question) task.question.hints = [...new Set([...task.question.hints, '可以先跳过，想到具体场景后再回来回答。'])].slice(0, 5)
-    const questionText = result.decision === 'followup' && result.question ? '\n\n' + result.question.text : result.decision === 'no_experience' ? '\n\n' + kept + (task.question?.text || closingPrompt) : ''
+    const questionText = result.decision === 'followup' && result.question ? '\n\n' + result.question.text : result.decision === 'no_experience' ? '\n\n' + kept + (task.question?.text || endOfReview(task)) : ''
     runtime.publishContent(signal, questionText + support)
     addMessage(task, 'assistant', result.reflection + questionText + support)
   }
@@ -741,6 +933,8 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
       && !message.partial && (message.topicId === draft.requirementId || citedTurns.has(message.id)))
     const citedAnswers = answers.filter(message => citedTurns.has(message.id))
     const source = careerBody(task.currentResume, target)
+    const layoutIssue = resumeLayoutIssue(source, input.text, bodyLimits(task)[draft.blockId])
+    if (layoutIssue) fail(layoutIssue, 409, 'user_action')
     const topicAnswers = answers.map(message => message.content)
     const issue = careerExperienceIssue(input.text, source, topicAnswers)
     const hasEdits = input.text !== draft.text && input.edited !== false
@@ -763,83 +957,224 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     task.changes.push({ blockId: target.blockId, before: source, after: input.text, draftId: draft.id, evidence: sourceEvidence })
     task.resumeVersion += 1
     invalidateFinal(task)
-    task.reassessment = task.general ? 'current' : 'pending'
+    task.reassessment = 'pending'
+    delete task.scoreFeedback
     const kept = advanceTopic(task, draft.requirementId)
     const receipt = task.general ? '已保存这段表述。' : '这段内容已按你的确认保存。岗位匹配仍以之前的依据为准，重新评估后才更新。'
-    addMessage(task, 'assistant', receipt + '\n\n' + kept + (task.question?.text || closingPrompt))
+    addMessage(task, 'assistant', receipt + '\n\n' + kept + (task.question?.text || endOfReview(task))).reviewedDraftId = draft.id
   })
   mutate('reassess', async (task, owner, req, signal) => {
-    if (task.general) fail('通用简历按已选方向优化', 409, 'user_action')
     const input = parse(mutationSchema.extend({ mode: modeSchema }), req.body)
+    if (task.general && !task.general.direction) fail('请先选择求职方向', 409, 'user_action')
+    let direction = task.general?.direction
+    let directionRules = task.roleRules
+    const needsFailureCriteria = direction?.id === 'agent' && !direction.dimensions?.some(item => item.fullEvidence?.length)
+    const refreshGuidance = direction && loadGuidance && (needsFailureCriteria || !direction.dimensions?.length || direction.dimensions.some(item => item.weight === undefined))
+    if (refreshGuidance && direction && loadGuidance) {
+      const { id } = direction
+      const choice = resumeDirections.find(item => item.id === id)
+      const knowledge = choice && await loadGuidance(choice)
+      if (!knowledge?.dimensions?.length || !knowledge.ruleCards.length || knowledge.dimensions.some(item => item.weight === undefined)
+        || (needsFailureCriteria && !knowledge.dimensions.some(item => item.fullEvidence?.length))) {
+        task.reassessment = 'pending'
+        return
+      }
+      direction = { ...direction, revision: knowledge.revision, dimensions: knowledge.dimensions, guidance: knowledge.guidance }
+      directionRules = knowledge.ruleCards
+    }
+    const dimensions = direction?.dimensions ?? []
+    if (direction && !dimensions.length) { task.reassessment = 'pending'; return }
+
+    const rating = !refreshGuidance && task.general?.directionRating?.version === 4 ? task.general.directionRating : undefined
+    if (direction && rating?.resumeVersion === task.resumeVersion && task.reassessment === 'current' && !needsFailureCriteria) return
     runtime.beforeModel(task, signal)
-    // Reserve time to commit pending status before the chat operation's 90s limit.
     const deadline = AbortSignal.timeout(75_000)
     const scoringSignal = AbortSignal.any([signal, deadline])
     const interrupted = aborted(scoringSignal, task).then(() => { throw scoringSignal.reason })
-    const available = blocks(task)
-    const verified = new Map<string, CareerAssessment>()
-    let repair: ScoreRepair | undefined
-    for (let attempt = 0; attempt < 3; attempt++) {
-      let raw: unknown
-      try {
-        raw = await Promise.race([model(task, owner, 'reassess', scoringSignal, input.mode ?? 0, { scoreRepair: repair }), interrupted])
-      } catch (error) {
-        signal.throwIfAborted()
-        if (!deadline.aborted && !(error instanceof CareerError && error.code === 'provider')) throw error
-        task.reassessment = 'pending'
-        return
-      }
-      const parsed = reassessmentEnvelope.safeParse(raw)
-      const rows = (parsed.success ? parsed.data.assessments : []).flatMap(row => {
-        const entry = reassessmentRow.safeParse(row)
-        return entry.success ? [entry.data] : []
-      })
-      const issues: ScoreRepair['correction']['issues'] = []
-      const quotedBlockIds = new Set<string>()
-      for (const requirement of repair?.requirements || task.requirements) {
-        const entries = rows.filter(item => item.requirementId === requirement.id)
-        const rating = assessmentSchema.safeParse(entries.length === 1 ? entries[0].assessment : null)
-        if (!rating.success) {
-          issues.push({ requirementId: requirement.id, reason: '请为此岗位要求提供唯一且完整的 assessment。' })
-          continue
-        }
-        const next = rating.data
-        const issue = reassessmentIssue(task, requirement, next, available)
-        if (issue) {
-          issues.push({ requirementId: requirement.id, reason: issue })
-          for (const evidence of next.evidence) quotedBlockIds.add(evidence.blockId)
-        } else verified.set(requirement.id, next)
-      }
-      const checks: EvidenceCheck[] = (repair?.requirements || task.requirements).flatMap(requirement => {
-        const next = verified.get(requirement.id)
-        if (!next || next.status === 'NOT_SHOWN') return []
-        return [{ id: requirement.id, kind: 'match', goal: requirement.label + '\n' + requirement.jdEvidence,
-          text: next.status + ' ' + next.reason, evidence: next.evidence.map(item => item.quote) }]
-      })
-      let verdicts: Map<string, string>
-      try {
-        verdicts = await Promise.race([verifyEvidence(task, owner, scoringSignal, checks), interrupted])
-      } catch (error) {
-        signal.throwIfAborted()
-        if (!deadline.aborted && !(error instanceof CareerError && ['provider', 'invalid_output'].includes(error.code))) throw error
-        task.reassessment = 'pending'
-        return
-      }
-      for (const [id, reason] of verdicts) {
-        verified.get(id)?.evidence.forEach(item => quotedBlockIds.add(item.blockId))
-        verified.delete(id)
-        issues.push({ requirementId: id, reason })
-      }
-      if (!issues.length) break
-      if (attempt === 2) {
-        task.reassessment = 'pending'
-        return
-      }
-      const requirements = task.requirements.filter(item => !verified.has(item.id))
-      repair = { requirements, correction: { issues, snippets: repairSnippets(task, requirements, available, quotedBlockIds) } }
+
+    const evaluatedVersion = rating?.resumeVersion ?? task.scoredResumeVersion
+    const changed = new Set(task.changes.slice(evaluatedVersion ?? 0).filter(change => change.before !== change.after).map(change => change.blockId))
+    const dimensionsById = new Map(dimensions.map(item => [item.id, item]))
+    const scoringBlocks = (resume: CareerResume) => {
+      const available = blocks({ ...task, currentResume: resume })
+      if (!direction) return available
+      const allowed = new Set(task.targets.filter(target => {
+        const stage = careerReviewStage(target, task.document.sections.find((section: any) =>
+          section.blocks.some((block: any) => block.blockId === target.blockId))?.title || '')
+        return stage === 'experience' || stage === 'project' || stage === 'other'
+      }).map(target => target.blockId))
+      return available.filter(block => allowed.has(block.blockId))
     }
-    for (const requirement of task.requirements) requirement.after = verified.get(requirement.id)!
-    task.score = careerScore(task.requirements)
+    async function rate(requirements: CareerRequirement[], resume: CareerResume, usePrevious: boolean) {
+      const available = scoringBlocks(resume)
+      const verified = new Map<string, CareerAssessment>()
+      // Already substantiated full matches need review only when a cited block changed.
+      if (usePrevious && (direction || evaluatedVersion !== undefined) && changed.size && task.changes.length === task.resumeVersion) {
+        for (const item of requirements) {
+          if (item.category !== 'HARD' && item.after.status === 'MATCHED' && !evidenceIssue(item.after, available)
+            && item.after.evidence.every(citation => !changed.has(citation.blockId))) verified.set(item.id, item.after)
+        }
+      }
+      const roleRulesFor = (item: CareerRequirement) => direction ? dimensionsById.get(item.id)?.ruleIds
+        : task.jobWiki?.jobScopes.find(scope => scope.quote === item.jdEvidence)?.ruleIds
+      let pending = requirements.filter(item => !verified.has(item.id))
+      let correction: ScoreCorrection | undefined
+      for (let attempt = 0; pending.length && attempt < 3; attempt++) {
+        const excerptSize = Math.min(4500, Math.floor(36000 / Math.max(1, available.length)))
+        const raw = direction ? await model(task, owner, 'rate_direction', scoringSignal, input.mode ?? 0, {
+          context: { direction: direction.label, requirements: pending.map(item => dimensionsById.get(item.id)!),
+            roleRules: directionRules?.filter(rule => pending.some(item => roleRulesFor(item)?.includes(rule.id))),
+            ...(usePrevious && { previousAssessments: pending.map(item => ({ requirementId: item.id, ...item.after })) }),
+            blocks: available.map(block => ({ ...block, body: block.body.slice(0, excerptSize) })) },
+          correction,
+        }) : await model(task, owner, 'reassess', scoringSignal, input.mode ?? 0, correction ? { context: { requirements: pending }, correction }
+          : { context: { jobDescription: task.jobDescription, requirements: pending, originalScore: task.originalScore, score: task.score, blocks: available,
+            changes: task.changes.map(({ blockId, draftId, evidence }) => ({ blockId, draftId, evidence })) } })
+        const envelope = reassessmentEnvelope.safeParse(raw)
+        const rows = (envelope.success ? envelope.data.assessments : []).flatMap(row => {
+          const parsed = reassessmentRow.safeParse(row)
+          return parsed.success ? [parsed.data] : []
+        })
+        const issues: ScoreCorrection['issues'] = []
+        const quotedBlockIds = new Set<string>()
+        const checks: EvidenceCheck[] = []
+        const gated = new Map<string, { requirementId: string; partial: CareerAssessment }>()
+        for (const item of pending) {
+          const entries = rows.filter(row => row.requirementId === item.id)
+          const parsed = directionAssessmentSchema.safeParse(entries.length === 1 ? entries[0].assessment : null)
+          if (!parsed.success) {
+            issues.push({ requirementId: item.id, reason: '请为此项标准提供唯一且完整的 assessment。' })
+            continue
+          }
+          const { proof, ...candidate } = parsed.data
+          let next = candidate
+          const issue = direction
+            ? evidenceIssue(next, available) || (next.status === 'MISMATCH' ? '方向维度仅评估简历中呈现的依据' : undefined)
+              || (next.evidence.some(citation => !available.some(block => block.blockId === citation.blockId && block.body.includes(citation.quote))) ? '请逐字引用简历正文' : undefined)
+            : reassessmentIssue(task, item, next, available)
+          if (issue) {
+            issues.push({ requirementId: item.id, reason: issue })
+            next.evidence.forEach(citation => quotedBlockIds.add(citation.blockId))
+            continue
+          }
+          const fullEvidence = dimensionsById.get(item.id)?.fullEvidence
+          const rules = directionRules?.filter(rule => roleRulesFor(item)?.includes(rule.id))
+          let partial: CareerAssessment | undefined
+          let criteria: EvidenceCheck['criteria']
+          if (fullEvidence?.length && next.status === 'MATCHED') {
+            partial = { ...next, status: 'PARTIAL', reason: '原文已有相关经历。满分还需在同一次案例中写清实际异常、个人处置和验证结果。' }
+            const citations = proof?.map(index => next.evidence[index])
+            if (citations?.length === fullEvidence.length && citations.every(citation => citation && citation.blockId === citations[0].blockId)) {
+              criteria = fullEvidence.map((standard, index) => ({ standard, quote: citations[index].quote }))
+              next = { ...next, evidence: [...new Set(proof)].map(index => next.evidence[index]) }
+            } else {
+              next = partial
+              partial = undefined
+            }
+          }
+          const quotes = next.evidence.map(citation => citation.quote)
+          if (direction && checkCareerNumbers(next.reason, { userQuotes: quotes }).kind === 'unknown') {
+            issues.push({ requirementId: item.id, reason: '判断理由中的数字必须逐字引自对应简历片段，也可以移除数字，只保留可核对的结论。' })
+            next.evidence.forEach(citation => quotedBlockIds.add(citation.blockId))
+            continue
+          }
+          const previous = direction && usePrevious ? {
+            status: item.after.status, evidence: item.after.evidence.map(citation => citation.quote),
+            stillPresent: !evidenceIssue(item.after, available),
+          } : undefined
+          verified.set(item.id, next)
+          if (next.status !== 'NOT_SHOWN' || previous && previous.status !== 'NOT_SHOWN') {
+            const support = partial ?? next
+            const goal = item.jdEvidence ? item.label + '\n' + item.jdEvidence : item.label
+            const revisedEvidence = previous && !previous.stillPresent && assessmentRank[support.status] < assessmentRank[previous.status]
+              ? available.filter(block => item.after.evidence.some(citation => citation.blockId === block.blockId))
+                .map(block => block.body.slice(0, excerptSize)).join('\n\n') : undefined
+            checks.push({ id: item.id, kind: direction ? 'direction_match' : 'match', goal,
+              ...(revisedEvidence && { blockText: revisedEvidence }),
+              text: support.status + ' ' + support.reason, evidence: support.evidence.map(citation => citation.quote), rules,
+              ...(previous && support.status !== previous.status && { previous }) })
+            if (partial && criteria) {
+              const id = item.id + ':full'
+              gated.set(id, { requirementId: item.id, partial })
+              checks.push({ id, kind: 'direction_full', goal, text: next.reason, evidence: quotes, rules, criteria,
+                ...(previous && previous.status !== next.status && { previous }) })
+            }
+          }
+        }
+        const verdicts = await verifyEvidence(task, owner, scoringSignal, checks).catch(error => {
+          if (error instanceof CareerError && error.code === 'invalid_output') return new Map(checks.map(check => [check.id, '复核结果格式无效']))
+          throw error
+        })
+        for (const [id, { requirementId, partial }] of gated) {
+          const issue = verdicts.get(id)
+          if (!issue) {
+            verdicts.delete(requirementId)
+          } else if (issue === missingEvidenceReview) {
+            verdicts.set(requirementId, issue)
+          } else if (!verdicts.has(requirementId)) {
+            verified.set(requirementId, { ...partial, reason: partial.reason + ' ' + issue })
+          }
+          verdicts.delete(id)
+        }
+        for (const [id, reason] of verdicts) {
+          verified.get(id)?.evidence.forEach(citation => quotedBlockIds.add(citation.blockId))
+          verified.delete(id)
+          issues.push({ requirementId: id, reason })
+        }
+        pending = pending.filter(item => !verified.has(item.id))
+        if (pending.length) correction = { issues, snippets: repairSnippets(task, pending, available, quotedBlockIds) }
+      }
+      return pending.length ? undefined : verified
+    }
+
+    const directionRows: CareerRequirement[] = dimensions.map(item => {
+      const saved = rating?.assessments.find(row => row.id === item.id)
+      const empty: CareerAssessment = { status: 'NOT_SHOWN', evidence: [], reason: '待核对简历依据' }
+      return { id: item.id, label: item.evidence, weight: item.weight, category: 'EXPERIENCE', priority: 'REQUIRED', jdEvidence: '',
+        before: saved?.before ?? empty, after: saved?.after ?? empty }
+    })
+    let rows = direction ? directionRows : task.requirements
+    const previous = direction ? rating?.current : task.score
+    let verified: Map<string, CareerAssessment> | undefined
+    try {
+      if (direction && !rating) {
+        const baseline = await Promise.race([rate(rows, task.originalResume, false), interrupted])
+        if (baseline) {
+          rows = rows.map(item => ({ ...item, before: baseline.get(item.id)!, after: baseline.get(item.id)! }))
+          verified = task.resumeVersion ? await Promise.race([rate(rows, task.currentResume, true), interrupted]) : baseline
+        }
+      } else {
+        verified = await Promise.race([rate(rows, task.currentResume, true), interrupted])
+      }
+    } catch (error) {
+      signal.throwIfAborted()
+      if (!deadline.aborted && !(error instanceof CareerError && ['provider', 'invalid_output'].includes(error.code))) throw error
+    }
+    if (!verified) { task.reassessment = 'pending'; return }
+
+    const assessed = rows.map(item => ({ ...item, after: verified.get(item.id)! }))
+    const score = careerScore(assessed)
+    if (task.general) {
+      if (refreshGuidance) {
+        task.general.direction = direction
+        task.roleRules = directionRules
+      }
+      task.general.directionRating = { version: 4, resumeVersion: task.resumeVersion,
+        original: careerScore(assessed.map(item => ({ ...item, after: item.before }))), current: score, assessments: assessed }
+    } else {
+      task.requirements = assessed
+      task.score = score
+      task.scoredResumeVersion = task.resumeVersion
+    }
+    if (direction && task.reassessment === 'pending') {
+      recordDirectionScore(task, evaluatedVersion ?? 0, previous?.value ?? careerScore(rows).value, rows)
+    }
+    if (direction && !rating) delete task.scoreFeedback
+    if (task.resumeVersion && task.reassessment === 'pending' && (!direction || rating)) {
+      const gained = assessed.filter((item, index) => assessmentRank[item.after.status] > assessmentRank[rows[index].after.status])
+      task.scoreFeedback = { delta: score.value - (previous?.value ?? careerScore(rows).value),
+        gained: gained.map(item => ({ label: item.label, reason: item.after.reason })) }
+    }
     task.reassessment = 'current'
     updateFinalAssessment(task)
     // A confirmed fact-gap draft can satisfy a requirement that advance selected using the previous assessment.
@@ -848,7 +1183,7 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
       ? task.requirements.find(requirement => requirement.id === task.question!.requirementId) : undefined
     if (currentRequirement?.after.status === 'MATCHED' && !task.drafts.some(draft => draft.status === 'pending')) {
       advance(task, currentRequirement.id)
-      addMessage(task, 'assistant', `已确认的内容现在能够支持“${currentRequirement.label}”，这一项不用再重复回答。\n\n` + (task.question?.text || closingPrompt))
+      addMessage(task, 'assistant', `已确认的内容现在能够支持“${currentRequirement.label}”，这一项不用再重复回答。\n\n` + (task.question?.text || endOfReview(task)))
     }
   })
   mutate('learning', (task, _owner, req) => {

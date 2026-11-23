@@ -33,12 +33,16 @@ export const callChatStreamAPI = async (
   onSources?: (sources: Array<{ title: string, url: string }>) => void, // 搜索来源
   onError?: (error: string) => void,
   _retried: boolean = false, // 默认第一次是 false
-  signal?: AbortSignal // 用于取消请求
+  signal?: AbortSignal,
+  studyAction?: 'diagnose',
+  onStudyStatus?: (status: 'diagnosing' | 'practicing') => void,
+  answerId?: number,
 ): Promise<string> => {
   let fullContent = ''
   try {
-    await streamChat({ mode, userMessage, ...buildSessionPayload(session) }, event => {
-      if (event.content) { fullContent += event.content; onMessage(fullContent) }
+    await streamChat({ mode, userMessage, ...buildSessionPayload(session), studyAction, answerId }, event => {
+      if (typeof event.content === 'string') { fullContent = event.replace ? event.content : fullContent + event.content; onMessage(fullContent) }
+      if (event.status === 'diagnosing' || event.status === 'practicing') onStudyStatus?.(event.status)
       if (event.status === 'searching') onSearching?.(event.query || '')
       if (event.status === 'reading') onSearching?.('正在读取网页...')
       if (event.sources) onSources?.(event.sources)
@@ -52,11 +56,12 @@ export const callChatStreamAPI = async (
 }
 
 // 根据 会话id 查找对应的聊天记录
-export const getChatMessageAPI = (session: ChatSessionKey) => {
+export const getChatMessageAPI = (session: ChatSessionKey, signal?: AbortSignal) => {
   return httpInstance({
     url: '/chat/getMessage',
     method: 'get',
-    params: buildSessionPayload(session)
+    params: buildSessionPayload(session),
+    fetchOptions: { signal },
   })
 }
 
@@ -91,11 +96,12 @@ export const getHistorySessionAPI = (scene_type?: string) => {
 }
 
 // 创建聊天记录
-export const addChatMessageAPI = (data: { session_uuid?: string, session_id?: number, role: string, content: string }) => {
+export const addChatMessageAPI = (data: { session_uuid?: string, session_id?: number, role: string, content: string }, signal?: AbortSignal) => {
   return httpInstance({
     url: '/chat/addMessage',
     method: 'post',
-    data
+    data,
+    fetchOptions: { signal },
   })
 }
 

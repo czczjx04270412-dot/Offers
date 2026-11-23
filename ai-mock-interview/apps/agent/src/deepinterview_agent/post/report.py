@@ -24,6 +24,7 @@ from ..core.answers import answers_by_question
 from ..core.logging import get_logger
 from ..shared_models import ModelAnswer, QuestionReview, ReviewFinding, ScoreCard
 from .prompts import question_review_prompts, report_summary_prompts, review_audit_prompts
+from .structured import complete_score_json
 
 if TYPE_CHECKING:
     from ..core.deps import Deps
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 _WEAK_LEVELS = frozenset({"weak", "developing"})
+PARTIAL_NARRATIVE_PREFIX = "Partial scorecard:"
 
 # Bound concurrent model-answer drafts (same rationale as the evaluator).
 _MAX_CONCURRENT_DRAFTS = 4
@@ -47,6 +49,13 @@ class _ReportNarrative(BaseModel):
     weaknesses: list[str]
     next_steps: list[str]
     summary: str
+
+
+async def draft_report_narrative(
+    ctx: InterviewContext, comp_scores: list[CompetencyScore], deps: Deps,
+) -> _ReportNarrative:
+    system, user = report_summary_prompts(ctx, _competency_lines(comp_scores), _overall_score(comp_scores))
+    return await complete_score_json(deps, system=system, user=user, schema=_ReportNarrative)
 
 
 def _overall_score(comp_scores: list[CompetencyScore]) -> float:
@@ -261,14 +270,22 @@ async def generate_report(
     overall = _overall_score(comp_scores)
     weak = _weak_competencies(comp_scores)
 
-    system, user = report_summary_prompts(ctx, _competency_lines(comp_scores), overall)
-    async with asyncio.TaskGroup() as group:
-        narrative_task = group.create_task(
-            deps.llm.complete_json(system=system, user=user, schema=_ReportNarrative)
+    timeout = deps.settings.score_stage_timeout_sec
+    narrative, coaching = await asyncio.gather(
+        asyncio.wait_for(draft_report_narrative(ctx, comp_scores, deps), timeout=timeout),
+        asyncio.wait_for(draft_question_reviews(ctx, deps), timeout=timeout),
+        return_exceptions=True,
+    )
+    if isinstance(narrative, BaseException):
+        log.warning("report: overall feedback unavailable (%s)", type(narrative).__name__)
+        narrative = _ReportNarrative(
+            strengths=[], weaknesses=[], next_steps=[],
+            summary=f"{PARTIAL_NARRATIVE_PREFIX} overall feedback is temporarily unavailable.",
         )
-        coaching_task = group.create_task(draft_question_reviews(ctx, deps))
-    narrative = narrative_task.result()
-    model_answers, question_reviews = coaching_task.result()
+    if isinstance(coaching, BaseException):
+        log.warning("report: per-question feedback unavailable (%s)", type(coaching).__name__)
+        coaching = ([], [])
+    model_answers, question_reviews = coaching
 
     return ScoreCard(
         overall_score=overall,

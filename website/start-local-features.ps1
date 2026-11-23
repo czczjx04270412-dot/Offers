@@ -68,7 +68,7 @@ try {
 
 try {
     Start-KnowviaHttp 'interview-api' 'http://127.0.0.1:8000/health' $python `
-        @('-X', 'utf8', '-m', 'uvicorn', 'deepinterview_agent.app:app', '--app-dir', 'src', '--host', '127.0.0.1', '--port', '8000') $agentRoot
+        @('-X', 'utf8', '-m', 'uvicorn', 'deepinterview_agent.app:app', '--app-dir', 'src', '--host', '127.0.0.1', '--port', '8000', '--reload', '--reload-dir', 'src') $agentRoot
 } catch { $failures.Add($_.Exception.Message) }
 
 try {

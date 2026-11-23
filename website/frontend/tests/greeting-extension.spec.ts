@@ -26,12 +26,12 @@ test('结果状态复用旧发送回执，切换账号时只认当前账号的�
   })
 })
 
-async function send(page: Page, jobId: string, text = '合成招呼内容', operationId: string = randomUUID(), reviewTabId?: number, batchId?: string) {
+async function send(page: Page, jobId: string, text = '合成招呼内容', operationId: string = randomUUID(), reviewTabId?: number, batchId?: string, retryUnsent = false) {
   return page.evaluate(
-    async ({ module, jobId, text, operationId, reviewTabId, batchId }) => {
+    async ({ module, jobId, text, operationId, reviewTabId, batchId, retryUnsent }) => {
       const { bridge } = await import(module)
       return bridge('SEND_GREETING', {
-        operationId, reviewTabId, batchId, userId: 'synthetic-knowvia-user',
+        operationId, reviewTabId, batchId, retryUnsent, userId: 'synthetic-knowvia-user',
         text,
         job: {
           platform: 'boss',
@@ -45,7 +45,7 @@ async function send(page: Page, jobId: string, text = '合成招呼内容', oper
     {
       module: `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`,
       jobId,
-      text, operationId, reviewTabId, batchId,
+      text, operationId, reviewTabId, batchId, retryUnsent,
     },
   )
 }
@@ -95,8 +95,8 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
   let verificationCleared = false
   let releaseSlow!: () => void
   const waitForSlow = new Promise<void>(resolve => { releaseSlow = resolve })
-  let releaseFirstSix!: () => void
-  const holdFirstSix = new Promise<void>(resolve => { releaseFirstSix = resolve })
+  let releaseFirstTwo!: () => void
+  const holdFirstTwo = new Promise<void>(resolve => { releaseFirstTwo = resolve })
   try {
     await context.route('https://www.zhipin.com/**', async (route) => {
       const url = new URL(route.request().url())
@@ -104,15 +104,18 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
         const input = route.request().postDataJSON()
         delivered.push(input)
         if (input.jobId === 'parallel-slow') await waitForSlow
-        if (/^native-pool-[0-5]$/.test(input.jobId)) await holdFirstSix
+        if (/^native-pool-[01]$/.test(input.jobId)) await holdFirstTwo
         return route.fulfill({ json: { ok: true } })
       }
       const jobId = url.pathname.split('/').pop()!.replace('.html', '')
       const chatFixture = url.pathname === '/web/geek/chat' && url.searchParams.get('fixture')
-      if (chatFixture === 'native-chat-ok' || chatFixture === 'native-chat-child' || chatFixture === 'native-chat-other' || chatFixture === 'native-pool-child') {
+      if (['native-chat-ok', 'native-chat-child', 'native-chat-other', 'native-pool-child', 'native-pool-same-tab'].includes(chatFixture || '')) {
         const headerJob = chatFixture === 'native-chat-other' ? 'unselected-position' : chatFixture
+        const header = chatFixture === 'native-pool-child'
+          ? `<header data-encrypt-job-id="${chatFixture}">合成岗位</header>`
+          : `<header data-encrypt-job-id="${chatFixture}"><a href="/job_detail/${headerJob}.html">合成岗位</a></header>`
         return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<script>window._PAGE={userId:'synthetic-account'}</script>
-          <div class="chat-conversation"><header><a href="/job_detail/${headerJob}.html">合成岗位</a></header>
+          <div class="chat-conversation">${header}
           <div class="message-list"><div class="chat-job"><a href="/job_detail/quoted-job.html">消息里提到的其他岗位</a></div></div>
           <div id="chat-input" contenteditable="true" style="height:30px"></div><button id="submit">发送</button></div>
           <script>document.querySelector('#submit').onclick=async()=>{
@@ -134,7 +137,7 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
         return route.fulfill({
           contentType: 'text/html; charset=utf-8',
           body: `<script>window._PAGE={userId:'synthetic-account'}</script>
-            <button id="start">${jobId === 'native-restore' ? '继续沟通' : '立即沟通'}</button><div class="dialog-wrap startchat-dialog" hidden>
+            <button id="start">${['native-restore', 'native-audit-history'].includes(jobId) ? '继续沟通' : '立即沟通'}</button><div class="dialog-wrap startchat-dialog" hidden>
               <div class="startchat-content"><div class="left"><div class="message"><ul class="message-list"></ul></div>
               <div class="edit-area"><textarea class="input-area" placeholder="请简短描述您的问题"></textarea>
               <div class="send-message disable">发送</div></div></div></div></div>
@@ -149,7 +152,11 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
               }
               start.onclick=()=>{
                 const id=${JSON.stringify(jobId)};
-                if(id==='native-pool-child'){setTimeout(()=>window.open('/web/geek/chat?fixture='+id,'_blank'),150);return;}
+                if(id==='native-pool-child'){
+                  const popup=window.open('','_blank');
+                  setTimeout(()=>{if(popup)popup.location.href='/web/geek/chat?fixture='+id},150);return;
+                }
+                if(id==='native-pool-same-tab'){location.assign('/web/geek/chat?fixture='+id);return;}
                 if(id==='native-pool-late'){setTimeout(()=>{dialog.hidden=false;append(${JSON.stringify(officialText)},'已发送')},47000);return;}
                 if(id==='native-chat-child'){window.open('/web/geek/chat?fixture='+id,'_blank');return;}
                 if(id.startsWith('native-chat-')){location.assign('/web/geek/chat?fixture='+id);return;}
@@ -274,7 +281,10 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
     const draftTab = context.pages().find(tab => tab.url().endsWith('/native-draft.html'))!
     await expect(draftTab.locator('textarea')).toHaveValue('用户已有草稿')
     await draftTab.locator('textarea').fill('')
-    expect(await send(page, 'native-draft', personalText, draftOperation, draftReceipt.reviewTabId)).toMatchObject({ state: 'sent' })
+    const draftBatch = randomUUID()
+    expect(await send(page, 'native-draft', personalText, randomUUID(), draftReceipt.reviewTabId, draftBatch, true)).toMatchObject({ state: 'unknown' })
+    expect(await send(page, 'native-draft', personalText, draftOperation, draftReceipt.reviewTabId, draftBatch, true)).toMatchObject({ state: 'sent' })
+    expect(await send(page, 'native-draft', personalText, draftOperation, draftReceipt.reviewTabId, draftBatch, true)).toMatchObject({ state: 'unknown' })
     expect(await send(page, 'native-draft', personalText, draftOperation, draftReceipt.reviewTabId)).toMatchObject({ state: 'already_contacted' })
     expect(await sendFixture('native-reselect', personalText)).toMatchObject({ state: 'template_not_sent' })
     const retainedTab = context.pages().find(tab => tab.url().endsWith('/native-reselect.html'))!
@@ -351,7 +361,7 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
       })
     }, { ownerUrl: page.url(), reviewUrl: oldReview.url(), redirectedUrl: redirected.url() })
     const batchId = randomUUID()
-    const targets = [...Array.from({ length: 9 }, (_, i) => 'native-pool-' + i), 'native-pool-child', 'native-pool-late']
+    const targets = [...Array.from({ length: 8 }, (_, i) => 'native-pool-' + i), 'native-pool-child', 'native-pool-same-tab', 'native-pool-late']
     const before = new Set(context.pages())
     const created = new Set<Page>()
     context.on('page', tab => created.add(tab))
@@ -360,15 +370,15 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
         expect(await send(page, job, '合成模板 ' + job, randomUUID(), undefined, batchId)).toMatchObject({ state: 'sent' })
       }
     }
-    const work = Promise.allSettled(Array.from({ length: 6 }, consume))
+    const work = Promise.allSettled(Array.from({ length: 2 }, consume))
     try {
-      await expect.poll(() => delivered.filter(item => /^native-pool-[0-5]$/.test(item.jobId)).length, { timeout: 10000 }).toBe(6)
+      await expect.poll(() => delivered.filter(item => /^native-pool-[01]$/.test(item.jobId)).length, { timeout: 10000 }).toBe(2)
       expect(await send(page, 'native-pool-overflow', personalText, randomUUID(), undefined, batchId)).toMatchObject({ state: 'queued' })
     } finally {
-      releaseFirstSix()
+      releaseFirstTwo()
       for (const result of await work) if (result.status === 'rejected') throw result.reason
     }
-    expect(created.size).toBe(6)
+    expect(created.size).toBe(3)
     const batchMessages = delivered.filter(item => item.jobId.startsWith('native-pool-'))
     expect(new Set(batchMessages.map(item => item.jobId)).size).toBe(11)
     expect(batchMessages).toHaveLength(11)
@@ -381,23 +391,52 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
     }, `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`)
     expect(statuses.greetingJobIds).toEqual(expect.arrayContaining(batchMessages.map(item => item.jobId)))
     expect(statuses.greetingJobIds).not.toContain('native-no-ack')
+    const afterSyncFailure = await page.evaluate(async module => {
+      const { bridge } = await import(module)
+      return bridge('READ_BOSS_APPLICATIONS', { forResults: true, force: true, userId: 'synthetic-knowvia-user' })
+    }, `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`)
+    expect(afterSyncFailure.greetingJobIds).toEqual(expect.arrayContaining(batchMessages.map(item => item.jobId)))
     await page.evaluate(async ({ module, batchId }) => {
       const { bridge } = await import(module)
       await bridge('FINISH_GREETING_BATCH', { batchId })
     }, { module: `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`, batchId })
-    await expect.poll(() => context.pages().filter(tab => !before.has(tab)).length).toBe(0)
+    const isNativePopup = (tab: Page) => tab.url().endsWith('/web/geek/chat?fixture=native-pool-child')
+    await expect.poll(() => context.pages().filter(tab => !before.has(tab) && !isNativePopup(tab)).length).toBe(0)
+    for (const tab of context.pages().filter(tab => !before.has(tab) && isNativePopup(tab))) await tab.close()
+    await worker.evaluate(async () => {
+      const key = 'knowvia-greeting-receipts'
+      const saved = (await chrome.storage.local.get(key))[key] || []
+      const rows = [['native-audit-history', 'unknown'], ['native-audit-new', 'unknown'], ['native-audit-error', 'template_not_sent']]
+      await chrome.storage.local.set({ [key]: [...saved, ...rows.map(([jobId, state]) => ({
+        accountId: 'synthetic-account', jobId, state, updatedAt: new Date().toISOString(),
+      }))] })
+    })
+    const audit = await page.evaluate(async module => {
+      const { bridge } = await import(module)
+      const jobs = ['native-audit-history', 'native-audit-new', 'native-audit-error'].map(jobId =>
+        ({ jobId, jobUrl: `https://www.zhipin.com/job_detail/${jobId}.html` }))
+      return bridge('VERIFY_BOSS_CONTACTS', { userId: 'synthetic-knowvia-user', jobs })
+    }, `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`)
+    expect(audit).toEqual({ checked: 2, confirmed: ['native-audit-history'], remaining: 1, pause: '' })
+    expect(delivered.some(item => item.jobId.startsWith('native-audit-'))).toBe(false)
+    const afterAudit = await page.evaluate(async module => {
+      const { bridge } = await import(module)
+      return bridge('READ_BOSS_APPLICATIONS', { forResults: true, cachedOnly: true, userId: 'synthetic-knowvia-user' })
+    }, `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`)
+    expect(afterAudit.greetingJobIds).toContain('native-audit-history')
+    expect(afterAudit.greetingJobIds).not.toContain('native-audit-error')
     const heldBatch = randomUUID()
-    const held = await Promise.all(Array.from({ length: 6 }, (_, id) => send(page, 'native-pool-gate-' + id, personalText, randomUUID(), undefined, heldBatch)))
+    const held = await Promise.all(Array.from({ length: 2 }, (_, id) => send(page, 'native-pool-gate-' + id, personalText, randomUUID(), undefined, heldBatch)))
     for (const result of held) expect(result).toMatchObject({ state: 'needs_review', reason: 'verification', pause: true, reviewTabId: expect.any(Number) })
-    expect(new Set(held.map(result => result.reviewTabId)).size).toBe(6)
+    expect(new Set(held.map(result => result.reviewTabId)).size).toBe(2)
     const heldState = await worker.evaluate(async ids => {
       const key = 'knowvia-greeting-tabs'
       const keys = ids.map(id => 'knowvia-greeting-review:' + id)
       const values = await chrome.storage.session.get([key, ...keys])
       return { slots: values[key].length, reviews: keys.filter(key => values[key]).length }
     }, held.map(result => result.reviewTabId))
-    expect(heldState).toEqual({ slots: 0, reviews: 6 })
-    expect(context.pages().filter(tab => !before.has(tab))).toHaveLength(6)
+    expect(heldState).toEqual({ slots: 0, reviews: 2 })
+    expect(context.pages().filter(tab => !before.has(tab))).toHaveLength(2)
     await page.screenshot({
       path: testInfo.outputPath('greeting-settings-extension.png'),
       fullPage: true,

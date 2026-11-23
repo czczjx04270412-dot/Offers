@@ -13,6 +13,8 @@ import { confirmOptimization, resetOptimizationResult, setOptimizationJob, setOp
 import JobMatchDialog from '@resume/pages/JobMatchDialog'
 import OptimizationReview from '@resume/pages/OptimizationReview'
 import PreviewPanel from '@resume/components/PreviewPanel'
+import { measureResumeLayout } from '@resume/lib/download-resume-pdf'
+import { ResumePdfOverflowError } from '@resume/lib/resume-export'
 import styles from '@resume/pages/OptimizePage.module.less'
 
 export default function OptimizePage() {
@@ -41,15 +43,19 @@ export default function OptimizePage() {
     const request = new AbortController()
     analysis.current = request
     setMatchAttempt(0)
+    const jd = jobDescription.trim()
+    const isCurrent = () => {
+      const current = store.getState().optimization.sessions[id]
+      return analysis.current === request && !request.signal.aborted && current?.completed?.result === result.result
+        && current.jobDescription.trim() === jd
+    }
     try {
-      const requirements = await matchResume(result.original, result.optimized, jobDescription, request.signal, attempt => {
-        if (analysis.current === request && !request.signal.aborted) setMatchAttempt(attempt)
+      const requirements = await matchResume(result.original, result.optimized, jd, request.signal, attempt => {
+        if (isCurrent()) setMatchAttempt(attempt)
       })
-      request.signal.throwIfAborted()
-      if (store.getState().optimization.sessions[id]?.completed?.result !== result.result) return
-      dispatch(setOptimizationMatch({ id, requirements }))
+      if (isCurrent()) dispatch(setOptimizationMatch({ id, requirements }))
     } catch (failure) {
-      if (!request.signal.aborted) dispatch(setOptimizationMatch({ id, error: failure instanceof Error ? failure.message : '岗位匹配暂未完成，请重试。' }))
+      if (isCurrent()) dispatch(setOptimizationMatch({ id, error: failure instanceof Error ? failure.message : '岗位匹配暂未完成，请重试。' }))
     } finally {
       if (analysis.current === request) {
         analysis.current = null
@@ -68,16 +74,17 @@ export default function OptimizePage() {
     navigate(`/resume/${id}`)
   }
   const openGeneral = async () => {
-    if (busy || generalHandoff.current) return
+    if (generation.current || generalHandoff.current) return
     const request = new AbortController()
     generalHandoff.current = request
     setOpeningGeneral(true)
     setError('')
     try {
       const current = structuredClone(resume)
+      const layout = await measureResumeLayout(current, request.signal)
       const snapshot = createResumeSnapshot(current)
       const task = await createCareerTask({
-        mode: 'general', resume: current, document: snapshot.document,
+        mode: 'general', resume: current, layout, document: snapshot.document,
         targets: [...snapshot.targets].map(([blockId, { section, itemId, customSectionId, text }]) =>
           ({ blockId, section, itemId, customSectionId, text })),
       }, request.signal)
@@ -100,7 +107,7 @@ export default function OptimizePage() {
     setMatchOpen(false)
   }
   const submit = async () => {
-    if (busy || generalHandoff.current) return
+    if (generation.current || generalHandoff.current) return
     const jd = jobDescription.trim()
     if (jd.length < 10) { setError('请填写完整的岗位职责或任职要求，至少 10 个字。'); return }
     const request = new AbortController()
@@ -109,15 +116,33 @@ export default function OptimizePage() {
     const fingerprint = contentFingerprint(original)
     setBusy(true); setError('')
     try {
-      const result = await optimizeResume(original, jd, request.signal)
+      const layout = await measureResumeLayout(original, request.signal)
+      let result = await optimizeResume(original, jd, request.signal, layout)
+      let optimized = changedContent(original, result.changes)
+      let verifiedLayout
+      try {
+        verifiedLayout = result.changes.length ? await measureResumeLayout(optimized, request.signal) : layout
+      } catch (failure) {
+        if (!(failure instanceof ResumePdfOverflowError) || !layout.extraChars) throw failure
+        result = await optimizeResume(original, jd, request.signal, { ...layout, extraChars: 0 })
+        optimized = changedContent(original, result.changes)
+        verifiedLayout = result.changes.length ? await measureResumeLayout(optimized, request.signal) : layout
+      }
       request.signal.throwIfAborted()
-      const current = store.getState().resume.resumes.find(item => item.id === id)
+      const state = store.getState()
+      if (state.optimization.sessions[id]?.jobDescription.trim() !== jd) throw new Error('岗位要求已变化，请按当前内容重新优化。')
+      const current = state.resume.resumes.find(item => item.id === id)
       if (!current || contentFingerprint(current) !== fingerprint) throw new Error('简历内容已变化，请基于当前内容重新优化。')
-      dispatch(setOptimizationResult({ id, completed: { original, optimized: changedContent(original, result.changes), result, confirmed: false } }))
+      dispatch(setOptimizationResult({ id, completed: { original, optimized, layout: verifiedLayout, result, confirmed: false } }))
       setMatchOpen(true)
     } catch (failure) {
       if (!request.signal.aborted) setError(failure instanceof Error ? failure.message : '优化未完成，请重试。')
-    } finally { if (generation.current === request) setBusy(false) }
+    } finally {
+      if (generation.current === request) {
+        generation.current = null
+        setBusy(false)
+      }
+    }
   }
   const confirm = () => {
     if (!completed) return
@@ -160,7 +185,7 @@ export default function OptimizePage() {
       </section>
       <section className={styles.resumeColumn} aria-label="简历内容">
         {completed ? <OptimizationReview completed={completed} /> : <>
-          <div className={styles.panelHeading}><h2>当前简历</h2><span>优化将基于这份内容生成</span></div>
+          <div className={styles.panelHeading}><h2>当前简历</h2><span>以当前版式核对两页空间后，再优化正文</span></div>
           {busy && <div className={styles.generationStatus} role="status"><Spin size="small" /><span>正在逐段核对与优化，请稍候……</span></div>}
           <div className={styles.resultPreview}><PreviewPanel resume={resume} printing /></div>
         </>}

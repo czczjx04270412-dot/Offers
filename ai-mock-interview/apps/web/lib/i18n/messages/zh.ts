@@ -206,6 +206,7 @@ export const zh: Localized<Messages> = {
     "noDiagnosis": "这道题尚缺详细诊断，可生成后查看具体改进建议。",
     "noFindings": "这次复盘尚未识别出有充分回答依据的其他改进项。",
     "generate": "生成详细复盘",
+    "repair": "补全报告",
     "generating": "正在准备详细复盘…",
     "generationError": "详细复盘暂时未能完成，已有报告已保存，请稍后重试。",
     "tasksTitle": "优先练习什么",
@@ -312,7 +313,7 @@ export const zh: Localized<Messages> = {
     errorTitle: "评分暂时遇到问题",
     errorDescription: "回答记录已保存。稍后可刷新查看结果，或开始下一次练习。",
     partial:
-      "当前已生成部分报告。评分已保存，可重新评分以补全详细反馈与参考回答。",
+      "这份报告还有内容未生成。可根据已保存的面试回答补全。",
     translationTitle: "正在准备中文报告",
     translationError: "中文内容暂时生成失败，请刷新页面重试。",
   },

@@ -2,16 +2,15 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { AiSceneMessage } from '@xiaochengzi/contracts/ai-scenes';
+import { jdQuotes, jdWikiRuleIds } from './resume-jd-wiki.js';
 
 const roleDefinitions = [
   { id: 'operations', prefix: 'OPS', label: '运营', fileName: '运营岗位简历优化规则.md',
-    title: /运营|\boperations?\b|\bmarketing\b|\bgrowth\s+(?:intern|operations?)\b/iu, coreRules: ['OPS-01', 'OPS-02', 'OPS-04', 'OPS-07'] },
+    title: /运营|\boperations?\b|\bmarketing\b|\bgrowth\s+(?:intern|operations?)\b/iu },
   { id: 'development', prefix: 'DEV', label: '开发', fileName: '开发岗位简历优化规则.md',
-    title: /开发|工程师|前端|后端|全栈|\bdeveloper\b|\bengineer\b|\bsoftware\s+(?:intern|development)\b|\b(?:front|back)[ -]?end\b|\bfull[ -]?stack\b/iu,
-    coreRules: ['DEV-01', 'DEV-02', 'DEV-06', 'DEV-07'] },
+    title: /开发|工程师|前端|后端|全栈|\bdeveloper\b|\bengineer\b|\bsoftware\s+(?:intern|development)\b|\b(?:front|back)[ -]?end\b|\bfull[ -]?stack\b/iu },
   { id: 'product', prefix: 'PM', label: '产品', fileName: '产品岗位简历优化规则.md',
-    title: /产品(?:经理|助理|实习|岗|设计)|产品$|\bproduct\s+(?:manager|intern|management)\b|\bapm\b/iu,
-    coreRules: ['PM-01', 'PM-02', 'PM-06', 'PM-07'] },
+    title: /产品(?:经理|助理|实习|岗|设计)|产品$|\bproduct\s+(?:manager|intern|management)\b|\bapm\b/iu },
 ] as const;
 
 export interface ResumeKnowledgeOptions {
@@ -23,8 +22,6 @@ interface KnowledgeRule {
   id: string;
   title: string;
   content: string;
-  terms: string[];
-  titleTerms: string[];
 }
 
 interface KnowledgeDirection {
@@ -37,8 +34,6 @@ interface RoleDocument {
   definition: typeof roleDefinitions[number];
   version: string;
   hash: string;
-  facts: string;
-  metrics: string;
   sources: string;
   directions: KnowledgeDirection[];
   rules: KnowledgeRule[];
@@ -58,20 +53,25 @@ export interface ResumeKnowledgeSelection {
   }>;
   instruction: string;
   ruleCards?: { id: string; title: string; content: string }[];
+  jobScopes?: Array<{ quote: string; ruleIds: readonly string[] }>;
 }
 
-const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
-const commonTerms = new Set(['本人', '个人', '对应', '实际', '当前', '目标', '使用', '相关', '确认', '哪些', '如何',
-  '什么', '需要', '完成', '工作', '岗位', '项目', '简历', '候选人', '说明', '事实', '追问', '材料', '方法', '结果', '记录', '原文']);
+interface DirectionRubric {
+  role: string;
+  label: string;
+  dimensions: Array<{ evidence: string; weight: number; ruleIds: string[]; fullEvidence?: string[] }>;
+}
 
 export class LocalResumeKnowledge {
-  private constructor(private readonly documents: RoleDocument[], private readonly star: string, readonly revision: string) {}
+  private constructor(private readonly documents: RoleDocument[], private readonly star: string,
+    private readonly directions: Map<string, DirectionRubric>, readonly revision: string) {}
 
   static async load(options: ResumeKnowledgeOptions): Promise<LocalResumeKnowledge> {
-    const [documents, skill, method] = await Promise.all([
+    const [documents, skill, method, rubrics] = await Promise.all([
       Promise.all(roleDefinitions.map(async definition => parseRoleDocument(definition, await readKnowledgeFile(join(options.directory, definition.fileName))))),
       readKnowledgeFile(options.skillPath),
       readKnowledgeFile(join(dirname(options.skillPath), 'references', 'star-method.md')),
+      readKnowledgeFile(join(options.directory, 'direction-rubrics.json')),
     ]);
     const star = ['事实底稿与 JD 映射', '用 STAR 检查每段经历', '形成具体优化点并改写', '交付前核对']
       .map(title => {
@@ -80,17 +80,18 @@ export class LocalResumeKnowledge {
         return `## ${title}\n${section}`;
       }).join('\n\n').replace(/\[([^\]]+)\]\([^)]+\)/gu, '$1');
     const methodSections = markdownSections(method);
-    const practicalMethod = ['如何在简历中使用', '三类岗位如何分别强调', '信息缺失时的检查'].map(title => {
+    const practicalMethod = ['如何在简历中使用', '信息缺失时的检查'].map(title => {
       const section = methodSections.get(title);
       if (!section) throw new Error(`Resume STAR reference is missing section ${title}`);
       return `## ${title}\n${section}`;
     }).join('\n\n');
-    const revision = hash([...documents.map(document => document.hash), hash(skill), hash(method)].join('\n'));
-    return new LocalResumeKnowledge(documents, `${star}\n\n${practicalMethod}`, revision);
+    const revision = hash(['jd-wiki-v1', ...documents.map(document => document.hash), hash(skill), hash(method), hash(rubrics)].join('\n'));
+    return new LocalResumeKnowledge(documents, `${star}\n\n${practicalMethod}`, parseDirectionRubrics(rubrics, documents), revision);
   }
 
-  select(jobDescription: string | null): ResumeKnowledgeSelection {
-    const jd = normalize(jobDescription ?? '');
+  select(jobDescription: string | null, requestedQuotes?: string[]): ResumeKnowledgeSelection {
+    const original = jobDescription ?? '';
+    const jd = normalize(original);
     const aiRelevant = /\b(?:ai|rag|agent|llm)\b|大模型|人工智能|模型/iu.test(jd);
     const title = findRoleTitle(jd);
     const titled = this.documents.filter(document => document.definition.title.test(title));
@@ -102,6 +103,15 @@ export class LocalResumeKnowledge {
     })).sort((left, right) => right.score - left.score);
     const candidates = titled.length ? titled : ranked.filter(item => item.score >= 2 && item.score === ranked[0]?.score).map(item => item.document);
     const status = !jd.trim() ? 'missing-jd' : candidates.length > 1 ? 'ambiguous' : candidates.length ? 'matched' : 'unmatched';
+    const clauses = jdQuotes(original);
+    const families = candidates.map(document => document.definition.id);
+    const jobScopes = [...new Set(requestedQuotes ?? clauses)].filter(quote => quote.trim() && original.includes(quote))
+      .map(quote => {
+        const fragments = jdQuotes(quote);
+        const bounds = clauses.filter(clause => fragments.some(fragment => clause.includes(fragment)));
+        return { quote, ruleIds: jdWikiRuleIds(families, quote, bounds) };
+      });
+    const selectedIds = new Set(jobScopes.flatMap(scope => scope.ruleIds));
     const roles: ResumeKnowledgeSelection['roles'] = [];
     const contexts: string[] = [];
     const ruleCards: NonNullable<ResumeKnowledgeSelection['ruleCards']> = [];
@@ -110,24 +120,13 @@ export class LocalResumeKnowledge {
       const directions = applicableDirections.map(direction => ({ direction,
         score: direction.signals.filter(signal => jd.includes(signal)).length,
       })).filter(item => item.score > 0).sort((left, right) => right.score - left.score).slice(0, 2).map(item => item.direction);
-      const matchedSignals = [...new Set(applicableDirections.flatMap(direction => direction.signals).filter(signal => jd.includes(signal)))];
-      const contextualRules = document.rules.filter(rule => aiRelevant || !/\bai\b/iu.test(rule.title)).map(rule => ({ rule,
-        score: rule.terms.filter(term => jd.includes(term)).length + 3 * rule.titleTerms.filter(term => jd.includes(term)).length
-          + 3 * matchedSignals.filter(signal => normalize(rule.title).includes(signal)).length,
-      })).filter(item => item.score > 0).sort((left, right) => right.score - left.score);
-      const coreRules = document.rules.filter(rule => (document.definition.coreRules as readonly string[]).includes(rule.id));
-      const selected = [...coreRules, ...contextualRules.map(item => item.rule), ...document.rules
-        .filter(rule => aiRelevant || !/\bai\b/iu.test(rule.title))]
-        .filter((rule, index, all) => all.findIndex(item => item.id === rule.id) === index);
+      const selected = document.rules.filter(rule => selectedIds.has(rule.id));
       roles.push({ id: document.definition.id, documentId: `ROLE-${document.definition.prefix}`, sourceFile: document.definition.fileName,
         version: document.version, hash: document.hash, directions: directions.map(direction => direction.name), ruleIds: selected.map(rule => rule.id) });
       ruleCards.push(...selected.map(({ id, title, content }) => ({ id, title, content })));
       contexts.push([
         `## ${document.definition.label}岗位参考 · ROLE-${document.definition.prefix} · ${document.version}`,
-        directions.length ? `### JD 对应方向\n${directions.map(direction => direction.content).join('\n')}` : 'JD 未明确细分方向，逐项核对实际任务。',
-        `### 事实状态与判断\n${document.facts}`,
         ...selected.map(rule => `### ${rule.id} ${rule.title}\n${rule.content}`),
-        `### 指标与验证口径\n${document.metrics}`,
         `### 职业资料来源\n${document.sources}`,
       ].join('\n\n'));
     }
@@ -136,31 +135,36 @@ export class LocalResumeKnowledge {
         : status === 'missing-jd' ? '未找到明确的 JD 字段或标记段落。仅按已知事实作通用检查，并提示补充目标岗位要求。'
           : 'JD 与现有三类岗位知识没有明确对应。按 STAR 和已有事实作通用检查，岗位专属结论需要补充适用规则。';
     return {
-      status, revision: this.revision, roles, ruleCards,
+      status, revision: this.revision, roles, ruleCards, jobScopes,
       instruction: [
         '# 本地岗位知识与 STAR 编辑方法',
         '这些是编辑参考。候选人事实证据取自输入简历及用户确认材料。规则编号可用于解释建议依据，输出严格遵循执行契约。',
         '参考资料中的合成案例没有作为候选人事实加载。岗位选择只使用明确的 JD 数据。',
+        '岗位规则只用于绑定的招聘原句。没有匹配规则的要求按 JD 原文核对。相邻业务对象的经历仅用于说明可迁移性，不能证明该招聘要求已经满足。',
         selectionInstruction, this.star, ...contexts,
       ].join('\n\n'),
     };
   }
 
   instructionFor(messages: readonly AiSceneMessage[]): string {
-    return this.select(extractResumeJobDescription(messages)).instruction;
+    const selection = this.select(extractResumeJobDescription(messages));
+    return selection.instruction + '\n\n招聘原句及允许使用的规则：\n'
+      + JSON.stringify(selection.jobScopes?.filter(scope => scope.ruleIds.length) ?? []);
   }
 
-  forDirection(role: string, references: string[]) {
+  forDirection(role: string, id: string) {
     const document = this.documents.find(item => item.definition.id === role);
-    if (!document || !references.length) return undefined;
-    const directions = references.map(name => document.directions.find(direction => direction.name === name));
-    if (directions.some(direction => !direction)) return undefined;
+    const rubric = this.directions.get(id);
+    if (!document || rubric?.role !== role) return undefined;
+    const dimensions = rubric.dimensions.map(({ evidence, weight, ruleIds, fullEvidence }, index) => ({
+      id: 'dimension-' + (index + 1), evidence, weight, ruleIds: [...ruleIds], ...(fullEvidence && { fullEvidence: [...fullEvidence] }),
+    }));
+    const selectedIds = new Set(dimensions.flatMap(dimension => dimension.ruleIds));
     return {
-      guidance: directions.map(direction => {
-        const [name, , evidence, validation] = direction!.content.split('|').slice(1, -1).map(cell => cell.trim());
-        return `${name}：${evidence}。可验证的产物：${validation}。`;
-      }),
-      ruleCards: document.rules.map(({ id, title, content }) => ({ id, title, content })),
+      revision: this.revision,
+      guidance: dimensions.map(dimension => `${rubric.label} · ${dimension.evidence}`),
+      dimensions,
+      ruleCards: document.rules.filter(rule => selectedIds.has(rule.id)).map(({ id, title, content }) => ({ id, title, content })),
     };
   }
 }
@@ -240,18 +244,32 @@ function parseRoleDocument(definition: typeof roleDefinitions[number], content: 
     for (const field of ['适用', '触发信号', '优化动作', '事实依据', '追问', '完成判断']) {
       if (!body.includes(`**${field}**`)) throw new Error(`${heading[1]} is missing ${field}`);
     }
-    return { id: heading[1]!, title: heading[2]!, content: body, terms: terms(body), titleTerms: terms(heading[2]!) };
+    return { id: heading[1]!, title: heading[2]!, content: body };
   });
   if (directions.length === 0 || rules.length !== 10 || new Set(rules.map(rule => rule.id)).size !== 10
     || !rules.every((rule, index) => rule.id === `${definition.prefix}-${String(index + 1).padStart(2, '0')}`)) {
     throw new Error(`${definition.fileName} must define directions and ten ordered rules`);
   }
-  return { definition, version, hash: hash(content), facts: section(3), metrics: section(5), sources: section(10), directions, rules };
+  return { definition, version, hash: hash(content), sources: section(10), directions, rules };
 }
 
-function terms(text: string): string[] {
-  return [...new Set([...segmenter.segment(normalize(text))]
-    .filter(part => part.isWordLike && part.segment.length >= 2 && !commonTerms.has(part.segment)).map(part => part.segment))];
+function parseDirectionRubrics(content: string, documents: RoleDocument[]): Map<string, DirectionRubric> {
+  const { version, directions } = JSON.parse(content) as { version?: string; directions?: Record<string, DirectionRubric> };
+  if (!version || !directions || Array.isArray(directions)) throw new Error('Missing resume direction Wiki catalog');
+  const catalog = new Map(Object.entries(directions));
+  for (const [id, rubric] of catalog) {
+    const role = documents.find(document => document.definition.id === rubric?.role);
+    if (!role || !rubric.label?.trim() || rubric.dimensions?.length !== 4
+      || rubric.dimensions.some(dimension => !dimension.evidence?.trim() || !Number.isInteger(dimension.weight) || dimension.weight <= 0
+        || !Array.isArray(dimension.ruleIds) || dimension.ruleIds.length < 1 || dimension.ruleIds.length > 2
+        || dimension.ruleIds.some(ruleId => !role.rules.some(rule => rule.id === ruleId))
+        || dimension.fullEvidence !== undefined && (!Array.isArray(dimension.fullEvidence) || dimension.fullEvidence.length < 2
+          || dimension.fullEvidence.length > 5 || dimension.fullEvidence.some(part => typeof part !== 'string' || !part.trim() || part.length > 200)))
+      || rubric.dimensions.reduce((sum, dimension) => sum + dimension.weight, 0) !== 100) {
+      throw new Error(`Invalid resume direction Wiki rubric: ${id}`);
+    }
+  }
+  return catalog;
 }
 
 function normalize(text: string): string { return text.normalize('NFKC').toLowerCase(); }

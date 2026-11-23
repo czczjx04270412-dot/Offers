@@ -4,7 +4,7 @@ type RequestOptions = {
   data?: unknown
   params?: Record<string, unknown>
   adapter?: string
-  fetchOptions?: { keepalive?: boolean }
+  fetchOptions?: { keepalive?: boolean; signal?: AbortSignal }
 }
 
 let sessionReady: Promise<void> | undefined
@@ -39,6 +39,7 @@ export default async function httpInstance<T = any>(options: RequestOptions): Pr
     headers: { 'Content-Type': 'application/json' },
     body: options.data === undefined ? undefined : JSON.stringify(options.data),
     keepalive: options.fetchOptions?.keepalive,
+    signal: options.fetchOptions?.signal,
     credentials: 'same-origin',
   })
   const payload = await response.json()

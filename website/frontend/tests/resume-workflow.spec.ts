@@ -4,6 +4,7 @@ import path from 'node:path'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { readResumePdf } from './read-resume-pdf'
+import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
 
 const fixture = (name: string) => path.join(import.meta.dirname, 'fixtures', name)
 const originalDescription = '梳理报名流程，完成原型设计并记录测试反馈。'
@@ -32,7 +33,7 @@ async function dismissMatchDialog(page: Page) {
   await expect(matchDialog(page)).toBeHidden()
 }
 
-async function exportPdf(page: Page) {
+async function withResumePdfService<T>(page: Page, run: () => Promise<T>) {
   const load = createRequire(import.meta.url)
   const { createLearningApp } = load('../../../agent-learning/server/dist/app.js')
   const { LearningStorage } = load('../../../agent-learning/server/dist/storage.js')
@@ -40,22 +41,52 @@ async function exportPdf(page: Page) {
   const server = createLearningApp({ storage }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const endpoint = '/api/agent/resume/pdf'
-  await page.route('**' + endpoint, async route => {
+  const routePdf: Parameters<Page['route']>[1] = async route => {
     const response = await route.fetch({ url: `http://127.0.0.1:${server.address().port}${endpoint}`,
       headers: { ...route.request().headers(), origin: 'http://127.0.0.1:5197' } })
     await route.fulfill({ response })
-  })
-  try {
-    const pending = page.waitForEvent('download')
-    await page.getByRole('button', { name: '导出 PDF', exact: true }).click()
-    const result = await readResumePdf(await pending)
-    expect(result.pages).toBeLessThanOrEqual(2)
-    return result.text
-  } finally {
-    server.closeAllConnections()
-    await new Promise<void>(resolve => server.close(resolve))
-    storage.close()
   }
+  await page.route('**' + endpoint, routePdf)
+  try {
+    return await run()
+  } finally {
+    try {
+      if (!page.isClosed()) await page.unroute('**' + endpoint, routePdf)
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>(resolve => server.close(resolve))
+      storage.close()
+    }
+  }
+}
+
+const pdfDialog = (page: Page) => page.getByRole('dialog', { name: '导出 PDF 预览', exact: true })
+
+async function exportPdf(page: Page) {
+  return withResumePdfService(page, async () => {
+    let downloads = 0
+    const recordDownload = () => { downloads++ }
+    page.on('download', recordDownload)
+    try {
+      const ready = page.waitForResponse(response => response.url().endsWith('/api/agent/resume/pdf'))
+      await page.getByRole('button', { name: '导出 PDF', exact: true }).click()
+      const response = await ready
+      expect(response.ok()).toBe(true)
+      const pages = Number(response.headers()['x-resume-pages'])
+      await expect(pdfDialog(page).getByRole('img', { name: `第 ${pages} 页，共 ${pages} 页` })).toBeVisible()
+      expect(downloads).toBe(0)
+      const pending = page.waitForEvent('download')
+      await pdfDialog(page).getByRole('button', { name: '下载 PDF', exact: true }).click()
+      const download = await pending
+      const bytes = await readFile((await download.path())!)
+      expect(bytes.equals(await response.body())).toBe(true)
+      const result = await readResumePdf(download)
+      expect(result.pages).toBe(pages)
+      return result.text
+    } finally {
+      page.off('download', recordDownload)
+    }
+  })
 }
 
 test.beforeEach(async ({ page }) => {
@@ -798,7 +829,79 @@ test('全部预设已存在时可添加多个自定义模块，并沿用八套�
   expect(await page.evaluate(() => Object.values(localStorage).join(''))).not.toContain('组织校内分享')
 })
 
-test('长简历按实际 PDF 页数重新选材，编辑稿保留完整内容', async ({ page }) => {
+test('Word 加粗后的中文冒号不泄漏星号，保留正文里的真实星号', async ({ page }) => {
+  const word = new Document({ sections: [{ children: [
+    new Paragraph('李同学'),
+    new Paragraph({ text: '教育背景', heading: HeadingLevel.HEADING_1 }),
+    new Paragraph({ text: '示例大学 2023.09 — 2027.06', heading: HeadingLevel.HEADING_2 }),
+    new Paragraph({ children: [new TextRun({ text: '课程成果：', bold: true }), new TextRun('完成数据库课程设计。')] }),
+    new Paragraph({ text: '实习经历', heading: HeadingLevel.HEADING_1 }),
+    new Paragraph({ text: '示例科技有限公司 2025.01 — 2025.06', heading: HeadingLevel.HEADING_2 }),
+    new Paragraph({ bullet: { level: 0 }, children: [
+      new TextRun({ text: '客户端接入：', bold: true }), new TextRun('在 Electron 中完成联调。'),
+    ] }),
+    new Paragraph({ bullet: { level: 0 }, children: [
+      new TextRun({ text: '使用 SELECT *：', bold: true }), new TextRun('核对导入的记录。'),
+    ] }),
+    new Paragraph({ text: '项目经历', heading: HeadingLevel.HEADING_1 }),
+    new Paragraph({ text: '文档处理平台', heading: HeadingLevel.HEADING_2 }),
+    new Paragraph({ bullet: { level: 0 }, children: [
+      new TextRun({ text: '回归验证： ', bold: true }), new TextRun('用 SELECT * 核对结果。保留 **待确认：**这一文本标记。'),
+    ] }),
+  ] }] })
+  await page.goto('/resume')
+  await page.locator('input[type=file]').setInputFiles({
+    name: '导入加粗回归.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: await Packer.toBuffer(word),
+  })
+  await page.getByRole('button', { name: '使用编辑风模板', exact: true }).click()
+  const preview = page.getByTestId('resume-preview')
+  await expect(preview.locator('strong').filter({ hasText: /^课程成果：$/u })).toBeVisible()
+  await expect(preview.locator('strong').filter({ hasText: /^客户端接入：$/u })).toBeVisible()
+  await expect(preview.locator('strong').filter({ hasText: /^回归验证：$/u })).toBeVisible()
+  await expect(preview.locator('strong').filter({ hasText: /^使用 SELECT \*：$/u })).toBeVisible()
+  await expect(preview).toContainText('SELECT *')
+  await expect(preview).toContainText('**待确认：**')
+  await expect(preview).not.toContainText('**客户端接入')
+  await page.locator('[class*="_reorderGroup_"]').getByText('项目经历', { exact: true }).click()
+  const editor = page.locator('[class*="_edit_"]').first().locator('textarea')
+  await editor.fill((await editor.inputValue()) + '\n- **历史稿标签：**这段通过旧版 Markdown 保存。\n- **复合*格式*：**保持。\n- 测试字面量 `**标点：**原样保留`。\n\n> ```\n> **标点：**引用中的代码\n> ```')
+  await expect(preview.locator('strong').filter({ hasText: /^历史稿标签：$/u })).toBeVisible()
+  await expect(preview.locator('strong > em').filter({ hasText: /^格式$/u })).toBeVisible()
+  await expect(preview.locator('code').filter({ hasText: '原样保留' })).toContainText('**标点：**原样保留')
+  await expect(preview.locator('blockquote pre code')).toContainText('**标点：**引用中的代码')
+  const pdf = (await exportPdf(page)).replace(/\s+/g, '')
+  expect(pdf).toContain('客户端接入：在Electron')
+  expect(pdf).toContain('SELECT*')
+  expect(pdf).toContain('**待确认：**')
+  expect(pdf).not.toContain('**客户端接入')
+  expect(pdf).not.toContain('**历史稿标签')
+})
+
+test('手机宽度可预览编辑风 PDF，取消后可重新预览并下载', async ({ page }) => {
+  await importResume(page)
+  await page.getByRole('button', { name: '更换模板', exact: true }).click()
+  await page.getByRole('button', { name: '使用编辑风模板', exact: true }).click()
+  await page.locator('[class*="_reorderGroup_"]').getByText('专业技能', { exact: true }).click()
+  const rows = Array.from({ length: 34 }, (_, i) =>
+    `- 合成练习 ${i + 1}：整理报名流程的反馈，核对表单字段，记录原型试用中的问题并验证修订结果。`)
+  await page.locator('[class*="_edit_"]').first().locator('textarea').fill(rows.join('\n'))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await withResumePdfService(page, async () => {
+    await page.getByRole('button', { name: '导出 PDF', exact: true }).click()
+    await expect(pdfDialog(page).getByRole('img', { name: '第 2 页，共 2 页' })).toBeVisible()
+    const bounds = (await pdfDialog(page).boundingBox())!
+    expect(bounds.x).toBeGreaterThanOrEqual(0)
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
+    await pdfDialog(page).getByRole('button', { name: /^取\s*消$/u }).click()
+    await expect(pdfDialog(page)).toBeHidden()
+  })
+  const text = (await exportPdf(page)).replace(/\s+/g, '')
+  expect(text).toContain('校园活动报名平台')
+})
+
+test('简历超过两页时保留编辑稿和超页提醒', async ({ page }) => {
   await importResume(page)
   const list = page.locator('[class*="_reorderGroup_"]')
   await list.getByText('专业技能', { exact: true }).click()
@@ -806,15 +909,13 @@ test('长简历按实际 PDF 页数重新选材，编辑稿保留完整内容', 
   const rows = Array.from({ length: 80 }, (_, i) =>
     `- 合成练习 ${i + 1}：整理报名流程的反馈，核对表单字段，记录原型试用中的问题并验证修订结果。`)
   await editor.fill(rows.join('\n'))
-  const attempts: number[] = []
-  page.on('response', response => {
-    if (response.url().endsWith('/api/agent/resume/pdf')) attempts.push(response.status())
+  await withResumePdfService(page, async () => {
+    const ready = page.waitForResponse(response => response.url().endsWith('/api/agent/resume/pdf'))
+    await page.getByRole('button', { name: '导出 PDF', exact: true }).click()
+    expect((await ready).status()).toBe(422)
+    await expect(page.getByText(/当前版式需要 \d+ 页/)).toBeVisible()
+    await expect(pdfDialog(page)).toBeHidden()
   })
-  const text = await exportPdf(page)
-  expect(attempts.length).toBeGreaterThan(1)
-  expect(attempts.at(-1)).toBe(200)
-  expect(text).toContain('林小橙')
-  expect(text).toContain('报名流程')
   expect(await editor.inputValue()).toBe(rows.join('\n'))
 })
 

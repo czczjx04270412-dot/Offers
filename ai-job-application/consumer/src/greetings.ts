@@ -39,6 +39,10 @@ export interface GreetingReceipt {
 }
 type GreetingDispatch = GreetingReceipt | { state: 'queued' }
 export const greetingSentEvent = 'knowvia-boss-greeting-sent'
+export interface GreetingSentDetail {
+  ownerId: string
+  jobId: string
+}
 interface ResumeSource {
   ownerId: string
   revision: string
@@ -180,14 +184,14 @@ export async function prepareGreetings(
   }
 }
 export async function greetingConcurrency() {
-  const capabilities = await bridge<{ greetings?: boolean; greeting_concurrency?: number; updating?: boolean }>('PING')
-  if (!capabilities.greetings || capabilities.updating || capabilities.greeting_concurrency !== 6)
+  const capabilities = await bridge<{ greetings?: boolean; greeting_concurrency?: number; greeting_retry?: boolean; updating?: boolean }>('PING')
+  if (!capabilities.greetings || capabilities.updating || capabilities.greeting_concurrency !== 2 || !capabilities.greeting_retry)
     throw new Error('请重新加载最新版 Knowvia 浏览器助手后发送招呼。')
   return capabilities.greeting_concurrency
 }
 
 export async function sendGreeting(
-  batch: GreetingBatch, target: GreetingTarget, text: string, stopped: () => boolean, batchId: string, reviewTabId?: number,
+  batch: GreetingBatch, target: GreetingTarget, text: string, stopped: () => boolean, batchId: string, reviewTabId?: number, retryUnsent = false,
 ): Promise<GreetingDispatch | undefined> {
   try {
     await assertCurrent(batch)
@@ -199,8 +203,12 @@ export async function sendGreeting(
   }
   if (stopped()) return
   try {
-    const receipt = await bridge<GreetingDispatch>('SEND_GREETING', { ...target, userId: batch.ownerId, text, reviewTabId, batchId })
-    if (receipt.state === 'sent') window.dispatchEvent(new Event(greetingSentEvent))
+    const receipt = await bridge<GreetingDispatch>('SEND_GREETING', { ...target, userId: batch.ownerId, text, reviewTabId, batchId, retryUnsent })
+    if (receipt.state === 'sent' || receipt.state === 'already_contacted') {
+      window.dispatchEvent(new CustomEvent<GreetingSentDetail>(greetingSentEvent, {
+        detail: { ownerId: batch.ownerId, jobId: target.job.jobId },
+      }))
+    }
     return receipt
   } catch {
     return {

@@ -30,7 +30,7 @@ import { StrengthsGaps } from "@/components/report/strengths-gaps";
 import { ModelAnswers } from "@/components/report/model-answers";
 import { ScoringPoll } from "@/components/report/scoring-poll";
 import { TranscriptSection } from "@/components/report/transcript-section";
-import { DetailedReview } from "@/components/report/detailed-review";
+import { DetailedReview, GenerateReviewButton } from "@/components/report/detailed-review";
 import { OpenInterviewLearning } from "@/components/report/open-interview-learning";
 import { buildLearningHandoff } from "@/lib/learning-handoff";
 
@@ -128,10 +128,7 @@ async function load(id: string): Promise<Loaded> {
     // cards so the page shows an honest notice instead of silent blanks.
     if (view.scorecard && (hasScores || view.status === "complete")) {
       const c = view.scorecard;
-      const narrativeMissing =
-        c.strengths.length === 0 &&
-        c.weaknesses.length === 0 &&
-        c.model_answers.length === 0;
+      const narrativeMissing = c.summary.startsWith("Partial scorecard:");
       return {
         ...base,
         state: "ready",
@@ -333,7 +330,9 @@ export default async function ReportPage({
       })
     : null;
   const reportContent = {
-    scorecard: loaded.scorecard,
+    scorecard: loaded.scorecard.summary.startsWith("Partial scorecard:") ? {
+      ...loaded.scorecard, summary: "", next_steps: [],
+    } : loaded.scorecard,
     role: loaded.role,
     company: loaded.company,
     reviewDisplay: handoff ? { evidence: handoff.evidence, tasks: handoff.tasks } : null,
@@ -368,6 +367,9 @@ export default async function ReportPage({
     );
   }
   const { scorecard, role, company, turns, legacy, questions, reviewDisplay } = localized;
+  const incompleteReport = loaded.degraded || handoff?.evidence.some(
+    (item) => !loaded.scorecard.competency_scores.some((score) => score.competency === item.competency),
+  );
   const questionText = Object.fromEntries(
     questions.map((q) => [q.id, q.text[locale] || q.text.en || ""]),
   );
@@ -389,7 +391,7 @@ export default async function ReportPage({
         <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">
           {role && company ? (
             <>
-              {role} · {company} ·{" "}
+              {role} · {company}{scorecard.summary && " · "}
             </>
           ) : null}
           {scorecard.summary}
@@ -398,13 +400,16 @@ export default async function ReportPage({
 
       {/* Partial (degraded) card: the agent persisted it without the full
           narrative — show what's there, with an honest notice. */}
-      {loaded.degraded && (
+      {incompleteReport && (
         <div className="mt-6 flex items-start gap-2 rounded-[10px] border border-line bg-accent-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-soft">
           <AlertTriangle
             className="mt-0.5 h-4 w-4 shrink-0 text-accent"
             aria-hidden
           />
-          <span>{r.partial}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>{r.partial}</span>
+            {handoff && <GenerateReviewButton sessionId={id} labels={reviewLabels} repair />}
+          </div>
         </div>
       )}
 
@@ -439,6 +444,7 @@ export default async function ReportPage({
             <CardDescription>{r.nextStepsDescription}</CardDescription>
           </CardHeader>
           <CardContent className="pb-6">
+            {scorecard.next_steps.length === 0 && <p className="text-sm text-muted">{r.noSignal}</p>}
             <ol className="space-y-3">
               {scorecard.next_steps.map((step, i) => (
                 <li
@@ -461,6 +467,7 @@ export default async function ReportPage({
           sessionId={id} revision={handoff.source.report_revision}
           evidence={reviewDisplay.evidence} tasks={reviewDisplay.tasks}
           scorecard={scorecard} labels={reviewLabels}
+          showGenerate={!incompleteReport}
         />
       </section>}
 

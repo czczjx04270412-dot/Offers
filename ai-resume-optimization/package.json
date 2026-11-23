@@ -5,9 +5,9 @@
   "type": "module",
   "exports": {
     "./routes": "./src/routes.tsx",
-    "./selection": {
-      "types": "./src/lib/resume-selection.d.mts",
-      "default": "./src/lib/resume-selection.mjs"
+    "./layout": {
+      "types": "./src/lib/resume-layout.d.mts",
+      "default": "./src/lib/resume-layout.mjs"
     }
   },
   "dependencies": {

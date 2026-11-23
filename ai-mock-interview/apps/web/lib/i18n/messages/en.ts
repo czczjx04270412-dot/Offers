@@ -212,6 +212,7 @@ export const en = {
     "noDiagnosis": "Detailed feedback is not available for this question yet.",
     "noFindings": "No further evidence-grounded improvement was identified in this review.",
     "generate": "Generate detailed feedback",
+    "repair": "Complete report",
     "generating": "Preparing detailed feedback…",
     "generationError": "Detailed feedback could not be completed. Your existing report is saved. Retry shortly.",
     "tasksTitle": "Your learning priorities",
@@ -324,7 +325,7 @@ export const en = {
     errorDescription:
       "Your answers are saved. Reload later to check the result or start another practice session.",
     partial:
-      "A partial report is available. Scores are saved. Retry scoring to generate the full feedback and reference answers.",
+      "Some parts of this report are missing. Complete it using the saved interview answers.",
     translationTitle: "Preparing the Chinese report",
     translationError:
       "Chinese translation is temporarily unavailable. Reload this page to retry.",

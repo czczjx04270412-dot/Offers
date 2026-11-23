@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
+import { z } from 'zod'
 import { createLearningApp } from './app'
 import { LearningStorage } from './storage'
-import type { CareerRoleRule, LoadCareerGuidance } from './career-types'
+import type { LoadCareerJobWiki, LoadCareerGuidance } from './career-types'
 
 const moduleRoot = path.resolve(__dirname, '../..')
 const local = path.join(moduleRoot, 'server/.local')
@@ -30,7 +31,13 @@ const providerKeys: Record<string, string> = { Deepseek: 'DEEPSEEK_API_KEY', Ope
 const keyName = providerKeys[provider] || 'DEEPSEEK_API_KEY'
 const apiKey = process.env[keyName] || (provider === 'Deepseek' ? resumeConfig.DEEPSEEK_API_KEY : '')
 const storage = new LearningStorage(path.join(local, 'learning.sqlite'))
-async function readRoleGuidance(input: Record<string, unknown>) {
+const ruleId = z.string().regex(/^(?:PM|DEV|OPS)-\d{2}$/)
+const cards = z.array(z.object({ id: ruleId, title: z.string().max(200), content: z.string().max(2400) })).max(30)
+const revision = z.string().regex(/^[a-f0-9]{64}$/)
+const jobWiki = z.object({ revision, ruleCards: cards, jobScopes: z.array(z.object({ quote: z.string(), ruleIds: z.array(ruleId).max(2) })).max(140) })
+const directionWiki = z.object({ revision, ruleCards: cards, guidance: z.array(z.string()).length(4),
+  dimensions: z.array(z.object({ id: z.string().regex(/^dimension-[1-4]$/), evidence: z.string(), weight: z.number().int().positive(), fullEvidence: z.array(z.string().trim().min(1).max(200)).min(2).max(5).optional(), ruleIds: z.array(ruleId).min(1).max(2) })).length(4) })
+async function readRoleGuidance<T extends z.ZodType>(input: Record<string, unknown>, schema: T): Promise<z.output<T> | undefined> {
   const resumePort = Number(resumeConfig.RESUME_LOCAL_PORT || 5190)
   if (!Number.isInteger(resumePort) || resumePort < 1024 || resumePort > 65535) return
   try {
@@ -40,17 +47,16 @@ async function readRoleGuidance(input: Record<string, unknown>) {
       body: JSON.stringify(input),
     })
     if (!response.ok) return
-    const data = await response.json()
-    if (!Array.isArray(data?.ruleCards)) return
-    const ruleCards = data.ruleCards.filter((rule: CareerRoleRule) => rule && /^(?:PM|DEV|OPS)-\d{2}$/.test(rule.id)
-      && typeof rule.title === 'string' && typeof rule.content === 'string').slice(0, 50)
-      .map((rule: CareerRoleRule) => ({ id: rule.id, title: rule.title.slice(0, 200), content: rule.content.slice(0, 2400) }))
-    const guidance = Array.isArray(data.guidance) ? data.guidance.filter((item: unknown) => typeof item === 'string').slice(0, 2) : []
-    return { ruleCards, guidance }
+    const parsed = schema.safeParse(await response.json())
+    if (parsed.success) return parsed.data
   } catch { return undefined }
 }
-const loadCareerRoleRules = async (jobDescription: string) => (await readRoleGuidance({ jobDescription }))?.ruleCards ?? []
-const loadCareerGuidance: LoadCareerGuidance = readRoleGuidance
+const loadCareerRoleRules: LoadCareerJobWiki = (jobDescription, quotes) => readRoleGuidance({ jobDescription, quotes }, jobWiki)
+const loadCareerGuidance: LoadCareerGuidance = async ({ id, role }) => {
+  const guidance = await readRoleGuidance({ id, role }, directionWiki)
+  if (id === 'agent' && !guidance?.dimensions.some(item => item.fullEvidence?.length)) return undefined
+  return guidance
+}
 const app = createLearningApp({ storage, loadCareerRoleRules, loadCareerGuidance, defaultModel: apiKey ? { provider, model: process.env.AGENT_AI_MODEL, apiKey } : undefined })
 const port = Number(process.env.AGENT_PORT || 5191)
 const server = app.listen(port, '127.0.0.1', () => console.log(`KNOWVIA Agent learning ready at http://127.0.0.1:${port}`))

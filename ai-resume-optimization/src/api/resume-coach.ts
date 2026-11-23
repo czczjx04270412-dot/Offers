@@ -2,6 +2,7 @@ import store from '@/shared/store'
 import { applyResumeCollection, loadUserResumes, resumeSaveQueue, setActiveResume } from '@resume/store/resumeStore'
 import { confirmOptimization, setOptimizationJob, setOptimizationResult } from '@resume/store/optimizationStore'
 import { changedContent, type ResumeChange } from '@resume/api/resume-optimization'
+import { measureResumeLayout } from '@resume/lib/download-resume-pdf'
 import { createResumeSnapshot, targetKey } from '@resume/api/resume-ai-document'
 import { normalizeResumes } from '@resume/utils/resumePersistence'
 import { getStore } from '@resume/utils/store'
@@ -144,6 +145,13 @@ export async function applyCoachedResume(originalValue: unknown, confirmedValue:
   if (!bodyChanged && !receiptChanged) {
     await saveWorkspace(uid, signal)
     return next.id
+  }
+  if (bodyChanged && !restoreOnly) {
+    await measureResumeLayout(next, signal)
+    const currentState = store.getState().resume
+    if (uid !== getStore('userId') || currentState.storageUserId !== uid || currentState.resumes !== latest.resumes) {
+      throw new Error('编辑器内容已变化，请重新应用。')
+    }
   }
   if (restoreOnly) {
     resumeSaveQueue.enqueue(uid, { resumes: [...state.resumes, next] }, latest.revision)

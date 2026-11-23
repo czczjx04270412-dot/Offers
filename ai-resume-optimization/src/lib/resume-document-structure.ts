@@ -1,4 +1,5 @@
 import type { CustomItem } from '@resume/types/resume'
+import { escapeWordAsterisks, normalizeResumeMarkdown } from './resume-markdown'
 
 interface PdfTextItem {
   str: string
@@ -20,7 +21,7 @@ function markdownTable(rows: string[][]): string {
 }
 
 /** PDF content streams may store a table column by column. Rebuild visual rows first. */
-export function parsePdfPage(items: PdfTextItem[]): { text: string; bodySize: number } {
+export function parsePdfPage(items: PdfTextItem[]) {
   const sorted = items.filter(item => item.str.trim()).sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4])
   const rows: PdfRow[] = []
   for (const item of sorted) {
@@ -48,7 +49,15 @@ export function parsePdfPage(items: PdfTextItem[]): { text: string; bodySize: nu
     return text.length <= 24 && /^[\u4e00-\u9fffA-Za-z ]+$/.test(text)
       && row.items[0].transform[4] <= left + 5 && row.items.every(item => item.height >= bodySize * 1.2)
   }
-  const headingFonts = new Set(rows.filter(isHeading).flatMap(row => row.items.map(item => item.fontName)))
+  const headings = rows.filter(isHeading)
+  const headingFonts = new Set(headings.flatMap(row => row.items.map(item => item.fontName)))
+  const firstSection = headings.find(row => row.items[0].height < bodySize * 1.6) ?? headings[0]
+  const nameSize = firstSection && Math.max(0, ...rows.slice(0, rows.indexOf(firstSection))
+    .filter(row => /^[\u4e00-\u9fffA-Za-z ]{2,25}$/u.test(row.items.map(item => item.str).join(' ').trim()))
+    .map(row => row.items[0].height))
+  const sectionSizes = headings.filter(row => !firstSection || row.y <= firstSection.y).map(row => row.items[0].height).sort((a, b) => a - b)
+  const headerSize = sectionSizes[Math.floor(sectionSizes.length / 2)]
+  const datedEntry = /(?:19|20)\d{2}\s*[.\-/年]\s*\d{1,2}\s*(?:—|–|-|~|～|至|到)\s*(?:(?:19|20)\d{2}|至今|现在|Present)/iu
   const output: string[] = []
   for (let index = 0; index < rows.length; index++) {
     const first = cells[index]
@@ -69,13 +78,17 @@ export function parsePdfPage(items: PdfTextItem[]): { text: string; bodySize: nu
     const row = rows[index]
     const text = row.items.map(item => item.str).join(' ').trim().replace(/^[•·●]\s*/, '- ')
     if (isHeading(row)) output.push('\n# ' + text + '\n')
-    else if (text.length < 40 && !/^[-•]|[。；]/.test(text) && row.items.every(item => headingFonts.has(item.fontName))) {
+    else if (text.length <= 125 && !/^[-•]|[。；]/.test(text)
+      && row.items[0].transform[4] <= left + 8
+      && (headingFonts.has(row.items[0].fontName) && datedEntry.test(text)
+        || /[｜|]/u.test(text) && row.items.some(item => headingFonts.has(item.fontName))
+        || row.items.every(item => headingFonts.has(item.fontName)) && text.length < 40)) {
       output.push('\n**' + text + '**\n')
     } else {
       const previous = rows[index - 1]
       const previousRight = previous && Math.max(...previous.items.map(item => item.transform[4] + item.width))
       const wrappedLine = previous && previousRight >= right - 24 && previous.y - row.y < bodySize * 1.9
-        && !text.startsWith('- ') && output.length > 0 && !output.at(-1)!.endsWith('\n')
+        && !text.startsWith('- ') && !(datedEntry.test(text) && headingFonts.has(row.items[0].fontName)) && output.length > 0 && !output.at(-1)!.endsWith('\n')
         && row.items.every(item => Math.abs(item.height - bodySize) < 1)
       if (wrappedLine) {
         const last = output.length - 1
@@ -84,14 +97,19 @@ export function parsePdfPage(items: PdfTextItem[]): { text: string; bodySize: nu
       } else output.push(text)
     }
   }
-  return { text: output.join('\n'), bodySize }
+  return { text: output.join('\n'), bodySize, headerSize, nameSize }
+}
+
+function docxEmphasis(content: string, marker: string): string {
+  const text = content.trim()
+  return text ? content.replace(text, () => marker + text + marker) : content
 }
 
 /** Mammoth HTML retains tables, lists and emphasis that extractRawText discards. */
 export function docxHtmlToMarkdown(html: string): string {
   const document = new DOMParser().parseFromString(html, 'text/html')
   const convert = (node: Node): string => {
-    if (node.nodeType === Node.TEXT_NODE) return node.textContent || ''
+    if (node.nodeType === Node.TEXT_NODE) return escapeWordAsterisks(node.textContent || '')
     if (!(node instanceof Element)) return ''
     const content = Array.from(node.childNodes).map(convert).join('')
     switch (node.tagName) {
@@ -105,17 +123,18 @@ export function docxHtmlToMarkdown(html: string): string {
         const width = Math.max(0, ...rows.map(row => row.length))
         return rows.length ? '\n\n' + markdownTable(rows.map(row => [...row, ...Array(width - row.length).fill('')])) + '\n\n' : ''
       }
-      case 'STRONG': case 'B': return '**' + content + '**'
-      case 'EM': case 'I': return '*' + content + '*'
+      case 'STRONG': case 'B': return docxEmphasis(content, '**')
+      case 'EM': case 'I': return docxEmphasis(content, '*')
       case 'BR': return '\n'
       case 'LI': return '- ' + content.trim() + '\n'
       case 'UL': case 'OL': return '\n\n' + content.trim() + '\n\n'
-      case 'H1': case 'H2': case 'H3': return '\n\n# ' + content.trim() + '\n\n'
+      case 'H1': case 'H2': case 'H3': case 'H4': case 'H5': case 'H6':
+        return '\n\n' + '#'.repeat(Number(node.tagName[1])) + ' ' + content.trim() + '\n\n'
       case 'P': return content.trim() + '\n\n'
       default: return content
     }
   }
-  return Array.from(document.body.childNodes).map(convert).join('').trim()
+  return normalizeResumeMarkdown(Array.from(document.body.childNodes).map(convert).join('').trim())
 }
 
 export function customSectionMarkdown(items: CustomItem[] = []): string {

@@ -99,10 +99,11 @@ describe('local DeepSeek resume API', () => {
     input.sourceSnapshotHash = 'sha256:' + createHash('sha256').update(JSON.stringify(input.resumeDocument)).digest('hex');
     const unitIds = resumeEditingUnits(input.resumeDocument as Parameters<typeof resumeEditingUnits>[0]).map(unit => unit.unitId);
     const focus = { jdQuote, ruleIds: ['PM-05', 'PM-06'], question: '你亲手写过或改过哪份需求文档？' };
-    const gap = { factGapId: 'prd', category: 'MISSING_RESPONSIBILITY', description: '核实报名项目中本人的 PRD 贡献。', relatedBlockId: 'section-0-block-0', jobFocus: focus };
+    const gap = { factGapId: 'prd', category: 'MISSING_RESPONSIBILITY', description: '核实报名项目中本人的 PRD 贡献。', relatedBlockId: 'section-0-block-0',
+      jobFocus: { ...focus, ruleIds: ['DEV-03'] } };
     const ruleCards = [{ id: 'PM-05', title: '产物用途', content: '明确产物如何进入交付。' }];
     const selected = { ...knowledge.select(), roles: [{ id: 'product', documentId: 'ROLE-PM', sourceFile: '产品岗位简历优化规则.md',
-      version: '1.1', hash: '', directions: [], ruleIds: ['PM-05', 'PM-06'] }], ruleCards };
+      version: '1.1', hash: '', directions: [], ruleIds: ['PM-05', 'PM-06'] }], ruleCards, jobScopes: [{ quote: jdQuote, ruleIds: focus.ruleIds }] };
     const app = await buildLocalResumeApp({ loadConfig: async () => config, knowledge: { select: () => selected }, fetchImpl: async (_url, init) => {
       const request = phaseInput(init);
       if (request.phase === 'plan') return sse({
@@ -127,6 +128,10 @@ describe('local DeepSeek resume API', () => {
       expect(response.json().result.factGaps[0].jobFocus).toEqual(focus);
       expect(response.json().result.factGaps).toHaveLength(1);
       expect((await app.inject({ method: 'POST', url: '/api/resume/role-guidance', headers, payload: { jobDescription: input.jobDescription } })).json()).toEqual({ ruleCards });
+      const scoped = { jobDescription: input.jobDescription, quotes: [jdQuote] };
+      expect((await app.inject({ method: 'POST', url: '/api/resume/role-guidance', headers, payload: scoped })).json())
+        .toEqual({ ruleCards, jobScopes: selected.jobScopes, revision: selected.revision });
+      expect((await app.inject({ method: 'POST', url: '/api/resume/role-guidance', headers, payload: { ...scoped, quotes: ['JD 以外的内容'] } })).statusCode).toBe(400);
     } finally { await app.close(); }
   });
 
@@ -205,7 +210,7 @@ describe('local DeepSeek resume API', () => {
       const response = await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: payload() });
       expect(response.statusCode).toBe(kind === 'rate-limited' ? 429 : 502);
       expect(response.json()).not.toHaveProperty('result');
-      expect(upstream).toHaveBeenCalledTimes(1);
+      expect(upstream).toHaveBeenCalledTimes(kind === 'rate-limited' ? 1 : 2);
     } finally { await app.close(); }
   });
 
@@ -260,7 +265,7 @@ describe('local DeepSeek resume API', () => {
     const app = await buildLocalResumeApp({ loadConfig: async () => config, knowledge, fetchImpl: upstream });
     try {
       expect((await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: input })).statusCode).toBe(kind === 'rate-limited' ? 429 : 502);
-      expect(upstream).toHaveBeenCalledTimes(kind === 'network' ? 2 : 1);
+      expect(upstream).toHaveBeenCalledTimes(kind === 'rate-limited' ? 1 : 2);
       failing = false;
       expect((await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: input })).statusCode).toBe(200);
       const logs = JSON.stringify(vi.mocked(console.warn).mock.calls);
@@ -307,6 +312,113 @@ describe('local DeepSeek resume API', () => {
       const response = await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: input });
       expect(response.statusCode).toBe(200);
       expect(response.headers['x-resume-result-reused']).toBe('false');
+    } finally { await app.close(); }
+  });
+
+  it.each(['recovered', 'invalid-evidence', 'provider-down'])('rechecks only unverifiable quality and protects unresolved changes (%s)', async outcome => {
+    const input = payload();
+    const recover = outcome === 'recovered';
+    input.resumeDocument.sections[0]!.blocks[0]!.body = '- 整理报名流程并完成原型。\n- 记录试用反馈并更新方案。';
+    input.sourceSnapshotHash = 'sha256:' + createHash('sha256').update(JSON.stringify(input.resumeDocument)).digest('hex');
+    const audited: string[][] = [];
+    const app = await buildLocalResumeApp({ loadConfig: async () => config, knowledge, fetchImpl: async (_url, init) => {
+      const request = phaseInput(init);
+      if (request.phase === 'rewrite') return sse({ reviews: request.editingUnits.map((unit: { unitId: string; text: string }) => ({
+        unitId: unit.unitId, action: 'rewrite', afterText: unit.text.includes('报名') ? '梳理报名流程并交付原型。' : '根据试用反馈调整方案。',
+        rationale: '交代实际交付和反馈用途。',
+      })) });
+      if (request.phase !== 'quality') return modelResponse(input, init);
+      audited.push(request.candidates.map((item: { unitId: string }) => item.unitId));
+      if (outcome === 'provider-down' && (audited.length === 2 || audited.length === 3)) return new Response('', { status: 503 });
+      return sse({ assessments: request.candidates.map((item: { unitId: string; before: string; after: string }, index: number) => ({
+        unitId: item.unitId, verdict: 'SUBSTANTIVE', reason: '落实编辑目标。',
+        beforeEvidence: item.before, afterEvidence: audited.length === 1 && index === 1 || audited.length === 2 && !recover ? '不存在的引文' : item.after,
+      })) });
+    } });
+    try {
+      const response = await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: input });
+      expect(response.statusCode).toBe(200);
+      expect(audited).toHaveLength(outcome === 'provider-down' ? 3 : 2);
+      expect(audited[1]).toEqual([audited[0]![1]]);
+      expect(response.headers['x-resume-changed-units']).toBe(recover ? '2' : '1');
+      expect(response.json().result.suggestions[0].afterText).toContain(recover ? '根据试用反馈调整方案。' : '记录试用反馈并更新方案。');
+      if (!recover) {
+        expect(response.headers['x-resume-unmet-units']).toBe('1');
+        const next = await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: { ...input, requestId: randomUUID() } });
+        expect(next.headers['x-resume-result-reused']).toBe('false');
+        expect(next.headers['x-resume-changed-units']).toBe('2');
+      }
+    } finally { await app.close(); }
+  });
+
+  it.each(['broken-stream', 'truncated', 'empty'])('restarts only the interrupted quality stream (%s)', async kind => {
+    const input = payload(), phases: string[] = [];
+    let failed = false;
+    const app = await buildLocalResumeApp({ loadConfig: async () => config, knowledge, fetchImpl: async (_url, init) => {
+      const { phase } = phaseInput(init);
+      phases.push(phase);
+      if (phase !== 'quality' || failed) return modelResponse(input, init);
+      failed = true;
+      if (kind === 'truncated') return sse({ assessments: [] }, 'length');
+      if (kind === 'empty') return new Response('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+      const encoder = new TextEncoder();
+      return new Response(new ReadableStream({
+        start(controller) { controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"{"}}]}\n\n')); },
+        pull(controller) { controller.error(new TypeError('connection reset')); },
+      }));
+    } });
+    try {
+      const response = await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: input });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['x-resume-changed-units']).toBe('1');
+      expect(phases).toEqual(['plan', 'rewrite', 'quality', 'quality']);
+    } finally { await app.close(); }
+  });
+
+  it.each(['plan', 'rewrite'])('repairs an incomplete %s without replacing already validated work', async phase => {
+    const input = payload();
+    input.resumeDocument.sections[0]!.blocks[0]!.body = '- 整理报名流程并完成原型。\n- 记录试用反馈并更新方案。';
+    input.sourceSnapshotHash = 'sha256:' + createHash('sha256').update(JSON.stringify(input.resumeDocument)).digest('hex');
+    const attempts: string[][] = [];
+    const app = await buildLocalResumeApp({ loadConfig: async () => config, knowledge, fetchImpl: async (_url, init) => {
+      const context = phaseInput(init);
+      if (context.phase === phase) attempts.push(context.editingUnits.map((unit: { unitId: string }) => unit.unitId));
+      const selected = context.phase === phase && attempts.length === 1 ? context.editingUnits.slice(0, 1) : context.editingUnits;
+      if (context.phase === 'plan') return sse({ optimizationPlan: selected.map((unit: { unitId: string }) => ({
+        unitId: unit.unitId, action: 'rewrite', goal: '明确实际交付和试用反馈。',
+      })), analysisItems: resumeOptimizationEmptyExample(input.sourceSnapshotHash).analysisItems, factGaps: [] });
+      if (context.phase === 'rewrite') return sse({ reviews: selected.map((unit: { unitId: string; text: string }) => ({
+        unitId: unit.unitId, action: 'rewrite', afterText: unit.text.includes('报名') ? '梳理报名流程并交付原型。' : '根据试用反馈调整方案。',
+        rationale: '交代实际交付和反馈用途。',
+      })) });
+      return modelResponse(input, init);
+    } });
+    try {
+      const response = await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: input });
+      expect(response.statusCode).toBe(200);
+      expect(attempts).toHaveLength(2);
+      expect(attempts[1]).toEqual([attempts[0]![1]]);
+      expect(response.headers['x-resume-changed-units']).toBe('2');
+    } finally { await app.close(); }
+  });
+
+  it('keeps an unplanned segment as outstanding when other segments were optimized', async () => {
+    const input = payload();
+    input.resumeDocument.sections[0]!.blocks[0]!.body += '\n整理产品文档。';
+    input.sourceSnapshotHash = 'sha256:' + createHash('sha256').update(JSON.stringify(input.resumeDocument)).digest('hex');
+    const selectedId = resumeEditingUnits(input.resumeDocument as Parameters<typeof resumeEditingUnits>[0])[0]!.unitId;
+    const app = await buildLocalResumeApp({ loadConfig: async () => config, knowledge, fetchImpl: async (_url, init) => {
+      const context = phaseInput(init);
+      if (context.phase !== 'plan') return modelResponse(input, init);
+      return sse({ optimizationPlan: [{ unitId: selectedId, action: 'rewrite', goal: '明确实际交付和试用反馈。' }],
+        analysisItems: resumeOptimizationEmptyExample(input.sourceSnapshotHash).analysisItems, factGaps: [] });
+    } });
+    try {
+      const response = await app.inject({ method: 'POST', url: '/api/resume/optimize', headers, payload: input });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['x-resume-changed-units']).toBe('1');
+      expect(response.headers['x-resume-protected-units']).toBe('1');
+      expect(response.json().result.suggestions[0].afterText).toContain('整理产品文档。');
     } finally { await app.close(); }
   });
 

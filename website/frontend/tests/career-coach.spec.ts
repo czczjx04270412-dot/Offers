@@ -5,6 +5,7 @@ import { createServer, request as httpRequest, type Server } from 'node:http'
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import mammoth from 'mammoth'
+import { Document, HeadingLevel, Packer, Paragraph } from 'docx'
 import { readResumePdf } from './read-resume-pdf'
 
 const require = createRequire(import.meta.url)
@@ -28,6 +29,8 @@ let startGate: Promise<void> | undefined
 let releaseStart: (() => void) | undefined
 let failStart = false
 let lastMode: number | undefined
+let gradeAgent = false
+let allowAgentRecheck = false
 const jd = '产品实习生，参与需求分析、原型设计和用户反馈整理。'
 const original = '梳理报名流程，完成原型设计并记录测试反馈。'
 const fact = '我访谈了3名同学，把重复填写的问题整理成清单，并调整了报名原型。'
@@ -44,20 +47,50 @@ test.beforeAll(async () => {
   storage = new LearningStorage(':memory:')
   server = createLearningApp({ storage, defaultModel: { provider: 'Deepseek', apiKey: 'synthetic-career-key' },
     loadCareerGuidance: async ({ role, references }: { role: string; references: string[] }) => {
+      if (role === 'product') return { revision: 'fixture-product-wiki', guidance: ['真实用户与需求'],
+        dimensions: [{ id: 'dimension-1', evidence: '需求依据', weight: 100, ruleIds: ['PM-02'] }],
+        ruleCards: [{ id: 'PM-02', title: '需求依据', content: '说明事实来源' }] }
       expect(role).toBe('development')
       expect(references).toEqual(['AI 应用开发'])
-      return { guidance: ['Agent 工作流和工具调用验证'], ruleCards: [{ id: 'DEV-10', title: '应用评价', content: '明确任务、链路和验证' }] }
+      const ruleCards = [{ id: 'DEV-10', title: '应用评价', content: '明确任务、链路和验证' }]
+      return { guidance: ['Agent 工作流和工具调用验证'], ruleCards,
+        ...(gradeAgent && { revision: 'fixture-agent-wiki', dimensions: ['任务', '控制', '异常', '验证'].map((evidence, index) => ({
+          id: 'dimension-' + (index + 1), evidence, ruleIds: ['DEV-10'], weight: [30, 25, 25, 20][index],
+          ...(index === 2 && { fullEvidence: ['发生的异常', '实际处理', '验证结果'] }),
+        })) }) }
     },
     invoke: async ({ res }: { res: import('node:http').ServerResponse }) => { res.setHeader('Content-Type', 'text/event-stream'); res.write('data: {"content":"项目中的学习对话"}\n\n'); res.end('data: [DONE]\n\n'); return { fullContent: '项目中的学习对话', disconnected: false } },
     invokeCareer: async ({ phase, context, mode, onContent, signal }: { phase: string; context: Record<string, any>; mode: number; onContent?: (text: string) => void; signal: AbortSignal }) => {
       if (phase === 'validate') return { verdicts: context.checks.map((check: { id: string }) => ({ id: check.id, accepted: true, reason: '合成测试证据' })) }
+      if (phase === 'rate_direction') {
+        if (context.direction === 'Agent 开发') {
+          const project = context.blocks.find((block: { body: string }) => block.body.includes(agentSource) || block.body.includes(agentDraft))
+          const quote = project?.body.includes(agentDraft) ? agentDraft : agentSource
+          return { assessments: context.requirements.map(({ id }: { id: string }) => ({ requirementId: id, assessment: id === 'dimension-1'
+            ? { status: 'MATCHED', reason: '原文说明了工具实现', evidence: [{ blockId: project.blockId, quote }] }
+            : { status: 'NOT_SHOWN', reason: '待补充对应依据', evidence: [] } })) }
+        }
+        const project = context.blocks.find((block: { body: string }) => block.body.includes(original))
+        return { assessments: [{ requirementId: 'dimension-1', assessment: { status: 'PARTIAL', reason: '有测试反馈，细节待确认',
+          evidence: [{ blockId: project.blockId, quote: original }] } }] }
+      }
       if (phase === 'recommend_direction' || phase === 'plan_direction') {
         const block = context.blocks.find((item: { body: string }) => item.body.includes(agentSource))
-        if (phase === 'recommend_direction') return { suggestions: [{ directionId: 'backend', blockId: block.blockId, quote: agentSource }] }
+        if (phase === 'recommend_direction') return { suggestions: block ? [{ directionId: 'backend', blockId: block.blockId, quote: agentSource }] : [] }
+        if (context.direction.id === 'consumer-ai') return { reviews: context.blocks.map((item: {blockId: string}) => ({
+          blockId: item.blockId, objective: '补充本人负责的产品交付', dimensionId: 'dimension-1', question: '哪一次产品交付最能体现你的判断？'
+        })) }
         expect(context.direction.id).toBe('agent')
         expect(context.roleRules).toHaveLength(1)
-        return { reviews: [{ blockId: block.blockId, objective: '明确 Agent 工具和评测', rewrite: agentDraft,
+        if (block) return { reviews: [{ blockId: block.blockId, objective: '明确 Agent 工具和评测', rewrite: agentDraft,
+          ...(gradeAgent && { dimensionId: 'dimension-1' }),
           evidence: [{ blockId: block.blockId, quote: agentSource }] }] }
+        // First repair still lacks a conclusion. A later targeted recheck supplies individual citations.
+        if (context.correction && !allowAgentRecheck) return { reviews: [] }
+        return { reviews: context.blocks.map((item: { blockId: string; body: string }) => ({
+          blockId: item.blockId, ...(gradeAgent && { dimensionId: 'dimension-1' }), objective: '保留原有经历边界', keepReason: '此段已说明个人贡献，可以保留现有描述。',
+          evidence: [{ blockId: item.blockId, quote: item.body }],
+        })) }
       }
       lastMode = mode
       if (phase === 'turn' || phase === 'closing') turnCalls++
@@ -146,6 +179,8 @@ test.afterAll(async () => {
 })
 test.beforeEach(async ({ page }, testInfo) => {
   frontendOrigin = testInfo.project.use.baseURL!
+  gradeAgent = false
+  allowAgentRecheck = false
   startGate = undefined; releaseStart = undefined; failStart = false; lastMode = undefined
   turnGate = undefined; releaseTurn = undefined; failTurn = false; invalidDraft = undefined; turnCalls = 0
   topicFailures = 0; correctionGate = undefined; releaseCorrection = undefined
@@ -219,7 +254,12 @@ test('通用优化无需 JD，覆盖推荐方向，核对经历并导出', async
   await page.locator('[class*="_edit_"]').first().locator('textarea').fill(agentSource)
   await page.getByRole('button', { name: 'AI 简历优化', exact: true }).click()
   await expect(page.getByLabel('岗位要求', { exact: true })).toHaveValue('')
+  const importLayout = page.waitForResponse(response => response.url().endsWith('/api/agent/resume/pdf') && response.request().method() === 'POST')
+  const createTask = page.waitForRequest(request => request.url().endsWith('/api/agent/career/tasks') && request.method() === 'POST')
   await page.getByRole('button', { name: '通用简历优化', exact: true }).click()
+  const measured = await importLayout
+  expect(measured.ok()).toBe(true)
+  expect((await createTask).postDataJSON().layout.pages).toBe(Number(measured.headers()['x-resume-pages']))
   const picker = page.getByRole('region', { name: '选择求职方向' })
   await expect(picker).toContainText('推荐主投 · 后端开发')
   await expect(picker).toContainText(agentSource)
@@ -228,18 +268,28 @@ test('通用优化无需 JD，覆盖推荐方向，核对经历并导出', async
   await picker.getByRole('button', { name: 'Agent 开发', exact: true }).click()
   await expect(page.getByText('当前方向', { exact: true })).toBeVisible()
   await expect(page.getByRole('meter', { name: '岗位适配度' })).toHaveCount(0)
+  const recheck = page.getByRole('button', { name: '重试本段', exact: true })
+  await expect(page.getByText('当前待核对 · 工作经历 · 星河科技有限公司')).toBeVisible()
+  await expect(page.getByRole('button', { name: '沿用原文，继续', exact: true })).toBeEnabled()
+  await expect(recheck).toBeEnabled()
+  allowAgentRecheck = true
+  await recheck.click()
   const draft = page.getByRole('region', { name: '待确认的简历表述' })
   await expect(draft.getByLabel('候选简历表述')).toHaveText(agentDraft)
   await page.reload()
   await expect(draft.getByLabel('候选简历表述')).toHaveText(agentDraft)
   await draft.getByRole('button', { name: '准确，继续' }).click()
+  for (const section of ['专业技能', '自我评价']) {
+    await expect(page.getByText('当前待核对 · ' + section, { exact: true })).toBeVisible()
+    await recheck.click()
+  }
   await reachClosing(page)
   await expect(page.getByRole('complementary', { name: '经历优化进度' }).locator('[data-state="confirmed"]').first()).toBeVisible()
   await page.getByRole('button', { name: '没有了，生成简历' }).click()
   await page.getByRole('button', { name: '预览下载稿' }).click()
   const preview = page.getByRole('dialog', { name: '预览优化后简历' })
   await expect(preview).toContainText(agentDraft)
-  await expect(preview).toContainText('求职方向 · Agent 开发')
+  await expect(preview).not.toContainText('求职方向 · Agent 开发')
   await preview.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(preview).toHaveCount(0)
   const download = page.waitForEvent('download')
@@ -248,13 +298,70 @@ test('通用优化无需 JD，覆盖推荐方向，核对经历并导出', async
   expect(file).toBeTruthy()
   const { value } = await mammoth.extractRawText({ path: file! })
   expect(value).toContain(agentDraft)
-  expect(value).toContain('求职方向 · Agent 开发')
+  expect(value).not.toContain('求职方向 · Agent 开发')
   const pdfDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: '下载最新简历（PDF）' }).click()
   const pdf = await readResumePdf(await pdfDownload)
   expect(pdf.pages).toBeLessThanOrEqual(2)
   expect(pdf.text).toContain(agentDraft.replace(/\s+/g, ''))
-  expect(pdf.text).toContain('求职方向·Agent开发')
+  expect(pdf.text).not.toContain('求职方向·Agent开发')
+})
+
+test('Agent 开发显示 Wiki 加权分和独立的段落进度', async ({ page }) => {
+  gradeAgent = true
+  await page.goto(browserOrigin + '/resume')
+  await page.locator('input[type=file]').setInputFiles(path.join(import.meta.dirname, 'fixtures/original-resume.docx'))
+  await page.getByRole('button', { name: '使用极简模板', exact: true }).click()
+  await page.getByText('项目经历', { exact: true }).first().click()
+  await page.locator('[class*="_edit_"]').first().locator('textarea').fill(agentSource)
+  await page.getByRole('button', { name: 'AI 简历优化', exact: true }).click()
+  await page.getByRole('button', { name: '通用简历优化', exact: true }).click()
+  const picker = page.getByRole('region', { name: '选择求职方向' })
+  await picker.getByText('查看其他方向', { exact: true }).click()
+  await picker.getByRole('button', { name: 'Agent 开发', exact: true }).click()
+  await expect(page.getByRole('meter', { name: '方向匹配度' })).toHaveAttribute('aria-valuenow', '30')
+  const rail = page.getByRole('complementary', { name: '经历优化进度' })
+  await expect(rail.getByLabel('已完成 2 项，共 5 项')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('meter', { name: '方向匹配度' })).toHaveAttribute('aria-valuenow', '30')
+  await expect(rail.getByLabel('已完成 2 项，共 5 项')).toBeVisible()
+  await page.getByRole('button', { name: '准确，继续' }).click()
+  await expect(page.getByText(/本次方向匹配度\s*30 → 30 分/)).toBeVisible()
+  await page.getByText('查看本次修改对比').click()
+  const comparison = page.locator('details').filter({ has: page.getByText('查看本次修改对比', { exact: true }) })
+  await expect(comparison).toContainText(agentSource)
+  await expect(comparison).toContainText(agentDraft)
+  await expect(page.getByRole('button', { name: '没有了，生成简历' })).toBeVisible()
+})
+
+test('产品通用优化按导入的栏目顺序显示进度和方向评分', async ({ page }) => {
+  await page.goto(browserOrigin + '/resume')
+  await page.locator('input[type=file]').setInputFiles(path.join(import.meta.dirname, 'fixtures/original-resume.docx'))
+  await page.getByRole('button', { name: '使用极简模板', exact: true }).click()
+  await page.getByRole('button', { name: 'AI 简历优化', exact: true }).click()
+  await page.getByRole('button', { name: '通用简历优化', exact: true }).click()
+  const picker = page.getByRole('region', { name: '选择求职方向' })
+  await picker.getByRole('button', { name: 'C 端 AI 应用产品', exact: true }).click()
+  const meter = page.getByRole('meter', { name: '方向匹配度' })
+  await expect(meter).toHaveAttribute('aria-valuenow', '50')
+  await expect(meter.getByText('初始 50 分', { exact: true })).toBeVisible()
+  await expect(meter.locator('[class*="scoreFill"]')).toHaveAttribute('style', /width:\s*50%/)
+  await expect(meter.locator('[class*="scoreBaseline"]')).toHaveAttribute('style', /left:\s*50%/)
+  const rail = page.getByRole('complementary', { name: '经历优化进度' })
+  const marks = await rail.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') || ''))
+  const education = marks.findIndex(label => /教育|示例大学/u.test(label))
+  const project = marks.findIndex(label => /项目/u.test(label))
+  expect(education).toBeGreaterThanOrEqual(0)
+  expect(project).toBeGreaterThan(education)
+  await rail.getByRole('button').nth(project).hover()
+  await expect(page.getByRole('tooltip')).toContainText('校园活动报名平台')
+  await expect(page.getByText('方向匹配度 50 / 100 · 初始 50 分', { exact: true })).toBeVisible()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const scoreBox = await meter.boundingBox()
+    const railBox = await rail.boundingBox()
+    expect(railBox!.y).toBeGreaterThanOrEqual(scoreBox!.y + scoreBox!.height)
+  }
 })
 
 test('从简历优化进入岗位定向访谈，按 PRD 要求核实并替换项目正文', async ({ page }) => {
@@ -270,6 +377,127 @@ test('从简历优化进入岗位定向访谈，按 PRD 要求核实并替换项
   const preview = page.getByTestId('resume-preview')
   await expect(preview).toContainText(prdReplacement)
   await expect(preview).not.toContainText(original)
+})
+
+test('导入页首职位描述和单行教育经历，选择模板后仍完整显示', async ({ page }) => {
+  const role = 'AI 应用开发 全栈 · 桌面端与 LLM 应用'
+  const word = new Document({ sections: [{ children: [
+    new Paragraph('李同学'),
+    new Paragraph(role),
+    new Paragraph('13800000000 · import@example.test'),
+    new Paragraph('曾获选示例优秀实习生'),
+    new Paragraph('示例科技大学 · 金融科技应用本科 · 2024.09 - 2028.06'),
+    new Paragraph({ text: '实习经历', heading: HeadingLevel.HEADING_1 }),
+    new Paragraph({ text: '示例科技有限公司 2026.07 — 2026.09', heading: HeadingLevel.HEADING_2 }),
+    new Paragraph('完成服务接口的联调和交付。'),
+    new Paragraph({ text: '项目经历', heading: HeadingLevel.HEADING_1 }),
+    new Paragraph({ text: '文档处理平台', heading: HeadingLevel.HEADING_2 }),
+    new Paragraph('负责文档上传和文件解析。'),
+  ] }] })
+  await page.goto(browserOrigin + '/resume')
+  await page.locator('input[type=file]').setInputFiles({
+    name: '页首内容回归.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: await Packer.toBuffer(word),
+  })
+  await page.getByRole('button', { name: '使用编辑风模板', exact: true }).click()
+  const preview = page.getByTestId('resume-preview')
+  await expect(preview).toContainText(role)
+  await expect(preview).toContainText('示例科技大学')
+  await expect(preview).toContainText('金融科技应用 · 本科')
+  await expect(preview).toContainText('2024.09 - 2028.06')
+  await expect(preview).toContainText('文档处理平台')
+})
+
+test('页首有无法确认的学校信息时，导入提示需要核对', async ({ page }) => {
+  const word = new Document({ sections: [{ children: [
+    new Paragraph('李同学'),
+    new Paragraph('参与后端开发与服务维护'),
+    new Paragraph('import@example.test'),
+    new Paragraph('示例科技大学'),
+    new Paragraph('与示例科技学院 2024.09—2025.02 期间联合研发课程助手'),
+    new Paragraph({ text: '实习经历', heading: HeadingLevel.HEADING_1 }),
+    new Paragraph({ text: '示例科技有限公司 2026.07 — 2026.09', heading: HeadingLevel.HEADING_2 }),
+    new Paragraph('完成服务接口的联调和交付。'),
+    new Paragraph({ text: '项目经历', heading: HeadingLevel.HEADING_1 }),
+    new Paragraph('负责文档上传和文件解析。'),
+  ] }] })
+  await page.goto(browserOrigin + '/resume')
+  await page.locator('input[type=file]').setInputFiles({
+    name: '页首待核对.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: await Packer.toBuffer(word),
+  })
+  await expect(page.getByRole('alert')).toContainText('部分栏目需要核对')
+  await page.getByRole('button', { name: '查看识别内容', exact: true }).click()
+  const source = page.getByRole('dialog', { name: '原始简历识别内容' })
+  await expect(source).toContainText('示例科技大学')
+  await expect(source).toContainText('参与后端开发与服务维护')
+  await page.keyboard.press('Escape')
+  await expect(source).toBeHidden()
+  await page.getByRole('button', { name: '使用编辑风模板', exact: true }).click()
+  const preview = page.getByTestId('resume-preview')
+  await expect(preview).not.toContainText('参与后端开发与服务维护')
+  await expect(preview).not.toContainText('联合研发课程助手')
+})
+
+test('导入 Word 保留多段实习、多项目与下级标题的归属', async ({ page }) => {
+  const heading = (text: string, level: (typeof HeadingLevel)[keyof typeof HeadingLevel] = HeadingLevel.HEADING_1) => new Paragraph({ text, heading: level })
+  const entry = (text: string) => heading(text, HeadingLevel.HEADING_2)
+  const paragraph = (text: string) => new Paragraph(text)
+  const word = new Document({ sections: [{ children: [
+    paragraph('李同学'),
+    paragraph('示例大学 · 金融科技应用 · 本科 · 2022.09 — 2026.07'),
+    heading('教育背景'),
+    paragraph('2022年9月 — 2026年7月'),
+    entry('示例大学 | 金融科技应用 | 本科'),
+    heading('课程作品 2023.09 — 2024.01', HeadingLevel.HEADING_3),
+    paragraph('制作数据分析项目。'),
+    heading('实习经历'),
+    entry('Agent 开发实习生 | 2026.07 — 2026.09'),
+    paragraph('示例科技有限公司'),
+    paragraph('完成服务接口的联调和交付。'),
+    entry('内容生产工作流'),
+    entry('运营后台与 Electron 客户端接入 2026.04 — 2026.06'),
+    paragraph('完成内容审核页与桌面端联调。'),
+    heading('项目经历'),
+    entry('训练学习助手 2026.06 — 2026.09'),
+    heading('异常处理 2026.07 — 2026.08', HeadingLevel.HEADING_3),
+    heading('项目经历', HeadingLevel.HEADING_3),
+    paragraph('验证工具失败时的处理流程。'),
+    paragraph('验证结果'),
+    paragraph('- 2026.08 — 2026.09 核对运行日志'),
+    entry('文档处理平台'),
+    paragraph('负责文档上传和文件解析。'),
+    heading('个人优势'),
+    paragraph('能够独立完成需求梳理、开发和验收。'),
+  ] }] })
+  await page.goto(browserOrigin + '/')
+  const bytes = [...await Packer.toBuffer(word)]
+  const resumeRoot = path.resolve(import.meta.dirname, '../../..').split(path.sep).join('/')
+  const prefill = await page.evaluate(async ({ data, moduleUrl }) => {
+    const { readResume } = await import(moduleUrl)
+    const file = new File([new Uint8Array(data)], 'resume.docx')
+    return (await readResume(file, new AbortController().signal)).parsed.prefill
+  }, { data: bytes, moduleUrl: '/@fs/' + resumeRoot + '/ai-resume-optimization/src/lib/resume-import.ts' })
+  expect(prefill.education).toHaveLength(1)
+  expect(prefill.education[0]).toMatchObject({ school: '示例大学', startDate: '2022年9月', endDate: '2026年7月' })
+  expect(prefill.education[0].description).toContain('### 课程作品')
+  expect(prefill.experience.map(item => [item.company, item.position])).toEqual([
+    ['示例科技有限公司', 'Agent 开发实习生'],
+    ['内容生产工作流', '运营后台与 Electron 客户端接入'],
+  ])
+  expect(prefill.experience[0].details).toBe('完成服务接口的联调和交付。')
+  expect(prefill.experience[1].details).toBe('完成内容审核页与桌面端联调。')
+  expect(prefill.projects.map(item => item.name)).toEqual(['训练学习助手', '文档处理平台'])
+  expect(prefill.projects[0].description).toContain('### 异常处理 2026.07 — 2026.08')
+  expect(prefill.projects[0].description).toContain('### 项目经历')
+  expect(prefill.projects[0].description).toContain('验证结果\n- 2026.08 — 2026.09 核对运行日志')
+  expect(prefill.projects[1].description).toBe('负责文档上传和文件解析。')
+  expect(prefill.menuSections.filter(item => item.enabled).map(item => item.title)).toEqual(
+    expect.arrayContaining(['实习经历', '项目经历', '个人优势']),
+  )
+  expect(prefill.customData).toEqual({})
 })
 
 test('多段项目仅核对和编辑本次修改的段落，确认后刷新保留完整项目', async ({ page }, testInfo) => {

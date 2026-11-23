@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -20,6 +20,7 @@ let knowledge: LocalResumeKnowledge;
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'xcz-resume-knowledge-'));
   skillPath = join(directory, 'SKILL.md');
+  await copyFile(new URL('../../knowledge/roles/direction-rubrics.json', import.meta.url), join(directory, 'direction-rubrics.json'));
   await Promise.all(fixtures.map(fixture => writeFile(join(directory, fixture.fileName), document(fixture), 'utf8')));
   await writeFile(skillPath, [
     '## 事实底稿与 JD 映射\n记录事实来源。',
@@ -45,17 +46,48 @@ afterAll(async () => {
 
 describe('local resume role knowledge', () => {
   it('uses the explicit role and direction even without a job description', () => {
-    const selection = knowledge.forDirection('development', ['前端开发']);
+    const selection = knowledge.forDirection('development', 'frontend');
     expect(selection?.guidance[0]).toContain('前端开发');
-    expect(selection?.ruleCards.map(item => item.id)).toContain('DEV-10');
+    expect(selection?.ruleCards.map(item => item.id)).toEqual(['DEV-01', 'DEV-02', 'DEV-03', 'DEV-04', 'DEV-06', 'DEV-07']);
     expect(selection?.ruleCards.every(item => item.id.startsWith('DEV-'))).toBe(true);
-    expect(knowledge.forDirection('product', ['前端开发'])).toBeUndefined();
+    expect(knowledge.forDirection('product', 'frontend')).toBeUndefined();
+  });
+
+  it('gives all selectable directions distinct, version-pinned dimensions and only their referenced rule cards', async () => {
+    const { resumeDirections } = await import('../../../../agent-learning/src/lib/resume-directions.mjs');
+    expect(resumeDirections).toHaveLength(20);
+    const scopes = resumeDirections.map(({ id, role, label }) => {
+      const selection = knowledge.forDirection(role, id)!;
+      expect(selection.guidance).toHaveLength(4);
+      expect(selection.dimensions.reduce((sum, dimension) => sum + dimension.weight, 0)).toBe(100);
+      expect(selection.guidance[0]).toContain(label);
+      expect(selection.revision).toBe(knowledge.revision);
+      expect(new Set(selection.ruleCards.map(rule => rule.id))).toEqual(new Set(selection.dimensions.flatMap(item => item.ruleIds)));
+      return JSON.stringify(selection.dimensions);
+    });
+    expect(new Set(scopes).size).toBe(20);
+    expect(knowledge.forDirection('development', 'agent')?.dimensions[1]?.evidence).toContain('执行条件');
+    expect(knowledge.forDirection('development', 'agent')?.dimensions[2]?.fullEvidence).toHaveLength(3);
+    expect(knowledge.forDirection('development', 'ai-development')?.dimensions[1]?.evidence).toContain('检索');
+  });
+
+  it('routes exact JD quotes individually and leaves training-data and availability checks to the JD itself', () => {
+    const jd = '大模型产品实习生\n参与训练数据平台的数据质量分析。\n开展竞品追踪与行业调研。\n每周到岗五天。\n负责撰写 PRD，说明业务规则。';
+    const quotes = ['数据质量分析。', '开展竞品追踪与行业调研', '每周到岗五天', '负责撰写 PRD，说明业务规则。', '简历里写了 RAG'];
+    const selected = knowledge.select(jd, quotes);
+    expect(selected.jobScopes).toEqual([
+      { quote: quotes[0], ruleIds: [] },
+      { quote: quotes[1], ruleIds: ['PM-02', 'PM-03'] },
+      { quote: quotes[2], ruleIds: [] },
+      { quote: quotes[3], ruleIds: ['PM-04', 'PM-05'] },
+    ]);
+    expect(selected.ruleCards?.map(rule => rule.id)).toEqual(['PM-02', 'PM-03', 'PM-04', 'PM-05']);
   });
 
   it.each([
     ['运营实习生\n负责社群触达、报名转化与复盘', 'operations', 'OPS-04'],
     ['前端开发实习生\n使用 React 开发组件，并开展性能测量', 'development', 'DEV-05'],
-    ['产品实习生\n参与用户访谈、需求和原型验收，说明方案取舍', 'product', 'PM-03'],
+    ['产品实习生\n参与用户访谈、需求和原型验收，说明方案取舍', 'product', 'PM-02'],
   ])('selects the role and relevant rule from %s', (jd, role, rule) => {
     const selected = knowledge.select(jd);
     expect(selected.status).toBe('matched');
@@ -90,8 +122,8 @@ describe('local resume role knowledge', () => {
   ])('recognizes development duties after copied job-platform headers', jd => {
     const selected = knowledge.select(jd);
     expect(selected.roles.map(role => role.id)).toEqual(['development']);
-    expect(selected.roles[0]!.ruleIds).toHaveLength(10);
-    expect(selected.roles[0]!.ruleIds).toEqual(expect.arrayContaining(['DEV-03', 'DEV-05', 'DEV-08']));
+    expect(selected.roles[0]!.ruleIds).toContain('DEV-10');
+    expect(selected.roles[0]!.ruleIds).not.toContain('DEV-05');
     expect(selected.instruction).toContain('复用上下文并压缩重复');
     expect(selected.instruction).not.toContain('SYNTHETIC_CASE_MUST_NOT_ENTER');
   });
@@ -143,7 +175,7 @@ describe('local resume role knowledge', () => {
   it('returns independent selections with a stable source revision', () => {
     const selected = knowledge.select('运营实习生');
     selected.roles[0]!.ruleIds.length = 0;
-    expect(knowledge.select('运营实习生').roles[0]?.ruleIds.length).toBeGreaterThan(0);
+    expect(knowledge.select('运营实习生').roles[0]?.ruleIds).toEqual([]);
     expect(knowledge.select('产品实习生').revision).toBe(selected.revision);
     expect(selected.revision).toMatch(/^[a-f0-9]{64}$/u);
   });

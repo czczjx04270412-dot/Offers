@@ -1,7 +1,13 @@
 import type { CareerFactGap, CareerQuestion, CareerTask } from './career-types'
+import { isExperienceStage, productReviewPolicy, productStages, resumeReviewStages, usesProductReferences } from './careerProduct'
 
-const { careerAgenda } = require('@knowvia/agent-learning/career-agenda') as typeof import('../src/lib/career-agenda.mjs')
-const scopeVersion = 'active-topic-v1' as const
+const { careerAgenda, nextGeneralGap } = require('@knowvia/agent-learning/career-agenda') as typeof import('../src/lib/career-agenda.mjs')
+export const scopeVersion = 'active-topic-v2' as const
+export const maxDirectionFollowups = 4
+
+export function directionFollowupCount(question: CareerQuestion) {
+  return question.followups ?? question.productFollowups ?? Number(!!question.generalFollowup)
+}
 export const prdDocument = /\bPRD\b|产品需求文档/iu
 const genericRequirementHint = '回想实际交付给谁的一份产物、一次决策或一次验证。只补充与这项岗位要求相关的事实。'
 
@@ -56,9 +62,12 @@ export function topicOf(task: CareerTask, id: string) {
 function factGapQuestion(task: CareerTask, gap: CareerFactGap): CareerQuestion {
   if (gap.generalReview) {
     const review = gap.generalReview
+    const intro = review.productStage === 'position' && task.general?.direction
+      ? `先核对「${review.label}」。我会看开头是否写清「${task.general.direction.label}」的目标，以及正文有没有经历可以支撑。\n\n`
+      : `接下来看看「${review.label}」。`
     return { requirementId: gap.id, kind: 'fact_gap', factGapId: gap.id, scopeVersion,
       blockId: gap.relatedBlockId || undefined,
-      text: review.question ? `接下来看看「${review.label}」。${review.question}` : `「${review.label}」的原文已有可用依据，我整理了建议的写法。`,
+      text: review.question ? intro + review.question : `「${review.label}」的原文已有可用依据，我整理了建议的写法。`,
       hints: review.hint ? [review.hint] : [] }
   }
   const block = task.document.sections.flatMap((section: any) => section.blocks).find((item: any) => item.blockId === gap.relatedBlockId)
@@ -93,7 +102,9 @@ export function nextQuestion(task: CareerTask, chosenId?: string): CareerQuestio
   const supplement = chosenId && task.supplementTopics?.find(item => item.id === chosenId)
   if (supplement) return { requirementId: supplement.id, kind: 'supplement', scopeVersion, text: '关于这段补充经历，你亲自完成的一个具体动作是什么？', hints: ['可以先说一个真实动作，或你留下的交付物。'] }
   const agenda = careerAgenda(task).filter(item => (!chosenId || item.id === chosenId) && !task.completedRequirementIds.includes(item.id))
-  const gap = task.factGaps?.find(item => agenda.some(topic => topic.kind === 'fact_gap' && topic.id === item.id))
+  const queued = task.factGaps?.filter(item => agenda.some(topic => topic.kind === 'fact_gap' && topic.id === item.id))
+  const gap = task.general && !chosenId ? nextGeneralGap(task) : queued?.find(item => !item.generalReview?.needsReview)
+  if (gap?.generalReview?.needsReview) return null
   if (gap) return factGapQuestion(task, gap)
   if (task.guidedAgenda && !chosenId) return null
   const pendingRequirement = agenda.find(item => item.kind === 'requirement'
@@ -123,7 +134,7 @@ export function advance(task: CareerTask, requirementId: string) {
   task.status = task.question ? 'interviewing' : 'closing'
 }
 
-export function careerInterviewContext(task: CareerTask, availableBlocks: { blockId: string }[]) {
+export function careerInterviewContext<T extends { blockId: string; body: string }>(task: CareerTask, availableBlocks: T[]) {
   const id = task.question?.requirementId
   const topic = id ? topicOf(task, id) : undefined
   const sameProjectFacts = task.question?.blockId
@@ -133,31 +144,64 @@ export function careerInterviewContext(task: CareerTask, availableBlocks: { bloc
   const requirement = task.requirements.find(item => item.id === id)
   const focus = topic?.gap?.jobFocus
   const jdQuote = focus?.jdQuote ?? requirement?.jdEvidence
-  const wantedRules = focus?.ruleIds ?? (requirement ? rulesForRequirement(requirement.label) : [])
-  const rules = task.roleRules?.filter(rule => wantedRules.includes(rule.id)) ?? []
+  const direction = task.general?.direction
+  const productStage = topic?.gap?.generalReview?.productStage
+  const stages = direction && resumeReviewStages(task)
+  const skillReview = Boolean(task.question?.kind === 'fact_gap' && stages?.get(task.question.blockId || '') === 'skills')
+  const dimension = direction?.dimensions?.find(item => item.id === topic?.gap?.generalReview?.dimensionId)
+  const completionCriteria = [
+    dimension && '按当前 Wiki 标准核对原文和同段已确认的回答：' + dimension.evidence + '。',
+    dimension?.fullEvidence?.length && '按同一次实际案例逐项核对：' + dimension.fullEvidence.join('；') + '。已完成的演练是有效案例，具体观察可以是定性结果。',
+    productStage && productStages[productStage].objective,
+    !dimension && !productStage && '对经历类目标，和当前要求相关的个人行动，加一项具体结果、交付物或验证，即可整理。',
+    '沿用已回答的事实。发现一个仍能明显改善简历表达或补足当前标准的细节时，先自然地追问这一点。',
+    direction && task.question?.kind === 'fact_gap' && task.question.blockId && '用户记不清或拒绝补充时，用本段已有的真实证据做有实质价值的整理，或提示可以先跳过。',
+    '已有证据足够时出稿（sufficient）。语言、工具、日期按实际需要核实，无须强行展开。用户问术语时先用通俗的话解释。',
+  ].filter(Boolean).join(' ')
+  const wantedRules = direction?.dimensions ? dimension?.ruleIds ?? [] : task.jobWiki
+    ? task.jobWiki.jobScopes.find(scope => scope.quote === jdQuote)?.ruleIds ?? []
+    : focus?.ruleIds ?? (requirement ? rulesForRequirement(requirement.label) : [])
+  const rules = task.roleRules?.filter(rule => productStage || (skillReview && !dimension) || wantedRules.includes(rule.id)) ?? []
+  const rating = task.general?.directionRating
+  const directionEvidence = rating?.version === 4 ? rating.assessments
+    .filter(item => productStage || item.id === dimension?.id)
+    .map(item => ({ criterion: item.label, status: item.after.status, reason: item.after.reason,
+      fullEvidence: direction?.dimensions?.find(dimension => dimension.id === item.id)?.fullEvidence,
+      evidenceInThisBlock: item.after.evidence.filter(entry => entry.blockId === task.question?.blockId) })) : []
   const pendingDraft = task.drafts.find(draft => draft.status === 'pending' && draft.requirementId === id)
   const citedTurns = new Set(facts.flatMap(fact => fact.evidence.map(evidence => evidence.turnId)))
-  const latestAnswer = [...task.messages].reverse().find(message => message.role === 'user' && message.action === 'answer')
+  const latestAnswer = [...task.messages].reverse().find(message => message.role === 'user' && message.action === 'answer' && (!task.general || message.topicId === id))
   // Legacy assistant wording may already have drifted. Reconstruct the goal from
   // canonical metadata, while retaining saved evidence and all stored history.
-  const question = task.question?.scopeVersion === scopeVersion ? task.question
+  const question = task.question?.scopeVersion ? task.question
     : id ? nextQuestion(task, id) || (topic && task.question ? { ...task.question, text: topic.label, hints: [] } : null) : null
+  const references = usesProductReferences(productStage) || skillReview ? availableBlocks.filter(block =>
+    block.blockId !== question?.blockId && isExperienceStage(stages?.get(block.blockId))) : []
+  const referenceLimit = Math.min(4000, Math.floor(55000 / Math.max(1, references.length)))
   return {
     ...(jdQuote ? { jobDescription: jdQuote } : {}),
-    ...(task.jobFocused ? { roleRules: rules } : {}),
-    ...(task.general?.direction ? { direction: task.general.direction, roleRules: task.roleRules } : {}),
+    ...(task.jobFocused ? { roleRules: rules, ...(task.jobWiki && { wikiRevision: task.jobWiki.revision }) } : {}),
+    ...(direction ? { direction: direction.dimensions
+      ? { id: direction.id, label: direction.label, revision: direction.revision, ...(productStage || (skillReview && !dimension) ? { dimensions: direction.dimensions } : { dimension }) }
+      : direction, roleRules: direction.dimensions ? rules : task.roleRules } : {}),
+    ...(directionEvidence.length > 0 && { directionEvidence }),
     requirements: task.requirements.filter(requirement => requirement.id === id),
-    factGaps: task.factGaps?.filter(gap => gap.id === id) || [],
+    factGaps: task.factGaps?.filter(gap => gap.id === id).map(gap => task.jobWiki && gap.jobFocus
+      ? { ...gap, jobFocus: { ...gap.jobFocus, ruleIds: rules.map(rule => rule.id) } } : gap) || [],
     supplementTopics: task.supplementTopics?.filter(supplement => supplement.id === id) || [],
     ...(!task.general && { originalScore: task.originalScore, score: task.score }),
     blocks: question?.blockId ? availableBlocks.filter(block => block.blockId === question.blockId) : availableBlocks, question,
+    ...((usesProductReferences(productStage) || skillReview) && { referenceBlocks: skillReview
+      ? references.map(block => ({ ...block, body: block.body.slice(0, referenceLimit) })) : references.slice(0, 20) }),
     activeTopic: question && topic ? {
-      id, kind: question.kind, objective: topic.label, blockId: question.blockId || null,
+      id, kind: question.kind, objective: topic.label, blockId: question.blockId || null, ...(skillReview && { skillReview: true }),
       ...(task.jobFocused && jdQuote ? { jdQuote, rewritePolicy: '围绕当前待补充项修改对应段落，突出有证据的岗位交付；确有必要时删掉与目标职责无关或重复的内容。其他段落原样保留。只写本人真实做过的工作，省略未实践的工具和个人短板。' } : {}),
-      ...(task.general?.direction ? { rewritePolicy: '严格围绕用户选择的求职方向及当前区块。保留经过核对的成果，只补一个能改变写法的事实；已有答案直接使用。省略未做过的内容。' } : {}),
+      ...(task.general?.direction ? { rewritePolicy: '严格围绕用户选择的方向和当前区块。保留经核对的成果和个人职责边界，用真实交付物、行动或观察说明价值，省略未实践的技术。' } : {}),
       allowedBlockIds: question.blockId ? [question.blockId] : task.targets.map(target => target.blockId),
-      completionCriteria: '只补充当前目标所缺的真实信息。已有用户原话足以支撑具体行动及结果、交付物或验证方式时，立即生成 sufficient 草稿供确认。单纯语言、工具、日期类信息以核实目标信息为准，无须额外展开完整 STAR。',
+      completionCriteria,
       progression: '追问只围绕当前目标中仍缺的一点。不得选择、预告或回答下一主题。只有用户确认草稿后服务才切换主题，跳过和没有经历由明确操作处理。',
+      ...(productStage && productReviewPolicy(productStage)),
+      ...(direction && { followupsRemaining: Math.max(0, maxDirectionFollowups - directionFollowupCount(question)) }),
     } : null,
     messages: task.messages.filter(message => message.role === 'user' && message.action === 'answer' && !message.partial
       && (message === latestAnswer || message.topicId === id && Boolean(id) || citedTurns.has(message.id))),

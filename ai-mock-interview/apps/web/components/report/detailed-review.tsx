@@ -67,6 +67,45 @@ function Points({ title, values }: { title: string; values: string[] }) {
   );
 }
 
+export function GenerateReviewButton({
+  sessionId, labels, repair = false,
+}: { sessionId: string; labels: Labels; repair?: boolean }) {
+  const router = useRouter();
+  const [generating, setGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState(false);
+
+  async function generate() {
+    setGenerating(true);
+    setGenerationError(false);
+    try {
+      const response = await fetch(
+        appPath(`/api/session/${encodeURIComponent(sessionId)}/review`),
+        { method: "POST" },
+      );
+      if (!response.ok) throw new Error("Review generation failed");
+      router.refresh();
+    } catch {
+      setGenerationError(true);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        className={buttonClasses({ variant: "out" })}
+        type="button"
+        disabled={generating}
+        onClick={generate}
+      >
+        {generating ? labels.generating : repair ? labels.repair : labels.generate}
+      </button>
+      {generationError && <p className={styles.error} role="alert">{labels.generationError}</p>}
+    </>
+  );
+}
+
 export function DetailedReview({
   sessionId,
   revision,
@@ -74,6 +113,7 @@ export function DetailedReview({
   tasks,
   scorecard,
   labels,
+  showGenerate,
 }: {
   sessionId: string;
   revision: string;
@@ -81,10 +121,8 @@ export function DetailedReview({
   tasks: InterviewLearningTask[];
   scorecard: ScoreCard;
   labels: Labels;
+  showGenerate: boolean;
 }) {
-  const router = useRouter();
-  const [generating, setGenerating] = useState(false);
-  const [generationError, setGenerationError] = useState(false);
   const [interactive, setInteractive] = useState(false);
   const [selected, setSelected] = useState<InterviewLearningTask | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -113,44 +151,13 @@ export function DetailedReview({
     };
   }, [selected]);
 
-  async function generate() {
-    setGenerating(true);
-    setGenerationError(false);
-    try {
-      const response = await fetch(
-        appPath(`/api/session/${encodeURIComponent(sessionId)}/review`),
-        { method: "POST" },
-      );
-      if (!response.ok) throw new Error("Review generation failed");
-      router.refresh();
-    } catch {
-      setGenerationError(true);
-    } finally {
-      setGenerating(false);
-    }
-  }
-
   return (
     <>
       <Card>
         <CardHeader>
           <CardTitle>{labels.title}</CardTitle>
           <CardDescription>{labels.description}</CardDescription>
-          {incomplete && (
-            <button
-              className={buttonClasses({ variant: "out" })}
-              type="button"
-              disabled={generating}
-              onClick={generate}
-            >
-              {generating ? labels.generating : labels.generate}
-            </button>
-          )}
-          {generationError && (
-            <p className={styles.error} role="alert">
-              {labels.generationError}
-            </p>
-          )}
+          {showGenerate && incomplete && <GenerateReviewButton sessionId={sessionId} labels={labels} />}
         </CardHeader>
         <CardContent className="pb-6">
           {evidence.map((item) => {

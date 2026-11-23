@@ -14,7 +14,7 @@ async function installReader(page: Page, appliedPagination = false) {
       if (m?.channel !== 'knowvia-jobs-request') return
       win.cacheTestReads.push(m)
       let data: any = {}
-      const error = m.command === 'PREPARE' && m.payload.keyword === '失败查询' ? '合成首屏失败' : ''
+      let error = m.command === 'PREPARE' && m.payload.keyword === '失败查询' ? '合成首屏失败' : ''
       if (m.command === 'PING') data = { installed:true,browser_running:win.cacheTestConnected !== false,search_ready:true }
       if (m.command === 'PREPARE') data = { ready:true }
       if (m.command === 'FETCH_PAGE') data = { hasMore:false,jobs:[
@@ -31,6 +31,12 @@ async function installReader(page: Page, appliedPagination = false) {
         accountId: 'synthetic-account', jobIds: ['archive-0'],
         greetingJobIds: sessionStorage.getItem('synthetic-greeting-sent') ? ['archive-1'] : [],
       }
+      if (appliedPagination && m.command === 'SEND_GREETING') {
+        sessionStorage.setItem('synthetic-greeting-sent', '1')
+        data = { state: 'sent', message: '合成发送成功' }
+      }
+      if (appliedPagination && m.command === 'READ_BOSS_APPLICATIONS' && (win.failAppliedRead
+        || (!m.payload.cachedOnly && sessionStorage.getItem('synthetic-greeting-sent')))) error = '合成投递记录读取失败'
       if (m.command === 'FETCH_PAGE' && win.updateFixture) {
         if (m.payload.page === 1) data = { hasMore: true, jobs: [
           ...data.jobs.slice(0,1),
@@ -138,10 +144,15 @@ test('正式投递和已发送招呼在所有排序下都排到最后页，成�
   const table = page.getByRole('table')
   await expect(table).toContainText('档案岗位 #01')
   await expect(table).not.toContainText('档案岗位 #00')
-  await page.evaluate(() => {
-    sessionStorage.setItem('synthetic-greeting-sent', '1')
-    window.dispatchEvent(new Event('knowvia-boss-greeting-sent'))
-  })
+  await page.evaluate(async modulePath => {
+    const { sendGreeting, greetingOwner } = await import(modulePath)
+    ;(window as any).failAppliedRead = true
+    const draft = { ownerId: greetingOwner(), resumeId: '', revision: '' }
+    const target = { operationId: crypto.randomUUID(), job: { jobId: 'archive-1' } }
+    const receipt = await sendGreeting(draft, target, '合成招呼', () => false, crypto.randomUUID())
+    if (receipt?.state !== 'sent') throw new Error('Missing synthetic sent receipt')
+    window.dispatchEvent(new Event('focus'))
+  }, `/@fs/${path.resolve(import.meta.dirname, '../../..').replaceAll('\\', '/')}/ai-job-application/consumer/src/greetings.ts`)
   await expect(table).not.toContainText('档案岗位 #01')
   const ordering = page.getByLabel('岗位排序', { exact: true })
   for (const sort of ['salary_desc', 'newest', 'source', 'company']) {

@@ -8,15 +8,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { assertAiSceneExecutionResponse, isSupportedDeepSeekModelId, type AiResumeDocument } from '@xiaochengzi/contracts/ai-scenes';
 import { LocalResumeKnowledge } from './chat/resume-knowledge.js';
+import type { ResumeLayout } from '@knowvia/ai-resume-optimization/layout';
 import { resumeOptimizationEmptyExample, SceneExecutionError } from './chat/scene-execution.service.js';
 import { finalizeLocalResumeReview, type LocalResumeReviewSummary } from './local-resume-result.js';
-import { runLocalResumeReview, type ResumeGenerate } from './local-resume-pipeline.js';
+import { isRecoverableResumeProviderError, runLocalResumeReview, type ResumeGenerate } from './local-resume-pipeline.js';
 import { resumeEditingUnits } from './local-resume-content.js';
 import { LocalResumeResultCache } from './local-resume-cache.js';
 import { generateResumeMatch } from './local-resume-match-repair.js';
 import { resumeMatchInstruction, resumeMatchSources, type ResumeRequirementMatch } from './local-resume-match.js';
 import { DeepSeekProvider } from './providers/deepseek.provider.js';
-import { ProviderError } from './providers/provider-router.js';
+import { ProviderError, type ProviderChatInput } from './providers/provider-router.js';
 import { greetingInstruction, generateGreetingText } from './local-greeting.js';
 
 export interface LocalResumeConfig {
@@ -31,6 +32,34 @@ export interface LocalResumeConfig {
 
 class LocalResumeError extends Error {
   constructor(readonly code: string, message: string, readonly statusCode: number) { super(message); }
+}
+
+async function readResumeCompletion(provider: DeepSeekProvider, input: ProviderChatInput, signal: AbortSignal, options: {
+  requestId: string; phase: string; characterLimit: number; oversizeMessage: string;
+}) {
+  let generation = input;
+  for (let attempt = 0; ; attempt += 1) {
+    let content = '';
+    try {
+      for await (const chunk of provider.stream(generation, signal)) {
+        content += chunk.content ?? '';
+        if (content.length > options.characterLimit) throw new LocalResumeError('RESULT_TOO_LARGE', options.oversizeMessage, 502);
+      }
+      if (!content.trim()) throw new ProviderError('PROVIDER_EMPTY_RESPONSE', 'model provider returned no content');
+      return content;
+    } catch (error) {
+      if (signal.aborted) throw new ProviderError('PROVIDER_CANCELLED', 'local resume request cancelled', 503);
+      const failure = error instanceof TypeError ? new ProviderError('PROVIDER_UNAVAILABLE', 'model stream interrupted') : error;
+      if (attempt || !isRecoverableResumeProviderError(failure)) throw failure;
+      console.warn(JSON.stringify({ event: 'resume-local-retry', requestId: options.requestId, phase: options.phase, code: failure.code }));
+      if (failure.code === 'PROVIDER_OUTPUT_LIMIT') {
+        generation = { ...input, messages: input.messages.map(message => message.role === 'system'
+          ? { ...message, content: message.content + '\n上次输出被截断。用简洁 JSON、简短说明及最短必要引文，仍覆盖本批每个要求。' } : message) };
+      }
+      try { await delay(250, undefined, { signal }); }
+      catch { throw new ProviderError('PROVIDER_CANCELLED', 'local resume retry cancelled', 503); }
+    }
+  }
 }
 
 export async function loadLocalResumeConfig(path: string): Promise<LocalResumeConfig> {
@@ -115,16 +144,20 @@ export async function buildLocalResumeApp(options: {
     return { status: config.apiKey ? 'ready' : 'configuration-required', provider: 'deepseek', model: config.model };
   });
   app.post('/api/resume/role-guidance', async (request, reply) => {
-    const body = request.body as { jobDescription?: unknown; role?: unknown; references?: unknown } | null;
-    if (typeof body?.role === 'string' && Array.isArray(body.references) && body.references.length <= 2
-      && body.references.every(reference => typeof reference === 'string')) {
-      const guidance = options.knowledge.forDirection?.(body.role, body.references);
+    const body = request.body as { jobDescription?: unknown; role?: unknown; id?: unknown; quotes?: unknown } | null;
+    if (typeof body?.role === 'string' && typeof body.id === 'string') {
+      const guidance = options.knowledge.forDirection?.(body.role, body.id);
       return guidance ?? reply.code(400).send({ error: { message: '求职方向无效。' } });
     }
     const jd = body?.jobDescription;
     if (typeof jd !== 'string' || !jd.trim() || jd.length > 100_000) return reply.code(400).send({ error: { message: '岗位要求无效。' } });
-    const { ruleCards = [] } = options.knowledge.select(jd);
-    return { ruleCards };
+    const quotes = body?.quotes;
+    if (quotes === undefined) return { ruleCards: options.knowledge.select(jd).ruleCards ?? [] };
+    if (!Array.isArray(quotes) || quotes.length > 140 || quotes.some(quote => typeof quote !== 'string' || !quote.trim() || quote.length > 5000 || !jd.includes(quote))) {
+      return reply.code(400).send({ error: { message: '岗位引用必须来自招聘原文。' } });
+    }
+    const { ruleCards = [], jobScopes = [], revision } = options.knowledge.select(jd, quotes);
+    return { ruleCards, jobScopes, revision };
   });
   app.post('/api/resume/greeting', async (request, reply) => {
     const config = await options.loadConfig();
@@ -213,16 +246,12 @@ export async function buildLocalResumeApp(options: {
         if (repair) console.warn(JSON.stringify({ event: 'resume-match-repair', requestId: request.id, reason: repair.reason,
           issues: repair.pending?.map(({ position, reason }) => ({ position, reason })) }));
         if (repair?.pending) instruction.push('本轮仅返回待修正项，格式为 {"requirements":[{"position":原位置,"requirement":修正后的完整要求}]}。沿用原岗位来源和有效标签，重名标签按原文区分，禁止更换考察事项或编造证据。');
-        let content = '';
-        for await (const chunk of provider.stream({ model: config.model, thinking: 'disabled', responseFormat: 'json_object',
+        return readResumeCompletion(provider, { model: config.model, thinking: 'disabled', responseFormat: 'json_object',
           temperature: 0, maxOutputTokens: 16000, requireSuccessfulStop: true, messages: [
             { role: 'system', content: instruction.join('\n\n') },
-            { role: 'user', content: JSON.stringify(repair ? { ...sources, repair } : sources) },
-          ] }, controller.signal)) {
-          content += chunk.content ?? '';
-          if (content.length > 500_000) throw new LocalResumeError('RESULT_TOO_LARGE', '岗位分析内容过大，请精简 JD 后重试。', 502);
-        }
-        return content;
+            { role: 'user', content: JSON.stringify({ ...sources, jobWiki: knowledge.jobScopes, ...(repair ? { repair } : {}) }) },
+          ] }, controller.signal, { requestId: request.id, phase: 'match', characterLimit: 500_000,
+          oversizeMessage: '岗位分析内容过大，请精简 JD 后重试。' });
       },
     });
     const streaming = request.headers.accept?.includes('application/x-ndjson');
@@ -258,11 +287,15 @@ export async function buildLocalResumeApp(options: {
     const input = validateInput(request.body, config);
     if (!config.apiKey) throw new LocalResumeError('DEEPSEEK_NOT_CONFIGURED', '请在服务端 .env.resume-local 中填写 DEEPSEEK_API_KEY，保存后重新点击优化。', 503);
     if (active.has(input.requestId)) throw new LocalResumeError('REQUEST_IN_PROGRESS', '这次优化正在处理中，请等待结果。', 409);
+    const layout = (request.body as { layout?: ResumeLayout }).layout;
+    if (layout !== undefined && (!layout || ![1, 2].includes(layout.pages) || !Number.isInteger(layout.extraChars) || layout.extraChars < 0 || layout.extraChars > 180)) {
+      throw new LocalResumeError('INVALID_INPUT', '请先按当前版式核对两页空间，再开始优化。', 422);
+    }
     const knowledge = options.knowledge.select(input.jobDescription);
     const units = resumeEditingUnits(input.resumeDocument);
     if (units.length > 1000) throw new LocalResumeError('RESUME_TOO_LONG', '简历条目过多，请精简非求职材料后重试。', 422);
     const cacheKey = createHash('sha256').update(JSON.stringify(['role-first-v1', input.sourceSnapshotHash, input.jobDescription,
-      input.additionalFacts, config.model, config.baseUrl, config.apiKey, knowledge.revision])).digest('hex');
+      input.additionalFacts, layout, config.model, config.baseUrl, config.apiKey, knowledge.revision])).digest('hex');
     const respond = (result: Record<string, unknown>, summary: LocalResumeReviewSummary, reused: boolean) => {
       const response = { ...responseBase(input.requestId, config.model), result };
       try { assertAiSceneExecutionResponse(response); }
@@ -292,8 +325,7 @@ export async function buildLocalResumeApp(options: {
       const provider = new DeepSeekProvider({ apiKey: config.apiKey, baseUrl: config.baseUrl,
         ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
       const generate: ResumeGenerate = async (phase, instruction, payload) => {
-        let content = '';
-        const generation = { model: config.model, thinking: 'disabled' as const, responseFormat: 'json_object' as const, temperature: 0,
+        return readResumeCompletion(provider, { model: config.model, thinking: 'disabled', responseFormat: 'json_object', temperature: 0,
           maxOutputTokens: 32768, requireSuccessfulStop: true,
           messages: [
             { role: 'system' as const, content: [knowledge.instruction, instruction,
@@ -301,43 +333,37 @@ export async function buildLocalResumeApp(options: {
               '范围由服务端指定，原始简历和版本由服务端保留。只返回当前阶段要求的字段。',
               'additionalFacts 是用户提供的课程、GPA、补充字段和项目链接等事实，仅在相关时参考，修改目标仍以 resumeDocument 的原文块为准。',
               '仅对 BODY 正文提出可应用的修改，公司、姓名、日期、学历、职责范围保持事实。信息不足时输出 factGaps，已能确认的部分继续优化。',
+              ...(layout ? ['版式已锁定，成稿最多两页。先按 editingUnits.maxBodyChars 限制起草，再输出短而具体的正文。保留各段履历、独立加粗小标题和关键事实。'] : []),
             ].join('\n\n') },
             { role: 'user' as const, content: JSON.stringify({ jobDescription: input.jobDescription, resumeDocument: input.resumeDocument,
-              phase, selectedRuleIds: knowledge.roles.flatMap(role => role.ruleIds), additionalFacts: input.additionalFacts, ...payload }) },
+              phase, selectedRuleIds: knowledge.roles.flatMap(role => role.ruleIds), jobWiki: knowledge.jobScopes,
+              additionalFacts: input.additionalFacts, ...payload }) },
           ],
-        };
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          try {
-            for await (const chunk of provider.stream(generation, controller.signal)) {
-              content += chunk.content;
-              if (content.length > 2_000_000) throw new LocalResumeError('RESULT_TOO_LARGE', '优化结果过大，请缩小简历内容后重试。', 502);
-            }
-            break;
-          } catch (error) {
-            if (attempt !== 0 || content.length > 0 || controller.signal.aborted
-              || !(error instanceof ProviderError) || error.code !== 'PROVIDER_UNAVAILABLE') throw error;
-            console.warn(JSON.stringify({ event: 'resume-local-retry', requestId: request.id, code: error.code }));
-            try { await delay(250, undefined, { signal: controller.signal }); }
-            catch { throw new ProviderError('PROVIDER_CANCELLED', 'local resume retry cancelled', 503); }
-          }
-        }
-        return content;
+        }, controller.signal, { requestId: request.id, phase, characterLimit: 2_000_000, oversizeMessage: '优化结果过大，请缩小简历内容后重试。' });
       };
-      const review = await runLocalResumeReview(input.resumeDocument, generate);
-      const allowedRules = new Set(knowledge.roles.flatMap(role => role.ruleIds));
+      const review = await runLocalResumeReview(input.resumeDocument, generate, request.id, layout);
       const blockIds = new Set(input.resumeDocument.sections.flatMap(section => section.blocks.map(block => block.blockId)));
       review.factGaps = review.factGaps.filter(gap => {
         if (!gap || typeof gap !== 'object' || !('jobFocus' in gap)) return true;
         if (!('relatedBlockId' in gap) || (gap.relatedBlockId !== null && (typeof gap.relatedBlockId !== 'string' || !blockIds.has(gap.relatedBlockId)))) return false;
         const focus = gap.jobFocus as { jdQuote?: unknown; ruleIds?: unknown } | null;
-        return focus && typeof focus.jdQuote === 'string' && !!focus.jdQuote.trim() && input.jobDescription.includes(focus.jdQuote)
-          && Array.isArray(focus.ruleIds) && focus.ruleIds.every(id => typeof id === 'string' && allowedRules.has(id));
+        return focus && typeof focus.jdQuote === 'string' && !!focus.jdQuote.trim() && input.jobDescription.includes(focus.jdQuote);
       });
+      const scopedGaps = review.factGaps.filter(gap => gap && typeof gap === 'object' && 'jobFocus' in gap);
+      const quotes = scopedGaps.map(gap => (gap as { jobFocus: { jdQuote: string } }).jobFocus.jdQuote);
+      const scopes = options.knowledge.select(input.jobDescription, quotes).jobScopes;
+      if (scopes) {
+        const rulesByQuote = new Map(scopes.map(scope => [scope.quote, scope.ruleIds]));
+        for (const gap of scopedGaps) {
+          const focus = (gap as { jobFocus: { jdQuote: string; ruleIds: readonly string[] } }).jobFocus;
+          focus.ruleIds = rulesByQuote.get(focus.jdQuote) ?? [];
+        }
+      }
       const base = responseBase(input.requestId, config.model);
       const normalized = finalizeLocalResumeReview(base, review, input.sourceSnapshotHash, input.resumeDocument, { retainRejectedRewrites: true });
       if (controller.signal.aborted) throw new ProviderError('PROVIDER_CANCELLED', 'local resume request cancelled', 503);
       const response = respond(normalized.result, normalized.summary, false);
-      completed.set(cacheKey, normalized);
+      if (!normalized.summary.protectedUnits) completed.set(cacheKey, normalized);
       return response;
     } finally {
       clearTimeout(timeout);

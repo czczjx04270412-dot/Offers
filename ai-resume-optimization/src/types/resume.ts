@@ -94,6 +94,7 @@ export interface GlobalSettings {
   sectionSpacing?: number
   headerSize?: number
   subheaderSize?: number
+  nameSize?: number
 }
 
 export interface MenuSection {

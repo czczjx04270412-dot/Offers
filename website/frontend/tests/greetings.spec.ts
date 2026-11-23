@@ -3,7 +3,7 @@ import path from 'node:path'
 import { DEFAULT_RESUME_DATA } from '../../../ai-resume-optimization/src/types/resume'
 
 const jobDescription = '参与原型设计和用户反馈整理。熟悉 Kubernetes 优先。'
-async function setup(page: Page, concurrentBatch = false, scenario: 'normal' | 'verification' | 'old-unknown' | 'unsent' | 'legacy-batch' | 'six-jobs' | 'capacity' = 'normal') {
+async function setup(page: Page, concurrentBatch = false, scenario: 'normal' | 'verification' | 'old-unknown' | 'unsent' | 'retry-rounds' | 'eight-jobs' | 'capacity' = 'normal') {
   await page.addInitScript(
     ({ base, description, concurrentBatch, scenario }) => {
       const key = 'zhitu_resumes_local-resume-preview'
@@ -66,14 +66,14 @@ async function setup(page: Page, concurrentBatch = false, scenario: 'normal' | '
             installed: true,
             browser_running: true,
             greetings: true,
-            greeting_concurrency: 6, greeting_batch_capacity: 6,
+            greeting_concurrency: 2, greeting_batch_capacity: 2, greeting_retry: true,
             search_ready: true,
           }
         if (request.command === 'PREPARE') data = { ready: true }
         if (request.command === 'FETCH_PAGE')
           data = {
             hasMore: false,
-            jobs: (scenario === 'six-jobs' ? [1, 2, 3, 4, 5, 6, 7, 8] : concurrentBatch ? [1, 2, 3] : [1, 2]).map((index) => ({
+            jobs: (scenario === 'eight-jobs' ? [1, 2, 3, 4, 5, 6, 7, 8] : scenario === 'retry-rounds' ? [1, 2, 3, 4] : concurrentBatch ? [1, 2, 3] : [1, 2]).map((index) => ({
               encryptJobId: `greeting-${index}`,
               jobName: `产品实习${index}`,
               brandName: `合成企业${index}`,
@@ -95,9 +95,14 @@ async function setup(page: Page, concurrentBatch = false, scenario: 'normal' | '
           data = { state: 'unknown', message: '沟通入口已打开，招呼结果待核对，请前往 BOSS 查看。' }
         if (scenario === 'unsent' && request.command === 'SEND_GREETING' && request.payload.reviewTabId !== 321)
           data = { state: 'template_not_sent', reviewTabId: 321, message: '聊天框中已有草稿。你的模板尚未发送。' }
-        if (scenario === 'legacy-batch' && request.command === 'SEND_GREETING'
-          && win.greetingCommands.filter(item => item.command === 'SEND_GREETING').length <= 2)
-          data = { state: 'template_not_sent', message: '之前的模板尚未发送。' }
+        if (scenario === 'retry-rounds' && request.command === 'SEND_GREETING') {
+          const jobId = request.payload.job.jobId
+          const history = win.greetingCommands.filter(item => item.command === 'SEND_GREETING'
+            && (item.payload as typeof request.payload).job.jobId === jobId)
+          if (jobId === 'greeting-1' || jobId === 'greeting-2' && history.length <= 2)
+            data = { state: 'template_not_sent', message: '之前的模板尚未发送。' }
+          if (jobId === 'greeting-3') data = { state: 'unknown', message: '发送结果待核对。' }
+        }
         if (concurrentBatch && request.command === 'SEND_GREETING' && request.payload.job.jobId === 'greeting-2')
           data = { state: 'failed', message: '该岗位已停止招聘。' }
         const reply = () => window.postMessage(
@@ -110,7 +115,7 @@ async function setup(page: Page, concurrentBatch = false, scenario: 'normal' | '
           },
           location.origin,
         )
-        if (scenario === 'six-jobs' && request.command === 'SEND_GREETING' && !(window as any).allowRemaining)
+        if (scenario === 'eight-jobs' && request.command === 'SEND_GREETING' && !(window as any).allowRemaining)
           ((window as any).heldGreetings ??= []).push(reply)
         else if (concurrentBatch && request.command === 'SEND_GREETING' && request.payload.job.jobId === 'greeting-1')
           win.finishFirstGreeting = reply
@@ -159,7 +164,7 @@ async function sends(page: Page) {
       window as unknown as {
         greetingCommands: {
           command: string
-          payload: { operationId: string; reviewTabId?: number; job: { jobId: string }; text: string }
+          payload: { operationId: string; reviewTabId?: number; retryUnsent?: boolean; job: { jobId: string }; text: string }
         }[]
       }
     ).greetingCommands.filter((item) => item.command === 'SEND_GREETING'),
@@ -173,37 +178,43 @@ function generatedResult(input: any) {
   }
 }
 
-test('模板明确未提交时点一次补发，沿用原岗位页和操作编号', async ({ page }) => {
+test('模板明确未提交时自动补发，沿用原岗位页和操作编号', async ({ page }) => {
   await setup(page, false, 'unsent')
   await selectJob(page)
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '确认发送招呼' }).click()
-  await expect(dialog.getByText('模板已发送 0 个 · 已处理 1 / 1')).toBeVisible()
-  const first = await sends(page)
-  expect(first).toHaveLength(1)
-  await dialog.getByRole('button', { name: '补发未发送模板' }).click()
   await expect(dialog.getByText('模板已发送 1 个 · 已处理 1 / 1')).toBeVisible()
   const commands = await sends(page)
   expect(commands).toHaveLength(2)
-  expect(commands[1].payload).toMatchObject({ operationId: first[0].payload.operationId, reviewTabId: 321 })
+  expect(commands[1].payload).toMatchObject({ operationId: commands[0].payload.operationId, reviewTabId: 321, retryUnsent: true })
   await expect(dialog.getByRole('button', { name: '补发未发送模板' })).toHaveCount(0)
 })
 
-test('一次补发包含所有没有核对标签页的旧回执', async ({ page }) => {
-  await setup(page, false, 'legacy-batch')
+test('两条一组首轮各重试一次，全部处理后只对模板未发送额外补发两轮', async ({ page }) => {
+  await setup(page, false, 'retry-rounds')
   await search(page)
   const start = page.getByRole('button', { name: '一键打招呼', exact: true })
   await start.click()
-  for (const index of [1, 2])
-    await page.getByRole('checkbox', { name: `选择 合成企业${index} · 产品实习${index}` }).check()
+  await page.getByRole('button', { name: '一键勾选', exact: true }).click()
   await start.click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '确认发送招呼' }).click()
-  await expect(dialog.getByText('模板已发送 0 个 · 已处理 2 / 2')).toBeVisible()
-  await dialog.getByRole('button', { name: '补发未发送模板' }).click()
-  await expect(dialog.getByText('模板已发送 2 个 · 已处理 2 / 2')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '关闭预览' })).toBeVisible()
+  await expect(dialog.getByText('模板已发送 2 个 · 已处理 4 / 4')).toBeVisible()
+  await expect(dialog.getByText('模板未发送', { exact: true })).toHaveCount(1)
+  await expect(dialog.getByText('待核对', { exact: true })).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: '补发未发送模板' })).toHaveCount(0)
   const commands = await sends(page)
-  expect(commands.slice(2).map(item => item.payload.operationId)).toEqual(commands.slice(0, 2).map(item => item.payload.operationId))
+  const ids = commands.map(item => item.payload.job.jobId)
+  expect(ids.slice(0, 4).sort()).toEqual(['greeting-1', 'greeting-1', 'greeting-2', 'greeting-2'])
+  expect(ids.slice(4, 6).sort()).toEqual(['greeting-3', 'greeting-4'])
+  expect(ids.slice(6, 8).sort()).toEqual(['greeting-1', 'greeting-2'])
+  expect(ids.slice(8)).toEqual(['greeting-1'])
+  for (const id of ['greeting-1', 'greeting-2']) {
+    const attempts = commands.filter(item => item.payload.job.jobId === id)
+    expect(new Set(attempts.map(item => item.payload.operationId)).size).toBe(1)
+    expect(attempts.slice(1).every(item => item.payload.retryUnsent)).toBe(true)
+  }
 })
 
 test('待验证岗位不计入已处理，核对和继续使用同一标签页与操作编号', async ({ page }) => {
@@ -437,8 +448,8 @@ test('旧单模板迁移后保留内容和绑定，AI 先展示可编辑预览',
   expect(await sends(page)).toHaveLength(0)
 })
 
-for (const pause of [false, true]) test(pause ? '停止排队后等待六个在途岗位，并可继续未发送岗位' : '一键勾选本页，一次确认并行发送六条，剩余岗位自动接续', async ({ page }) => {
-  await setup(page, false, 'six-jobs')
+for (const pause of [false, true]) test(pause ? '停止排队后等待两个在途岗位，并可继续未发送岗位' : '一键勾选本页，一次确认两条一组，剩余岗位自动接续', async ({ page }) => {
+  await setup(page, false, 'eight-jobs')
   await search(page)
   const start = page.getByRole('button', { name: '一键打招呼', exact: true })
   await start.click()
@@ -448,18 +459,18 @@ for (const pause of [false, true]) test(pause ? '停止排队后等待六个在�
   await start.click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '确认发送招呼' }).click()
-  await expect(dialog.getByText('发送中', { exact: true })).toHaveCount(6)
+  await expect(dialog.getByText('发送中', { exact: true })).toHaveCount(2)
   await expect(dialog.getByText('准备中', { exact: true })).toHaveCount(0)
-  await expect(dialog.getByText('待发送', { exact: true })).toHaveCount(2)
-  await expect.poll(async () => (await sends(page)).length).toBe(6)
+  await expect(dialog.getByText('待发送', { exact: true })).toHaveCount(6)
+  await expect.poll(async () => (await sends(page)).length).toBe(2)
   if (pause) await dialog.getByRole('button', { name: '停止后续发送' }).click()
   await page.evaluate(() => {
     (window as any).allowRemaining = true
     for (const reply of (window as any).heldGreetings) reply()
   })
   if (pause) {
-    await expect(dialog.getByText('模板已发送 6 个 · 已处理 6 / 8')).toBeVisible()
-    expect(await sends(page)).toHaveLength(6)
+    await expect(dialog.getByText('模板已发送 2 个 · 已处理 2 / 8')).toBeVisible()
+    expect(await sends(page)).toHaveLength(2)
     await dialog.getByRole('button', { name: '继续发送剩余岗位' }).click()
   }
   await expect(dialog.getByText('模板已发送 8 个 · 已处理 8 / 8')).toBeVisible()
@@ -480,14 +491,16 @@ test('一次确认处理全部岗位，单条失败后继续，先到回执实�
   await dialog.getByLabel('招呼内容').fill('您好，想了解{company}的{job_title}。')
   await dialog.getByRole('button', { name: '确认发送招呼', exact: true }).click()
   const row = (index: number) => dialog.getByRole('listitem').filter({ hasText: `合成企业${index} · 产品实习${index}` })
-  await expect(row(3)).toContainText('已发送')
   await expect(row(2)).toContainText('发送失败')
   await expect(row(1)).toContainText('发送中')
+  await expect(row(3)).toContainText('待发送')
+  expect(await sends(page)).toHaveLength(2)
+  await page.evaluate(() => (window as unknown as { finishFirstGreeting: () => void }).finishFirstGreeting())
+  await expect(row(1)).toContainText('已发送')
+  await expect(row(3)).toContainText('已发送')
   expect((await sends(page)).map(item => item.payload.text)).toEqual([
     '您好，想了解合成企业1的产品实习1。', '您好，想了解合成企业2的产品实习2。', '您好，想了解合成企业3的产品实习3。',
   ])
-  await page.evaluate(() => (window as unknown as { finishFirstGreeting: () => void }).finishFirstGreeting())
-  await expect(row(1)).toContainText('已发送')
   await expect(dialog.getByText('已发送 2 个 · 已处理 3 / 3')).toBeVisible()
   await expect(dialog.getByRole('button', { name: '继续发送剩余岗位' })).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 844 })

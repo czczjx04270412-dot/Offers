@@ -3,6 +3,7 @@ import { Alert, Button, Modal } from 'antd'
 import { ArrowRight } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { createCareerTask } from '@learning/api/career'
+import { measureResumeLayout } from '@resume/lib/download-resume-pdf'
 import { createResumeSnapshot } from '@resume/api/resume-ai-document'
 import type { CompletedOptimization } from '@resume/store/optimizationStore'
 import JobMatchPanel from './JobMatchPanel'
@@ -35,9 +36,10 @@ export default function JobMatchDialog({ open, completed, jobDescription, matchA
     setError('')
     const resume = completed.optimized
     try {
+      const layout = completed.layout ?? await measureResumeLayout(resume, request.signal)
       const snapshot = createResumeSnapshot(structuredClone(resume))
       const task = await createCareerTask({
-        resume, document: snapshot.document, jobDescription,
+        resume, document: snapshot.document, jobDescription, layout,
         requirements, originalResume: completed.original,
         originalDocument: createResumeSnapshot(completed.original).document, guidedAgenda: true,
         questions: completed.result.questions, factGaps: completed.result.factGaps, jobFocused: completed.result.jobFocused,

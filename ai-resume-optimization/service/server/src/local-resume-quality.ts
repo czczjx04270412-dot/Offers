@@ -44,26 +44,53 @@ function isSmallTextEdit(before: string, after: string): boolean {
   return (row.get(right.length) ?? 4) <= 3;
 }
 
-export function parseResumeQuality(content: string, candidates: ResumeQualityCandidate[]): Map<string, ResumeQualityAssessment> {
-  const invalid = () => new SceneExecutionError('RESUME_QUALITY_INVALID', 'resume quality assessment is incomplete or ungrounded', 502);
+export function inspectResumeQuality(content: string, candidates: ResumeQualityCandidate[]) {
+  const accepted = new Map<string, ResumeQualityAssessment>();
+  const issues = new Map<string, string>();
   let value: unknown;
-  try { value = JSON.parse(content); } catch { throw invalid(); }
+  try { value = JSON.parse(content); } catch { value = undefined; }
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 1
-    || !('assessments' in value) || !Array.isArray(value.assessments) || value.assessments.length !== candidates.length) throw invalid();
-  const expected = new Map(candidates.map(candidate => [candidate.unitId, candidate]));
-  const assessments = new Map<string, ResumeQualityAssessment>();
+    || !('assessments' in value) || !Array.isArray(value.assessments)) {
+    for (const candidate of candidates) issues.set(candidate.unitId, 'QUALITY_INVALID_RESPONSE');
+    return { accepted, issues, complete: false };
+  }
+  const byId = new Map<string, unknown[]>();
   for (const item of value.assessments) {
+    if (!item || typeof item !== 'object' || typeof item.unitId !== 'string') continue;
+    const entries = byId.get(item.unitId) ?? [];
+    entries.push(item);
+    byId.set(item.unitId, entries);
+  }
+  for (const candidate of candidates) {
+    const { unitId } = candidate;
+    const entries = byId.get(unitId) ?? [];
+    if (entries.length !== 1) {
+      issues.set(unitId, entries.length ? 'QUALITY_DUPLICATE_ASSESSMENT' : 'QUALITY_MISSING_ASSESSMENT');
+      continue;
+    }
+    const item = entries[0] as ResumeQualityAssessment;
     if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).length !== 5
       || !['unitId', 'verdict', 'reason', 'beforeEvidence', 'afterEvidence'].every(key => Object.hasOwn(item, key))
       || !['SUBSTANTIVE', 'MINOR', 'UNMET'].includes(item.verdict)
-      || !['reason', 'beforeEvidence'].every(key => typeof item[key] === 'string' && item[key].trim() && item[key].length <= 4000)
-      || typeof item.afterEvidence !== 'string' || item.afterEvidence.length > 4000) throw invalid();
-    const candidate = expected.get(item.unitId);
-    if (!candidate || assessments.has(item.unitId) || !candidate.before.includes(item.beforeEvidence)
-      || (candidate.removal ? item.afterEvidence !== '' : !item.afterEvidence.trim() || !candidate.after.includes(item.afterEvidence))) throw invalid();
+      || ![item.reason, item.beforeEvidence].every(text => typeof text === 'string' && text.trim() && text.length <= 4000)
+      || typeof item.afterEvidence !== 'string' || item.afterEvidence.length > 4000) {
+      issues.set(unitId, 'QUALITY_INVALID_ASSESSMENT');
+      continue;
+    }
+    if (!candidate.before.includes(item.beforeEvidence)
+      || (candidate.removal ? item.afterEvidence !== '' : !item.afterEvidence.trim() || !candidate.after.includes(item.afterEvidence))) {
+      issues.set(unitId, 'QUALITY_EVIDENCE_MISMATCH');
+      continue;
+    }
     const verdict = candidate.removal && item.verdict === 'MINOR' ? 'UNMET'
       : !candidate.removal && item.verdict === 'SUBSTANTIVE' && isSmallTextEdit(candidate.before, candidate.after) ? 'MINOR' : item.verdict;
-    assessments.set(item.unitId, { ...item, verdict });
+    accepted.set(unitId, { ...item, verdict });
   }
-  return assessments;
+  return { accepted, issues, complete: !issues.size && value.assessments.length === candidates.length };
+}
+
+export function parseResumeQuality(content: string, candidates: ResumeQualityCandidate[]): Map<string, ResumeQualityAssessment> {
+  const { accepted, complete } = inspectResumeQuality(content, candidates);
+  if (!complete) throw new SceneExecutionError('RESUME_QUALITY_INVALID', 'resume quality assessment is incomplete or ungrounded', 502);
+  return accepted;
 }

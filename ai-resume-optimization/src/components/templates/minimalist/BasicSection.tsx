@@ -42,7 +42,7 @@ const BasicSection: React.FC<Props> = ({ basic, globalSettings }) => {
         )}
         <div style={{ textAlign: isCenter ? 'center' : isRight ? 'right' : 'left' }}>
           {basic.name && (
-            <div style={{ fontWeight: 700, fontSize: 28, lineHeight: 1.2, color: '#111' }}>{basic.name}</div>
+            <div style={{ fontWeight: 700, fontSize: globalSettings?.nameSize ?? 28, lineHeight: 1.2, color: '#111' }}>{basic.name}</div>
           )}
           {basic.title && (
             <div style={{ fontSize: subheaderSize, color: '#555', marginTop: 4 }}>{basic.title}</div>

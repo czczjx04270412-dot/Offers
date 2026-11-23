@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from deepinterview_agent.api import score as score_api
 from deepinterview_agent.app import create_app
 from deepinterview_agent.core.deps import build_deps
-from deepinterview_agent.post.report import draft_question_reviews
+from deepinterview_agent.post.report import draft_question_reviews, generate_report
 from deepinterview_agent.shared_models import InterviewContext, PrepRequest, ScoreCard
 
 FIXTURE = Path(__file__).resolve().parents[2] / "web/test/fixtures/interview-review.json"
@@ -106,6 +106,86 @@ def test_enrichment_preserves_scores_and_is_idempotent(monkeypatch):
         assert len(upgraded["question_reviews"]) == 2
         assert all(item["audit_version"] == 1 for item in upgraded["question_reviews"])
         assert len(calls) == 4
+
+
+def test_repairs_legacy_partial_report_without_regenerating_reviewed_answers(monkeypatch):
+    sid, deps, data, original = prepare(monkeypatch)
+    context = InterviewContext.model_validate(data["context"])
+    contextual_score = original.competency_scores[0]
+    for question in context.plan.questions:
+        if question.id == "q3":
+            question.target_competency = "数据分析"
+    asyncio.run(deps.repo.save_context(sid, context))
+    reviewed = ScoreCard.model_validate(data["scorecard"]).question_reviews
+    original.question_reviews = [
+        reviewed[0].model_copy(update={"question_id": qid, "audit_version": 1})
+        for qid in ("q1", "q3")
+    ]
+    original.summary = "Partial scorecard: detailed report generation was temporarily unavailable."
+    original.strengths = []
+    original.weaknesses = []
+    original.next_steps = ["Re-run scoring to generate the full written report."]
+    asyncio.run(deps.repo.save_scorecard(sid, original))
+    calls = []
+
+    class Model:
+        async def complete_json(self, *, system, user, schema):
+            calls.append(schema.__name__)
+            if schema.__name__ == "CompetencyScore":
+                if calls.count("CompetencyScore") == 1:
+                    return schema.model_validate({"properties": schema.model_json_schema()})
+                assert "Do not output the schema itself" in system
+                return contextual_score.model_copy(update={"score": 4.0})
+            assert schema.__name__ == "_ReportNarrative"
+            assert "数据分析" in user
+            weakness = {"observation": "指标口径未说明"} if calls.count("_ReportNarrative") == 1 else "明确指标口径"
+            return schema.model_validate({
+                "summary": "可以用留存率验证渠道差异。",
+                "strengths": ["提出比较留存率"],
+                "weaknesses": [weakness],
+                "next_steps": ["定义日活口径后练习回答"],
+            })
+
+    monkeypatch.setattr(deps, "llm", Model())
+    with TestClient(create_app()) as client:
+        first = client.post("/api/review", json={"session_id": sid})
+        assert first.status_code == 200
+        repaired = ScoreCard.model_validate(first.json()["scorecard"])
+        assert repaired.competency_scores == [
+            *original.competency_scores,
+            contextual_score.model_copy(update={"competency": "数据分析", "score": 4.0, "level": "strong"}),
+        ]
+        assert repaired.strengths == ["提出比较留存率"]
+        assert repaired.weaknesses == ["明确指标口径"]
+        assert repaired.next_steps == ["定义日活口径后练习回答"]
+        assert repaired.language_report == original.language_report
+        assert repaired.question_reviews == original.question_reviews
+        assert repaired.model_answers == original.model_answers
+        assert client.post("/api/review", json={"session_id": sid}).json() == first.json()
+    assert calls == ["CompetencyScore", "CompetencyScore", "_ReportNarrative", "_ReportNarrative"]
+
+
+def test_failed_summary_does_not_erase_successful_question_reviews(monkeypatch):
+    sid, deps, data, original = prepare(monkeypatch)
+    context = asyncio.run(deps.repo.load_context(sid))
+    review = data["scorecard"]["question_reviews"][0]
+
+    class Model:
+        async def complete_json(self, *, schema, **kwargs):
+            if schema.__name__ == "_ReportNarrative":
+                raise RuntimeError("synthetic provider failure")
+            if schema.__name__ == "_ReviewAudit":
+                return approve_audit(schema)
+            return schema.model_validate({
+                **{key: value for key, value in review.items() if key not in {"question_id", "audit_version"}},
+                "answer": "说明留存计算口径。",
+            })
+
+    monkeypatch.setattr(deps, "llm", Model())
+    card = asyncio.run(generate_report(context, original.competency_scores, original.language_report, deps))
+    assert card.summary.startswith("Partial scorecard:")
+    assert {review.question_id for review in card.question_reviews} == {"q1", "q3"}
+    assert len(card.model_answers) == 2
 
 
 def test_partial_generation_retries_only_missing_question(monkeypatch):

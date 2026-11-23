@@ -88,12 +88,13 @@ export default function JobBatchAction({
       if (result.status === 'greeting_ready') {
         setGreetings(result.batch)
         setMessage('')
-      } else
-        setMessage(
-          result.status === 'blocked'
-            ? result.message
-            : '任务已创建，可在工作台查看进度。',
-        )
+        return
+      }
+      setMessage(
+        result.status === 'blocked'
+          ? result.message
+          : '任务已创建，可在工作台查看进度。',
+      )
       if (result.status !== 'blocked') onCancel()
     } catch {
       setMessage('暂时无法发起操作，请稍后重试。')
@@ -198,6 +199,7 @@ export default function JobBatchAction({
           <GreetingBatchPanel
             key={greetings.targets[0].operationId}
             batch={greetings}
+            onSendStart={onCancel}
             onClose={() => setGreetings(null)}
           />
         )}

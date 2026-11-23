@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import type { CareerTask, CareerTaskSummary } from './career-types'
 import { normalizeCareerTask } from './careerCompatibility'
 import type { InterviewHandoff } from './interviewLearning'
+import type { InterviewCoachState } from './interviewCoach'
 import { interviewSteps, interviewStepOpening } from './interviewGuide'
 
 export type Workspace = Record<string, any>
@@ -50,6 +51,7 @@ export class LearningStorage {
     addColumn('interview_learning', 'step_index', 'INTEGER NOT NULL DEFAULT 0')
     addColumn('interview_learning', 'step_start', 'INTEGER')
     addColumn('interview_learning', 'step_feedback', 'INTEGER')
+    addColumn('interview_learning', 'coach_state', 'TEXT')
     addColumn('messages', 'career_message_id', 'TEXT')
     addColumn('messages', 'partial', 'INTEGER NOT NULL DEFAULT 0')
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS messages_career_id ON messages(session_id,career_message_id) WHERE career_message_id IS NOT NULL')
@@ -121,7 +123,7 @@ export class LearningStorage {
       if (existing) {
         if (existing.report_revision !== revision) {
           ensureIdle(existing.uuid)
-          this.db.prepare('UPDATE interview_learning SET report_revision=?, snapshot=? WHERE session_id=?')
+          this.db.prepare('UPDATE interview_learning SET report_revision=?, snapshot=?, coach_state=NULL WHERE session_id=?')
             .run(revision, JSON.stringify(snapshot), existing.id)
           this.writeInterviewStep(existing.id, 0, opening)
         }
@@ -141,9 +143,9 @@ export class LearningStorage {
       return { sessionUuid: session.uuid, reused: false }
     } catch (error) { this.db.exec('ROLLBACK'); throw error }
   }
-  interviewLearning(owner: string, uuid: string): { snapshot: InterviewHandoff; skillId: string; stepIndex: number; startId: number; feedbackId: number | null } | undefined {
-    const row = this.db.prepare(`SELECT s.id,l.snapshot,l.skill_id,l.step_index,l.step_start,l.step_feedback FROM interview_learning l JOIN sessions s ON s.id=l.session_id
-      WHERE l.owner=? AND s.owner=? AND s.uuid=?`).get(owner, owner, uuid) as { id: number; snapshot: string; skill_id: string; step_index: number; step_start: number | null; step_feedback: number | null } | undefined
+  interviewLearning(owner: string, uuid: string): { snapshot: InterviewHandoff; skillId: string; stepIndex: number; startId: number; feedbackId: number | null; coach?: InterviewCoachState } | undefined {
+    const row = this.db.prepare(`SELECT s.id,l.snapshot,l.skill_id,l.step_index,l.step_start,l.step_feedback,l.coach_state FROM interview_learning l JOIN sessions s ON s.id=l.session_id
+      WHERE l.owner=? AND s.owner=? AND s.uuid=?`).get(owner, owner, uuid) as { id: number; snapshot: string; skill_id: string; step_index: number; step_start: number | null; step_feedback: number | null; coach_state: string | null } | undefined
     if (!row) return undefined
     const snapshot = JSON.parse(row.snapshot) as InterviewHandoff
     // Old chats acquire a guided starting point without losing any conversation.
@@ -160,7 +162,22 @@ export class LearningStorage {
       } catch (error) { this.db.exec('ROLLBACK'); throw error }
       return this.interviewLearning(owner, uuid)
     }
-    return { snapshot, skillId: row.skill_id, stepIndex: row.step_index, startId: row.step_start, feedbackId: row.step_feedback }
+    const coach = row.coach_state ? JSON.parse(row.coach_state) as InterviewCoachState : undefined
+    return { snapshot, skillId: row.skill_id, stepIndex: row.step_index, startId: row.step_start, feedbackId: row.step_feedback, coach }
+  }
+  startInterviewCoach(session: Session, revision: string, coach: InterviewCoachState, opening: string) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = this.db.prepare('UPDATE interview_learning SET coach_state=? WHERE session_id=? AND report_revision=? AND coach_state IS NULL')
+        .run(JSON.stringify(coach), session.id, revision)
+      if (result.changes) {
+        const history = this.messages(session.id)
+        const openingId = history.length === 1 && history[0].role === 'ai' ? history[0].id : undefined
+        this.writeInterviewStep(session.id, 0, opening, openingId)
+      }
+      this.db.exec('COMMIT')
+      return Boolean(result.changes)
+    } catch (error) { this.db.exec('ROLLBACK'); throw error }
   }
   private writeInterviewStep(sessionId: number, index: number, opening: string, greetingId?: number) {
     const now = new Date().toISOString()
@@ -169,12 +186,15 @@ export class LearningStorage {
     this.db.prepare('UPDATE interview_learning SET step_index=?,step_start=?,step_feedback=NULL WHERE session_id=?').run(index, id, sessionId)
     this.db.prepare('UPDATE sessions SET updated_at=? WHERE id=?').run(now, sessionId)
   }
-  advanceInterview(session: Session, index: number, opening: string, startId: number, feedbackId: number) {
+  advanceInterview(session: Session, index: number, opening: string, startId: number, feedbackId: number, coach?: InterviewCoachState) {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const ready = this.db.prepare(`SELECT 1 FROM interview_learning WHERE session_id=? AND step_index=? AND step_start=? AND step_feedback=?
         AND step_feedback=(SELECT MAX(id) FROM messages WHERE session_id=?)`).get(session.id, index - 1, startId, feedbackId, session.id)
-      if (ready) this.writeInterviewStep(session.id, index, opening)
+      if (ready) {
+        this.writeInterviewStep(session.id, index, opening)
+        if (coach) this.db.prepare('UPDATE interview_learning SET coach_state=? WHERE session_id=?').run(JSON.stringify(coach), session.id)
+      }
       this.db.exec('COMMIT')
       return Boolean(ready)
     } catch (error) { this.db.exec('ROLLBACK'); throw error }
@@ -219,14 +239,18 @@ export class LearningStorage {
     this.db.prepare('UPDATE sessions SET updated_at=? WHERE id=?').run(task.updatedAt, sessionId)
   }
   messages(id: number) { return this.db.prepare('SELECT * FROM messages WHERE session_id=? ORDER BY id').all(id) as ChatMessage[] }
-  addMessage(session: Session, role: 'user' | 'ai', content: string, mode = 0, guideStartId?: number) {
+  addMessage(session: Session, role: 'user' | 'ai', content: string, mode = 0, guideStartId?: number, coach?: InterviewCoachState,
+    coachAdvance?: { index: number; opening: string }) {
     const now = new Date().toISOString()
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const result = this.db.prepare('INSERT INTO messages(session_id,role,content,thinking_mode,created_at) VALUES (?,?,?,?,?)').run(session.id, role, content, mode, now)
-      if (guideStartId !== undefined) this.db.prepare('UPDATE interview_learning SET step_feedback=? WHERE session_id=? AND step_start=?')
+      if (coach) this.db.prepare('UPDATE interview_learning SET coach_state=?, step_feedback=? WHERE session_id=?')
+        .run(JSON.stringify(coach), guideStartId === undefined ? null : result.lastInsertRowid, session.id)
+      else if (guideStartId !== undefined) this.db.prepare('UPDATE interview_learning SET step_feedback=? WHERE session_id=? AND step_start=?')
         .run(result.lastInsertRowid, session.id, guideStartId)
-      this.db.prepare('UPDATE sessions SET updated_at=? WHERE id=?').run(now, session.id)
+      if (coachAdvance) this.writeInterviewStep(session.id, coachAdvance.index, coachAdvance.opening)
+      else this.db.prepare('UPDATE sessions SET updated_at=? WHERE id=?').run(now, session.id)
       this.db.exec('COMMIT')
       return Number(result.lastInsertRowid)
     } catch (error) { this.db.exec('ROLLBACK'); throw error }

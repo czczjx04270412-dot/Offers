@@ -40,7 +40,7 @@ export async function sendBossGreeting(input) {
   const result = (state, message) => ({ state, message, stage });
   const jobPath = `/job_detail/${input.jobId}.html`;
   const chatPage = location.pathname === '/web/geek/chat' || location.pathname === '/web/geek/chat/';
-  const navigationGuard = Symbol.for('knowvia.greeting.restoreNavigation');
+  const operationKey = Symbol.for('knowvia.greeting.opened-conversation');
   const visible = (node) =>
     node &&
     node.getBoundingClientRect().width > 0 &&
@@ -49,10 +49,15 @@ export async function sendBossGreeting(input) {
   function activeConversation() {
     const panels = [...document.querySelectorAll('.chat-conversation')].filter(visible);
     if (panels.length !== 1) return null;
-    const links = [...panels[0].querySelectorAll('header a[href], .chat-header a[href], .chat-job-info a[href], .chat-job a[href]')]
-      .filter(link => visible(link) && !link.closest('.message, .message-list, .chat-record, .message-item, [contenteditable=true]'))
-      .map(link => new URL(link.href)).filter(url => url.pathname.startsWith('/job_detail/'));
-    return links.length && links.every(url => url.origin === location.origin && url.pathname === jobPath) ? panels[0] : null;
+    const panel = panels[0];
+    const isHeader = node => visible(node) && !node.closest('.message, .message-list, .chat-record, .message-item, [contenteditable=true]');
+    const links = [...panel.querySelectorAll('header a[href], .chat-header a[href], .chat-job-info a[href], .chat-job a[href]')]
+      .filter(isHeader).map(link => new URL(link.href)).filter(url => url.pathname.startsWith('/job_detail/'));
+    const jobCards = [panel, ...panel.querySelectorAll('header, .chat-header, .chat-job-info, .chat-job')].filter(isHeader);
+    const ids = jobCards.map(node => node.getAttribute('data-encrypt-job-id')).filter(Boolean);
+    const matches = links.every(url => url.origin === location.origin && url.pathname === jobPath)
+      && ids.every(id => id === input.jobId);
+    return (links.length || ids.length) && matches ? panel : null;
   }
   const current = () => location.origin === 'https://www.zhipin.com'
     && String(globalThis._PAGE?.userId || globalThis._PAGE?.uid || '') === input.accountId
@@ -95,17 +100,24 @@ export async function sendBossGreeting(input) {
       });
     });
   try {
+    if (input.phase === 'contact-status') {
+      const continued = await waitFor(() => {
+        if (location.pathname !== jobPath || !current()) return false;
+        const actions = [...document.querySelectorAll('a, button, [role="button"]')].filter(visible);
+        return actions.filter(node => node.textContent.trim() === '继续沟通').length === 1;
+      }, 2500);
+      return { contacted: Boolean(continued && location.pathname === jobPath && current()) };
+    }
     if (input.phase === 'probe') {
       if (input.verifyOpener) {
         try {
-          if (window.opener?.location.origin !== location.origin || window.opener.location.pathname !== jobPath)
-            return { state: 'waiting', diagnostic: 'conversation_unconfirmed' };
-        } catch { return { state: 'waiting', diagnostic: 'conversation_unconfirmed' }; }
+          if (window.opener?.location.origin !== location.origin || window.opener.location.pathname !== jobPath
+            || window.opener[operationKey] !== input.operationId) return { state: 'unbound' };
+        } catch { return { state: 'unbound' }; }
       }
       const text = document.body?.innerText || '';
       const state = /请完成(?:安全)?验证|访问过于频繁|您的环境存在异常/.test(text) ? 'verification'
         : current() && findEditor() ? 'ready' : 'waiting';
-      if (input.sameTab && state !== 'waiting') window[navigationGuard]?.();
       if (state === 'waiting') {
         if (String(globalThis._PAGE?.userId || globalThis._PAGE?.uid || '') !== input.accountId)
           return { state, diagnostic: 'account_unconfirmed' };
@@ -134,52 +146,7 @@ export async function sendBossGreeting(input) {
       if (!entry?.button || !current()) return result(input.resumeTemplate ? 'template_not_sent' : 'failed', '未找到唯一的岗位沟通入口。');
       if (dialogs().length) return result('failed', '岗位页面已有聊天弹窗，请核对后重新选择岗位。');
       contacted = true;
-      if (input.sameTab) {
-        // The site's click handler may open chat after an asynchronous response.
-        // Route BOSS navigation (including login or verification) through the
-        // dedicated document. No new browsing context is needed for a greeting.
-        window[navigationGuard]?.();
-        const open = window.open;
-        const destination = address => {
-          if (!address) return null;
-          try {
-            const url = new URL(String(address), location.href);
-            return url.origin === location.origin && url.protocol === 'https:' ? url : null;
-          } catch { return null; }
-        };
-        const openChat = function (address) {
-          const target = destination(address);
-          if (target) {
-            location.assign(target.href);
-            return window;
-          }
-          return null;
-        };
-        const keepChatLink = event => {
-          const link = event.target?.closest?.('a[target]');
-          if (link) link.target = '_self';
-        };
-        window.open = openChat;
-        document.addEventListener('click', keepChatLink, true);
-        const restore = () => {
-          if (window.open === openChat) window.open = open;
-          document.removeEventListener('click', keepChatLink, true);
-          window.removeEventListener('pagehide', restore);
-          clearTimeout(timer);
-          if (window[navigationGuard] === restore) delete window[navigationGuard];
-        };
-        const timer = setTimeout(restore, 60000);
-        window[navigationGuard] = restore;
-        window.addEventListener('pagehide', restore, { once: true });
-        const button = entry.button;
-        const target = button.getAttribute('target');
-        if (target) button.setAttribute('target', '_self');
-        try { button.click(); }
-        finally {
-          if (target) button.setAttribute('target', target);
-        }
-        return { state: 'opened' };
-      }
+      window[operationKey] = input.operationId;
       entry.button.click();
       return { state: 'opened' };
     }
@@ -296,10 +263,11 @@ export async function sendBossGreeting(input) {
 export function createGreetingSender(browser) {
   const KEY = 'knowvia-greeting-receipts';
   const reviewKey = tabId => 'knowvia-greeting-review:' + tabId;
-  const concurrency = 6;
+  const concurrency = 2;
   const pool = createGreetingTabs(browser, concurrency);
   const inFlight = new Set();
   let ownerTabId;
+  let verifyingContacts = false;
   let writes = Promise.resolve();
 
   function updateReceipt(record, replace) {
@@ -379,7 +347,7 @@ export function createGreetingSender(browser) {
   // A job can open a dialog, navigate its own document or open a child chat tab.
   // Only consider this operation's pages. The probe verifies the account and
   // the active job again before returning a document for template submission.
-  async function waitForEditor(tab, url, input, previousTabIds) {
+  async function waitForEditor(tab, url, input, previousTabIds, openedTabs) {
     const deadline = Date.now() + 60000;
     const chatPath = /^\/web\/geek\/chat\/?$/;
     let diagnostic = 'probe_unavailable';
@@ -388,12 +356,19 @@ export function createGreetingSender(browser) {
       if (!source) return { failure: pageFailure('closed') };
       const path = new URL(source.pendingUrl || source.url || 'about:blank');
       const state = destinationState(source, url.pathname);
-      if (state !== 'loading' && !(path.origin === url.origin && chatPath.test(path.pathname)))
+      // Include a blank child while the site is still setting its destination.
+      const children = (await browser.tabs.query({ windowId: tab.windowId })).filter(child => {
+        if (child.id === source.id || child.incognito !== tab.incognito || previousTabIds.has(child.id)) return false;
+        if (child.openerTabId === tab.id) { openedTabs.add(child.id); return true; }
+        // Some browsers report the Knowvia tab as the popup opener. In that
+        // case the chat document must prove it was opened by this job operation.
+        const childUrl = new URL(child.pendingUrl || child.url || 'about:blank');
+        return childUrl.origin === url.origin && chatPath.test(childUrl.pathname);
+      });
+      if (['login', 'verification'].includes(state) ||
+        (!children.length && state !== 'loading' && !(path.origin === url.origin && chatPath.test(path.pathname))))
         return { failure: pageFailure(state) };
-      const children = input.sameTab ? [] : await browser.tabs.query({ windowId: tab.windowId, url: url.origin + '/*' });
-      const candidates = [source, ...children.filter(child => child.id !== source.id && child.incognito === source.incognito
-        && (child.openerTabId === tab.id || (!previousTabIds.has(child.id)
-          && chatPath.test(new URL(child.pendingUrl || child.url || 'about:blank').pathname))))];
+      const candidates = [source, ...children];
       const ready = [];
       for (const candidate of candidates) {
         const address = new URL(candidate.pendingUrl || candidate.url || 'about:blank');
@@ -404,8 +379,9 @@ export function createGreetingSender(browser) {
         if (candidate.pendingUrl || !(chatPath.test(address.pathname) || (candidate.id === tab.id && address.pathname === url.pathname))) continue;
         const [probe] = await browser.scripting.executeScript({
           target: { tabId: candidate.id }, world: 'MAIN', injectImmediately: true,
-          func: sendBossGreeting, args: [{ ...input, phase: 'probe', verifyOpener: candidate.id !== tab.id && candidate.openerTabId !== tab.id }],
+          func: sendBossGreeting, args: [{ ...input, phase: 'probe', verifyOpener: candidate.id !== source.id && candidate.openerTabId !== tab.id }],
         }).catch(() => []);
+        if (candidate.id !== source.id && probe?.result?.state && probe.result.state !== 'unbound') openedTabs.add(candidate.id);
         if (probe?.result?.state === 'verification') return { failure: pageFailure('verification'), reviewTabId: candidate.id };
         if (probe?.result?.state === 'ready' && probe.documentId)
           ready.push({ tabId: candidate.id, documentIds: [probe.documentId] });
@@ -415,15 +391,25 @@ export function createGreetingSender(browser) {
       if (ready.length > 1) { diagnostic = 'multiple_chat_targets'; break; }
       await new Promise(resolve => setTimeout(resolve, 350));
     }
+    if (openedTabs.size && diagnostic === 'conversation_not_open') diagnostic = 'chat_tab_not_ready';
     const messages = {
       conversation_not_open: 'BOSS 没有打开该岗位的聊天会话。',
       account_unconfirmed: '未能确认聊天页的 BOSS 登录账号。',
       conversation_unconfirmed: '未能核对聊天会话对应的岗位。',
       input_unavailable: '聊天会话已打开，但没有识别到唯一可用的输入框。',
+      chat_tab_not_ready: 'BOSS 已打开新的标签页，但聊天会话未加载完成。',
       multiple_chat_targets: '找到多处可能的聊天会话，需要核对对应岗位。',
       probe_unavailable: '未能读取聊天页的状态。',
     };
     return { failure: { state: 'template_not_sent', stage: 'editor', diagnostic, message: messages[diagnostic] + '模板尚未发送。' } };
+  }
+
+  async function verifyContact(tab, jobId, accountId, documentId) {
+    const [probe] = await browser.scripting.executeScript({
+      target: { tabId: tab.id, documentIds: [documentId] }, world: 'MAIN', injectImmediately: true,
+      func: sendBossGreeting, args: [{ jobId, accountId, phase: 'contact-status' }],
+    }).catch(() => []);
+    return probe?.result?.contacted === true;
   }
 
   return {
@@ -442,10 +428,46 @@ export function createGreetingSender(browser) {
         }
       }
       const greetingJobIds = accountId ? receipts.filter(receipt => receipt.accountId === accountId
-        && (!receipt.owner || receipt.owner === owner) && receipt.state === 'sent').map(receipt => receipt.jobId) : [];
+        && (!receipt.owner || receipt.owner === owner)
+        && (receipt.state === 'sent' || receipt.state === 'already_contacted')).map(receipt => receipt.jobId) : [];
       return { accountId, jobIds: applied.accountId === accountId ? applied.jobIds : [], greetingJobIds };
     },
-    busy: () => inFlight.size > 0,
+    busy: () => inFlight.size > 0 || verifyingContacts,
+    async verifyContacts(sender, input) {
+      if (inFlight.size || verifyingContacts) throw new Error('请等招呼发送或核对结束。');
+      const owner = localUserScope(sender, input?.userId);
+      if (!Array.isArray(input?.jobs)) throw new Error('缺少待核对的岗位。');
+      const jobs = new Map(input.jobs.map(job => [job?.jobId, job?.jobUrl]));
+      const summary = { checked: 0, confirmed: [], remaining: 0, pause: '' };
+      verifyingContacts = true;
+      try {
+        const receipts = (await browser.storage.local.get(KEY))[KEY] || [];
+        const pending = receipts.filter(record => record.state === 'unknown'
+          && (!record.owner || record.owner === owner) && jobs.has(record.jobId));
+        summary.remaining = pending.length;
+        for (const record of pending) {
+          let url;
+          try { url = jobDestination({ url: jobs.get(record.jobId) }); } catch { continue; }
+          if (url.pathname !== `/job_detail/${record.jobId}.html`) continue;
+          const tab = await browser.tabs.create({ url: url.href, active: false, openerTabId: sender.tab.id, windowId: sender.tab.windowId });
+          try {
+            const { accountId, documentId, failure } = await waitForJob(tab, url, false);
+            if (failure?.pause) { summary.pause = failure.message; break; }
+            summary.checked++;
+            if (accountId !== record.accountId || !documentId || !await verifyContact(tab, record.jobId, accountId, documentId)) continue;
+            await updateReceipt({ ...record, owner, state: 'already_contacted', stage: 'contact_verified', updatedAt: new Date().toISOString() }, true);
+            summary.confirmed.push(record.jobId);
+            summary.remaining--;
+          } finally {
+            // This tab was created by a read-only check. Keep a focused page for the user.
+            const current = await browser.tabs.get(tab.id).catch(() => null);
+            if (!summary.pause && current && !current.active && !current.pinned && current.openerTabId === sender.tab.id)
+              await browser.tabs.remove(tab.id).catch(() => {});
+          }
+        }
+        return summary;
+      } finally { verifyingContacts = false; }
+    },
     forget: tabId => Promise.all([browser.storage.session.remove(reviewKey(tabId)), pool.forget(tabId)]),
     finish: (sender, input) => {
       if (!/^[a-f0-9-]{36}$/i.test(input?.batchId || '')) throw new Error('无效的招呼批次。');
@@ -473,15 +495,26 @@ export function createGreetingSender(browser) {
         return { state: 'failed', message: '岗位身份不一致，请重新选择。' };
       if (inFlight.has(jobId))
         return { state: 'unknown', message: '该岗位已有发送任务，请核对本次回执。' };
-      if (inFlight.size >= concurrency || (inFlight.size && ownerTabId !== sender.tab.id))
+      if (verifyingContacts || inFlight.size >= concurrency || (inFlight.size && ownerTabId !== sender.tab.id))
         return { state: 'queued' };
 
       const owner = input.userId === undefined ? undefined : localUserScope(sender, input.userId);
       ownerTabId = sender.tab.id;
       inFlight.add(jobId);
       const pooled = typeof input.batchId === 'string' && /^[a-f0-9-]{36}$/i.test(input.batchId);
-      let tab, leasedTabId, reserved = false, created = false, keepForReview = false;
+      let tab, leasedTabId, reviewId, reserved = false, created = false, keepForReview = false;
+      const openedTabs = new Set();
       try {
+        const retrying = input.retryUnsent === true;
+        let retryAccount;
+        if (retrying) {
+          const receipts = (await browser.storage.local.get(KEY))[KEY] || [];
+          const priorAttempt = pooled && owner && receipts.find(item => item.owner === owner
+            && item.jobId === jobId && item.operationId === input.operationId);
+          if (priorAttempt?.state !== 'template_not_sent')
+            return { state: 'unknown', message: '未能确认上次模板未发送，请在 BOSS 核对聊天记录。' };
+          retryAccount = priorAttempt.accountId;
+        }
         let resuming = input.reviewTabId !== undefined;
         if (resuming && Number.isInteger(input.reviewTabId) && !await browser.tabs.get(input.reviewTabId).catch(() => null)) {
           const receipts = (await browser.storage.local.get(KEY))[KEY] || [];
@@ -500,6 +533,7 @@ export function createGreetingSender(browser) {
           created = true;
         }
         if (!tab) return pageFailure('closed');
+        reviewId = tab.id;
         const { accountId, documentId, failure } = await waitForJob(tab, url, resuming);
         if (failure) {
           if (failure.state === 'needs_review') {
@@ -512,7 +546,7 @@ export function createGreetingSender(browser) {
           if (created) await closeOwnedJob(tab, url);
           return failure;
         }
-        const reviewAccounts = prior?.accounts || tab.reviewAccounts;
+        const reviewAccounts = retrying ? [retryAccount] : prior?.accounts || tab.reviewAccounts;
         if (reviewAccounts && !reviewAccounts.includes(accountId)) {
           if (created) await closeOwnedJob(tab, url);
           return { state: 'failed', message: '当前 BOSS 账号与未发送记录不一致，请核对账号。' };
@@ -520,9 +554,15 @@ export function createGreetingSender(browser) {
         const record = { accountId, owner, jobId, operationId: input.operationId, state: 'template_not_sent', stage: 'opening', updatedAt: new Date().toISOString() };
         const previous = await updateReceipt(record, false);
         const resumeTemplate = previous?.state === 'template_not_sent'
-          && (Boolean(reviewAccounts) || (resuming && previous.operationId === input.operationId));
+          && (retrying ? previous.owner === owner && previous.operationId === input.operationId
+            : Boolean(reviewAccounts) || (resuming && previous.operationId === input.operationId));
         if (resumeTemplate) await updateReceipt(record, true);
         else if (previous) {
+          if (previous.state === 'unknown' && await verifyContact(tab, jobId, accountId, documentId)) {
+            await updateReceipt({ ...record, state: 'already_contacted', stage: 'contact_verified' }, true);
+            if (created) await closeOwnedJob(tab, url);
+            return { state: 'already_contacted', message: 'BOSS 已确认该岗位有过沟通，已跳过重复招呼。' };
+          }
           if (created) await closeOwnedJob(tab, url);
           if (previous.state === 'template_not_sent')
             return { state: 'template_not_sent', message: '该岗位先前已打开沟通，你的模板尚未发送。请核对聊天记录后补发。' };
@@ -530,9 +570,8 @@ export function createGreetingSender(browser) {
             ? { state: 'already_contacted', message: '该岗位已有招呼记录，已跳过重复发送。' }
             : { state: 'unknown', message: '该岗位上次结果待确认，请在 BOSS 核对，避免重复发送。' };
         }
-        const identity = { jobId, accountId, resumeTemplate, sameTab: pooled };
-        let reviewId = tab.id;
-        const previousTabIds = pooled ? new Set() : new Set((await browser.tabs.query({ windowId: tab.windowId })).map(item => item.id));
+        const identity = { jobId, accountId, resumeTemplate, operationId: input.operationId };
+        const previousTabIds = new Set((await browser.tabs.query({ windowId: tab.windowId })).map(item => item.id));
         // Opening may replace the document before executeScript returns. No template
         // can be submitted by this phase, so it is safe to look for the resulting UI.
         let response = (await browser.scripting.executeScript({
@@ -540,7 +579,7 @@ export function createGreetingSender(browser) {
           func: sendBossGreeting, args: [{ ...identity, phase: 'open' }],
         }).catch(() => []))[0]?.result;
         if (!response || response.state === 'opened') {
-          const editor = await waitForEditor(tab, url, identity, previousTabIds);
+          const editor = await waitForEditor(tab, url, identity, previousTabIds, openedTabs);
           reviewId = editor.reviewTabId ?? editor.target?.tabId ?? tab.id;
           response = editor.failure;
           if (editor.target) {
@@ -581,7 +620,16 @@ export function createGreetingSender(browser) {
         if (tab && created) await closeOwnedJob(tab, url);
         return { state: 'failed', message: '未能打开或核对 BOSS 岗位，尚未发送招呼。' };
       } finally {
-        try { if (leasedTabId !== undefined) await pool.release(leasedTabId, keepForReview); }
+        try {
+          for (const id of openedTabs) {
+            if (keepForReview && id === reviewId) continue;
+            const child = await browser.tabs.get(id).catch(() => null);
+            if (!child || child.openerTabId !== tab.id || child.windowId !== tab.windowId || child.active || child.pinned || child.pendingUrl) continue;
+            if (child.url === 'about:blank' || /^https:\/\/www\.zhipin\.com\/web\/geek\/chat(?:[/?#]|$)/.test(child.url || ''))
+              await browser.tabs.remove(id).catch(() => {});
+          }
+          if (leasedTabId !== undefined) await pool.release(leasedTabId, keepForReview && reviewId === leasedTabId);
+        }
         finally {
           inFlight.delete(jobId);
           if (!inFlight.size) ownerTabId = undefined;

@@ -1,3 +1,4 @@
+import type { ResumeLayout } from '@resume/lib/resume-layout.mjs'
 import type { ResumeData } from '@resume/types/resume'
 import { createResumeSnapshot, resumeSnapshotHash, targetKey, type ResumeChangeTarget } from '@resume/api/resume-ai-document'
 
@@ -27,7 +28,7 @@ export interface ResumeReviewSummary {
 }
 
 export function contentFingerprint(resume: ResumeData): string {
-  return JSON.stringify([resume.id, resume.basic, resume.education, resume.experience, resume.projects, resume.skillContent, resume.selfEvaluationContent, resume.customData])
+  return JSON.stringify([resume.id, resume.templateId, resume.globalSettings, resume.menuSections, resume.basic, resume.education, resume.experience, resume.projects, resume.skillContent, resume.selfEvaluationContent, resume.customData])
 }
 
 export function changedContent(resume: ResumeData, changes: ResumeChange[], undo = false): ResumeData {
@@ -103,7 +104,7 @@ function gatewayResult(value: Record<string, unknown>, resume: ResumeData, hash:
   return validateResult({ changes, questions, factGaps: result.factGaps }, resume)
 }
 
-export async function optimizeResume(resume: ResumeData, jobDescription: string, signal: AbortSignal): Promise<OptimizationResult> {
+export async function optimizeResume(resume: ResumeData, jobDescription: string, signal: AbortSignal, layout?: ResumeLayout): Promise<OptimizationResult> {
   const endpoint = import.meta.env.VITE_RESUME_OPTIMIZATION_ENDPOINT?.trim()
   if (!endpoint) throw new Error('AI 优化服务尚未接入。你可以先选择模板并调整简历，接入后即可按岗位优化。')
   const url = new URL(endpoint, window.location.origin)
@@ -116,7 +117,7 @@ export async function optimizeResume(resume: ResumeData, jobDescription: string,
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ requestId, resumeId: resume.id,
-      resume: { ...resume, basic: { ...resume.basic, photo: '' }, sourceText: undefined }, jobDescription,
+      resume: { ...resume, basic: { ...resume.basic, photo: '' }, sourceText: undefined }, jobDescription, layout,
       additionalFacts: { customFields: resume.basic.customFields,
         education: resume.education.map(item => ({ school: item.school, courses: item.courses || '', gpa: item.gpa || '' })),
         projectLinks: resume.projects.filter(item => item.link).map(item => ({ name: item.name, link: item.link })),

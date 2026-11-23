@@ -40,6 +40,27 @@
   background: var(--bg-secondary);
 }
 
+.pdfPreview {
+  max-height: min(68vh, 860px);
+  overflow: auto;
+  padding: 12px;
+  background: var(--bg-secondary);
+  text-align: center;
+}
+
+.pdfPage {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto 12px;
+  background: white;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 12%);
+}
+
+.pdfPage[hidden] {
+  display: none;
+}
+
 .preview {
   flex: 1;
   min-width: 0;

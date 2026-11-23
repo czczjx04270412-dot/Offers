@@ -252,6 +252,8 @@ def report_summary_prompts(
         "role and a concrete way to improve. Each next step must describe an exercise "
         "and how the candidate can check their result, ordered by role relevance. "
         "Do not infer inability from an unanswered or unasked question. "
+        "Return strengths, weaknesses and next_steps as arrays of plain strings. "
+        "Combine the observation and advice for each item into one string. "
         "Respond ONLY with the requested schema."
     )
     user = (

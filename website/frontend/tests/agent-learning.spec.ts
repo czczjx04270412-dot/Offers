@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { createRequire } from 'node:module'
 import { once } from 'node:events'
 import type { Server } from 'node:http'
+import type { InvokeInterviewCoach } from '../../../agent-learning/server/interviewCoachModel'
 
 const require = createRequire(import.meta.url)
 const { createLearningApp } = require('../../../agent-learning/server/dist/app.js')
@@ -21,6 +22,26 @@ test.beforeAll(async () => {
       ...interviewExample, source: interviewSource, selected_task_id: null,
     }),
     defaultModel: { provider: 'Deepseek', apiKey: 'synthetic-e2e-key' },
+    invokeInterviewCoach: (async ({ phase, context, onContent }) => {
+      const baseline = { consistency: 2, logic: 1, expression: 1, relevance: 1 }
+      if (phase === 'diagnosis') {
+        await new Promise(resolve => setTimeout(resolve, 600))
+        return { issues: [
+          { dimension: 'logic', label: '明确活跃定义', questionId: 'q1', conflict: false, baseline,
+            observation: '日活是指标，先解释什么行为算一次活跃。', question: '什么行为算一次有效活跃？',
+            hint: '可以回想用户每天实际完成了什么。', criterion: '说明行为和周期。', anchors: [{ index: 1, quote: '我主要看日活。' }] },
+          { dimension: 'relevance', label: '统一渠道比较条件', questionId: 'q3', conflict: false, baseline,
+            observation: '比较留存，需要让各渠道的观察周期相同。', question: '你会选哪个周期比较渠道留存？',
+            hint: '试试按用户首次进入后的天数来比较。', criterion: '说明对各渠道应用同一周期。', anchors: [{ index: 5, quote: '我会比较不同渠道的留存。' }] },
+        ] }
+      }
+      onContent?.('你已经说清了')
+      onContent?.('衡量标准。')
+      return context.stage === 'drill' && !String(context.answer).includes('所有渠道都使用同一观察周期')
+        ? { action: 'rehearse', reflection: '你已经说清了衡量标准。' }
+        : { action: 'ready', reflection: '你已经说清了衡量标准。',
+          rating: { grades: { ...baseline, logic: 2, expression: 2, relevance: 2 }, quote: String(context.answer).slice(0, 10) } }
+    }) satisfies InvokeInterviewCoach,
     invoke: async ({ res }: { res: import('node:http').ServerResponse }) => {
       res.setHeader('Content-Type', 'text/event-stream')
       res.write('data: {"content":"Agent 使用工具完成任务。"}\n\n')
@@ -48,7 +69,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('面试复盘先讲再练，横杠随确认推进并在刷新后保留', async ({ page }, testInfo) => {
+test('面试复盘先诊断再练，完整重答后更新分数和横杠', async ({ page }, testInfo) => {
   await page.goto('/agent-learning/chat')
   const path = await page.evaluate(async source => {
     await fetch('/api/agent/session')
@@ -58,17 +79,20 @@ test('面试复盘先讲再练，横杠随确认推进并在刷新后保留', as
     return (await response.json()).data.path
   }, interviewSource)
   await page.goto(path)
+  await expect(page.getByText('正在核对整场问答，找出优先练习的问题…')).toBeVisible()
   const rail = page.getByRole('complementary', { name: '面试复盘学习进度' })
+  const meter = page.getByRole('meter', { name: '面试复盘练习分' })
+  await expect(meter).toHaveAttribute('aria-valuenow', '63')
   await expect(rail).toContainText('0/2')
-  await expect(page.getByText(/我们先练习「产品指标设计」/)).toBeVisible()
+  await expect(page.getByText('什么行为算一次有效活跃？', { exact: true })).toBeVisible()
   const marks = rail.getByRole('button')
   await marks.first().hover()
-  await expect(page.getByRole('tooltip')).toContainText('产品指标设计 · 拆解')
+  await expect(page.getByRole('tooltip')).toContainText('明确活跃定义')
   await marks.first().blur()
   const editor = page.getByPlaceholder('给 ai小助手 发送消息')
   await editor.fill('我先统计每天完成一次练习的用户。')
   const hint = page.getByRole('button', { name: '给我一点提示', exact: true })
-  const breakdownHint = page.getByText(/从你原来这句.*定义一次有效活跃/)
+  const breakdownHint = page.getByText('可以回想用户每天实际完成了什么。')
   await hint.click()
   await expect(breakdownHint).toBeVisible()
   await expect(hint).toHaveAttribute('aria-expanded', 'true')
@@ -78,32 +102,103 @@ test('面试复盘先讲再练，横杠随确认推进并在刷新后保留', as
   await hint.click()
   await expect(breakdownHint).toBeHidden()
   await editor.press('Enter')
+  await expect(page.getByText('说明行为和周期。', { exact: true })).toBeVisible()
+  await expect(meter).toHaveAttribute('aria-valuenow', '63')
+  await expect(rail).toContainText('0/2')
+  await editor.fill('我用日活判断参与度，按当天至少完成一次练习的人数统计。')
+  await editor.press('Enter')
+  await expect(meter).toHaveAttribute('aria-valuenow', '81')
+  await expect(rail).toContainText('1/2')
   await page.getByRole('button', { name: '这步练好了，继续' }).click()
   await expect(rail).toContainText('1/2')
   await expect(marks.first()).toHaveAttribute('data-state', 'confirmed')
   await expect(marks.nth(1)).toHaveAttribute('aria-current', 'step')
-  await expect(page.getByText(/接下来把「产品指标设计」/)).toBeVisible()
+  await expect(page.getByText('你会选哪个周期比较渠道留存？', { exact: true })).toBeVisible()
   await expect(hint).toHaveCount(1)
   await expect(hint).toHaveAttribute('aria-expanded', 'false')
   await page.reload()
   await expect(rail).toContainText('1/2')
+  await expect(meter).toHaveAttribute('aria-valuenow', '81')
   await page.screenshot({ path: testInfo.outputPath('guided-desktop.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('button', { name: '历史会话', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '发送消息' })).toBeInViewport({ ratio: 1 })
   await hint.click()
-  await expect(page.getByText(/写完再对照这条要求.*统计对象/)).toBeVisible()
+  await expect(page.getByText('试试按用户首次进入后的天数来比较。')).toBeVisible()
   await expect(rail).toContainText('1/2')
   await marks.nth(1).click()
-  await expect(page.getByRole('tooltip')).toContainText('正在学习')
+  await expect(page.getByRole('tooltip')).toContainText('正在练习')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('guided-mobile.png') })
-  await editor.fill('再按同一周期计算留存。')
+  await editor.fill('比较各渠道用户首次进入后的第七天留存，所有渠道都使用同一观察周期。')
   await editor.press('Enter')
   await page.getByRole('button', { name: '完成本次学习' }).click()
+  await expect(page.getByText('说明对各渠道应用同一周期。', { exact: true })).toHaveCount(0)
   await expect(rail).toContainText('2/2')
   await expect(hint).toHaveCount(0)
-  await expect(page.getByText(/本场复盘的学习步骤已全部完成/)).toBeVisible()
+  await expect(page.getByText(/本场训练已完成/)).toBeVisible()
+  await expect(meter).toHaveAttribute('aria-valuenow', '100')
+})
+
+test('面试复盘说下一个直接换题，跳过项仍为灰色', async ({ page }) => {
+  await page.goto('/agent-learning/chat')
+  const path = await page.evaluate(async source => {
+    await fetch('/api/agent/session')
+    const response = await fetch('/api/agent/interview/import', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: source.session_id, revision: source.report_revision }) })
+    if (!response.ok) throw new Error('Import failed ' + response.status)
+    return (await response.json()).data.path
+  }, interviewSource)
+  await page.goto(path)
+  const editor = page.getByPlaceholder('给 ai小助手 发送消息')
+  await expect(page.getByText('什么行为算一次有效活跃？', { exact: true })).toBeVisible()
+  await editor.fill('好的下一个')
+  await editor.press('Enter')
+  await expect(page.getByText('你会选哪个周期比较渠道留存？', { exact: true })).toBeVisible()
+  const rail = page.getByRole('complementary', { name: '面试复盘学习进度' })
+  await expect(rail.getByRole('button', { name: /明确活跃定义，已跳过/ })).toHaveAttribute('data-state', 'pending')
+  await expect(rail).toContainText('0/2')
+  await page.reload()
+  await expect(rail.getByRole('button', { name: /明确活跃定义，已跳过/ })).toBeVisible()
+})
+
+test('面试复盘完成回包丢失且刷新失败后可重新同步，无重复回答', async ({ page }) => {
+  await page.goto('/agent-learning/chat')
+  const path = await page.evaluate(async source => {
+    await fetch('/api/agent/session')
+    const response = await fetch('/api/agent/interview/import', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: source.session_id, revision: source.report_revision }) })
+    if (!response.ok) throw new Error('Import failed ' + response.status)
+    return (await response.json()).data.path
+  }, interviewSource)
+  await page.goto(path)
+  const question = '什么行为算一次有效活跃？'
+  await expect(page.getByText(question, { exact: true })).toBeVisible()
+
+  let dropRead = false
+  await page.route('**/api/agent/chat/getMessage?*', async route => {
+    if (!dropRead) return route.fallback()
+    dropRead = false
+    await route.fulfill({ status: 503, json: { message: 'synthetic transient read failure' } })
+  })
+  await page.route('**/api/agent/chat/call', async route => {
+    const original = new URL(route.request().url())
+    const response = await route.fetch({ url: apiOrigin + original.pathname, headers: { ...route.request().headers(), origin: 'http://127.0.0.1:5197' } })
+    expect(await response.text()).toContain('[DONE]')
+    dropRead = true
+    await route.abort('failed')
+  }, { times: 1 })
+
+  const answer = '当天至少完成一次练习的用户算活跃。'
+  const editor = page.getByPlaceholder('给 ai小助手 发送消息')
+  await editor.fill(answer)
+  await editor.press('Enter')
+  await expect(page.getByRole('button', { name: '重新读取对话' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(path + '$'))
+  await page.getByRole('button', { name: '重新读取对话' }).click()
+  await expect(page.getByText('你已经说清了衡量标准。', { exact: true })).toBeVisible()
+  await expect(page.getByText(answer, { exact: true })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: '重试本轮' })).toHaveCount(0)
 })
 
 test('官网入口打开独立学习工作区并保留主要功能导航', async ({ page }) => {

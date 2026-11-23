@@ -34,7 +34,8 @@ export default function OptimizationReview({ completed }: { completed: Completed
   }
   return <div className={styles.review} data-testid="optimization-result">
     <p className={styles.resultSummary} role="status">
-      <strong>{summary?.substantiveUnits !== undefined ? `已检查 ${summary.reviewedUnits} 段，实质优化 ${summary.substantiveUnits} 段，措辞调整 ${summary.minorUnits} 段`
+      <strong>{summary?.protectedUnits && !summary.changedUnits ? '本轮保留原文，暂无可应用的改写'
+        : summary?.substantiveUnits !== undefined ? `已检查 ${summary.reviewedUnits} 段，实质优化 ${summary.substantiveUnits} 段，措辞调整 ${summary.minorUnits} 段`
         : summary ? `已检查 ${summary.reviewedUnits} 段，修改 ${summary.changedUnits} 段`
         : result.changes.length ? `已更新 ${result.changes.length} 个模块` : '本次没有可直接应用的修改'}</strong>
       <span>{summary ? `保留 ${summary.retainedUnits} 段，确认后返回编辑器调整样式。` : '核对内容，确认后继续编辑和导出。'}</span>

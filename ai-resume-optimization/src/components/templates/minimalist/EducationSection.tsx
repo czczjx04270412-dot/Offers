@@ -1,4 +1,5 @@
 import type React from 'react'
+import MarkdownContent from '@resume/components/templates/shared/MarkdownContent'
 import type { Education, GlobalSettings } from '@resume/types/resume'
 import SectionTitle from '@resume/components/templates/minimalist/SectionTitle'
 
@@ -27,7 +28,7 @@ const EducationSection: React.FC<Props> = ({ education, globalSettings, sectionT
             {[edu.major, edu.degree].filter(Boolean).join(' · ')}
             {edu.gpa && ` · GPA ${edu.gpa}`}
           </div>
-          {edu.description && <div style={{ fontSize: g?.baseFontSize || 13, marginTop: 4, whiteSpace: 'pre-wrap' }}>{edu.description}</div>}
+          {edu.description && <div style={{ fontSize: g?.baseFontSize || 13, marginTop: 4 }}><MarkdownContent content={edu.description} /></div>}
           {edu.courses && (
             <div style={{ fontSize: g?.baseFontSize || 13, color: '#666', marginTop: 2 }}>
               主修课程：{edu.courses}

@@ -13,6 +13,7 @@ import ChatComposer from "../ChatComposer"
 import httpInstance from '@learning/utils/http'
 import StepProgress from '../StepProgress'
 import InterviewStudyContext from "./InterviewStudyContext"
+import InterviewScore, { type InterviewPracticeScore } from "./InterviewScore"
 import CopyReplyButton from "../CopyReplyButton"
 import QuestionOptions from "../QuestionOptions"
 import ScrollDownButton from "@learning/components/ScrollDownButton"
@@ -25,13 +26,18 @@ type ChatStreamState = {
   isSearching?: boolean
   searchQuery?: string
   sources?: Array<{ title: string, url: string }>
+  studyStatus?: 'diagnosing' | 'practicing'
 }
 type PendingFirstMessage = {
   sessionUuid: string
   content: string
   mode: number
 }
-type StudyProgress = { steps: { id: string; label: string }[]; index: number; feedbackId: number | null; startId: number; hint?: string }
+type StudyProgress = {
+  steps: { id: string; label: string; skipped?: boolean }[]; index: number; feedbackId: number | null; startId: number; hint?: string;
+  canDiagnose?: boolean; coached?: boolean; stage?: 'drill' | 'reanswer' | 'ready';
+  score?: InterviewPracticeScore; pendingAnswer?: string; pendingAnswerId?: number;
+}
 type SubmitOptions = {
   sessionUuid?: string
   content?: string
@@ -81,7 +87,16 @@ const ChatId = () => {
   const [studyState, setStudyState] = useState<{ uuid: string; progress: StudyProgress }>()
   const study = studyState?.uuid === sessionUuid ? studyState.progress : undefined
   const [openHintId, setOpenHintId] = useState<number | null>(null)
-  const hintMessageId = study && (currentMessages.some(message => message.id === study.feedbackId) ? study.feedbackId : study.startId)
+  const lastMessage = currentMessages.at(-1)
+  const hintMessageId = study?.coached
+    ? study.stage !== 'ready' && lastMessage?.role === 'ai' ? lastMessage.id : undefined
+    : study && (currentMessages.some(message => message.id === study.feedbackId) ? study.feedbackId : study.startId)
+  const needsDiagnosis = study?.canDiagnose && !study.coached
+  const attemptedDiagnosis = useRef(new Set<string>())
+  const submitting = useRef(new Set<string>())
+  const [studyFailures, setStudyFailures] = useState<Record<string, string>>({})
+  const [studyReadFailures, setStudyReadFailures] = useState<Record<string, boolean>>({})
+  const studyReadFailed = studyReadFailures[sessionUuid]
   const [advancing, setAdvancing] = useState(false)
   const messageReads = useRef<Record<string, number>>({})
   const currentSessionTitle = currentSession?.session_title ?? ''
@@ -158,18 +173,28 @@ const ChatId = () => {
       return
     }
 
+    const guided = targetSessionUuid === sessionUuid && (study || currentSession?.scene_type === 'interview-learning')
+    const read = (messageReads.current[targetSessionUuid] || 0) + 1
+    messageReads.current[targetSessionUuid] = read
     try {
-      const read = (messageReads.current[targetSessionUuid] || 0) + 1
-      messageReads.current[targetSessionUuid] = read
-      const res = await getChatMessageAPI(targetSessionUuid)
+      const res = await getChatMessageAPI(targetSessionUuid, guided ? AbortSignal.timeout(8000) : undefined)
       if (messageReads.current[targetSessionUuid] !== read) return
-      if (currentSessionUuidRef.current === targetSessionUuid && res.study) setStudyState({ uuid: targetSessionUuid, progress: res.study })
+      const progress = res.study as StudyProgress | undefined
+      if (currentSessionUuidRef.current === targetSessionUuid && progress) {
+        setStudyState({ uuid: targetSessionUuid, progress })
+        setStudyReadFailures(previous => ({ ...previous, [targetSessionUuid]: false }))
+      }
       setMessagesBySession(pre => ({
         ...pre,
         [targetSessionUuid]: mergeMessagesWithLocalPartial(res.data, pre[targetSessionUuid] ?? [])
       }))
+      return progress
     } catch (error) {
-      if (currentSessionUuidRef.current === targetSessionUuid) {
+      if (messageReads.current[targetSessionUuid] !== read || currentSessionUuidRef.current !== targetSessionUuid) return
+      const status = (error as { response?: { status?: number } })?.response?.status
+      if (guided && status !== 404) {
+        setStudyReadFailures(previous => ({ ...previous, [targetSessionUuid]: true }))
+      } else {
         navigate('/agent-learning/chat', { replace: true })
       }
       console.error('获取聊天记录失败:', error)
@@ -203,7 +228,10 @@ const ChatId = () => {
 
     const userMessage = options.content ?? searchValue
     const currentMode = options.mode ?? mode
-    if (userMessage.trim() === '') return
+    if (userMessage.trim() === '' || submitting.current.has(activeSessionUuid) || abortControllerMapRef.current[activeSessionUuid]
+      || (activeSessionUuid === sessionUuid && (advancing || needsDiagnosis || study?.pendingAnswer || studyReadFailed))) return
+    submitting.current.add(activeSessionUuid)
+    let answerId: number | undefined
 
     // 新问题提交时，优先锁定到底部，确保马上跟随 AI 回复区域
     if (currentSessionUuidRef.current === activeSessionUuid) {
@@ -212,14 +240,30 @@ const ChatId = () => {
 
     // 1. 创建 user 聊天记录
     try {
-      await addChatMessageAPI({ session_uuid: activeSessionUuid, role: 'user', content: userMessage }) // 创建 用户 聊天记录
-      await getCurrentChatMessage(activeSessionUuid) // 获取最新消息列表
+      const saved = await addChatMessageAPI({ session_uuid: activeSessionUuid, role: 'user', content: userMessage },
+        study?.coached ? AbortSignal.timeout(10_000) : undefined)
+      if (study?.coached) {
+        answerId = saved.data.id
+        const message: IChatMessage = { id: answerId, role: 'user', content: userMessage, thinking_mode: currentMode, created_at: new Date().toISOString() }
+        setMessagesBySession(previous => {
+          const current = previous[activeSessionUuid] ?? []
+          return current.some(item => item.id === answerId) ? previous : { ...previous, [activeSessionUuid]: [...current, message] }
+        })
+      } else {
+        await getCurrentChatMessage(activeSessionUuid)
+      }
       if (currentSessionUuidRef.current === activeSessionUuid) {
         scrollToBottomAndLock()
       }
     } catch (error) {
       if (study) {
-        messageApi.error('练习回答还没发送，稍后可以重试。')
+        const progress = await getCurrentChatMessage(activeSessionUuid)
+        if (progress?.pendingAnswer?.trim() === userMessage.trim() && currentSessionUuidRef.current === activeSessionUuid) {
+          setSearchValue(previous => previous.trim() === userMessage.trim() ? '' : previous)
+        } else if (progress) {
+          messageApi.error(error instanceof Error ? error.message : '练习回答还没发送，稍后可以重试。')
+        }
+        submitting.current.delete(activeSessionUuid)
         return
       }
       console.log(error)
@@ -229,14 +273,21 @@ const ChatId = () => {
       setSearchValue('') // 提交后，清空输入框
     }
 
-    await generateAiReply({ activeSessionUuid, userMessage, currentMode })
+    try { await generateAiReply({ activeSessionUuid, userMessage, currentMode, coached: study?.coached, answerId }) }
+    finally { submitting.current.delete(activeSessionUuid) }
   }
 
   // 流式调用 AI 大模型（从 handleSubmit 中提取，handleRetry 复用）
   // 负责：开启流式状态 → SSE 调用 → 回调更新流内容/搜索状态/来源 → 结束后保存本地临时消息 → 刷新服务端消息列表
-  const generateAiReply = async ({ activeSessionUuid, userMessage, currentMode }: { activeSessionUuid: string, userMessage: string, currentMode: number }) => {
+  const generateAiReply = async ({ activeSessionUuid, userMessage, currentMode, studyAction, coached, answerId }: {
+    activeSessionUuid: string; userMessage: string; currentMode: number; studyAction?: 'diagnose'; coached?: boolean; answerId?: number;
+  }) => {
+    if (abortControllerMapRef.current[activeSessionUuid]) return
+    const guided = coached || studyAction === 'diagnose'
+    if (guided) setStudyFailures(previous => ({ ...previous, [activeSessionUuid]: '' }))
     // 1. 开启流式生成状态
-    setStreamBySession(pre => ({ ...pre, [activeSessionUuid]: { isStreaming: true, content: '' } }))
+    setStreamBySession(pre => ({ ...pre, [activeSessionUuid]: { isStreaming: true, content: '',
+      studyStatus: studyAction ? 'diagnosing' : coached ? 'practicing' : undefined } }))
 
     // 2. 创建 AbortController，用于「暂停回复」按钮取消请求
     const controller = new AbortController()
@@ -270,15 +321,21 @@ const ChatId = () => {
           console.error('流式调用错误:', error)
         },
         false,
-        controller.signal
+        coached ? AbortSignal.any([controller.signal, AbortSignal.timeout(75_000)]) : controller.signal,
+        studyAction,
+        studyStatus => setStreamBySession(pre => ({ ...pre, [activeSessionUuid]: { ...pre[activeSessionUuid], studyStatus } })),
+        answerId,
       )
     } catch (error) {
       // 用户主动 abort 不算错误，静默返回
       if (error instanceof DOMException && error.name === 'AbortError') {
         return
       }
-      // AI 调用失败时，保存一条错误消息到数据库
-      await addChatMessageAPI({ session_uuid: activeSessionUuid, role: 'ai', content: `AI调用失败:${error}` })
+      if (guided) {
+        setStudyFailures(previous => ({ ...previous, [activeSessionUuid]: error instanceof Error ? error.message : '本轮没有完成，请重试。' }))
+      } else {
+        await addChatMessageAPI({ session_uuid: activeSessionUuid, role: 'ai', content: `AI调用失败:${error}` })
+      }
       console.error('AI 调用失败:', error)
     } finally {
       const hasStreamedContent = streamedContent.trim() !== ''
@@ -286,10 +343,11 @@ const ChatId = () => {
       handleNewChatComplete(activeSessionUuid) // 通知父组件清理该会话的待发送首条消息
 
       // 流式结束后，先用本地临时消息占位，避免闪烁
-      if (hasStreamedContent) {
+      if (hasStreamedContent && !guided) {
         upsertLocalAiMessage(activeSessionUuid, streamedContent)
       }
 
+      if (guided) await getCurrentChatMessage(activeSessionUuid)
       // 结束流式生成并清空流内容（保留搜索状态供历史消息显示）
       setStreamBySession(pre => ({ ...pre, [activeSessionUuid]: { ...pre[activeSessionUuid], isStreaming: false, content: '' } }))
       if (abortControllerMapRef.current[activeSessionUuid] === controller) {
@@ -297,14 +355,23 @@ const ChatId = () => {
       }
 
       // 等待 300ms 让后端完成消息持久化，再拉取最新消息列表
-      if (hasStreamedContent || controller.signal.aborted) {
+      if (!guided && (hasStreamedContent || controller.signal.aborted)) {
         await new Promise(resolve => setTimeout(resolve, 300))
       }
 
-      await getCurrentChatMessage(activeSessionUuid) // 刷新消息列表（后端已保存 AI 回复）
+      if (!guided) await getCurrentChatMessage(activeSessionUuid)
       getHistoryChatSession() // 刷新左侧历史会话记录
     }
   }
+
+  const startDiagnosis = () => {
+    attemptedDiagnosis.current.add(sessionUuid)
+    return generateAiReply({ activeSessionUuid: sessionUuid, userMessage: '', currentMode: mode, studyAction: 'diagnose' })
+  }
+
+  useEffect(() => {
+    if (needsDiagnosis && !attemptedDiagnosis.current.has(sessionUuid)) void startDiagnosis()
+  }, [sessionUuid, needsDiagnosis])
 
   // 回车 -> 提交问题
   const keydownQuestion = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -417,13 +484,15 @@ const ChatId = () => {
       <div className={styles.top}>
         <div className={styles.title}>{currentSessionTitle}</div>
         {currentSession?.scene_type === 'interview-learning' && <InterviewStudyContext key={sessionUuid} sessionUuid={sessionUuid} />}
-        {study && <StepProgress label="面试复盘学习进度" items={study.steps.map((step, index) => ({
-          ...step, current: index === study.index, state: index < study.index ? 'confirmed' : 'pending',
-          status: index < study.index ? '已完成' : index === study.index ? '正在学习' : '待学习',
-        }))} />}
+        {study?.score && <InterviewScore score={study.score} />}
+        {study && !needsDiagnosis && study.steps.length > 0 && <StepProgress label="面试复盘学习进度" items={study.steps.map((step, index) => {
+          const complete = !step.skipped && (index < study.index || (index === study.index && study.stage === 'ready'))
+          return { ...step, current: index === study.index, state: complete ? 'confirmed' : 'pending',
+            status: step.skipped ? '已跳过' : complete ? '已达标' : index === study.index ? '正在练习' : '待练习' }
+        })} />}
         <div className={`${styles.chatConversation} ${study ? styles.guidedConversation : ''}`} ref={chatContainerRef} onScroll={onUserScroll}>
           {/* 历史消息 */}
-          {currentMessages.map((message, index) => (
+          {currentMessages.map((message, index) => needsDiagnosis && message.id === study?.startId ? null : (
             <div
               key={message.id}
               className={message.role === 'user' ? styles.userQuestion : styles.aiReply}
@@ -459,7 +528,7 @@ const ChatId = () => {
                     <div className={styles.markdownBtn}>
                       <CopyReplyButton className={styles.iconBtn} content={message.content} onError={() => { messageApi.error('复制失败') }} />
                       <button className={styles.iconBtn} onClick={() => handleQuote(message, index)} title="引用" aria-label="引用" disabled={!message.id || message.id <= 0 || currentStream.isStreaming}><BookOutlined /></button>
-                      {(!study || ((message.id ?? 0) > study.startId && index === currentMessages.length - 1)) && <button className={styles.iconBtn} onClick={() => handleRetry(message, index)} title="重试" aria-label="重试" disabled={!message.id || message.id <= 0 || currentStream.isStreaming}><ReloadOutlined /></button>}
+                      {(!study || (!study.coached && !needsDiagnosis && (message.id ?? 0) > study.startId && index === currentMessages.length - 1)) && <button className={styles.iconBtn} onClick={() => handleRetry(message, index)} title="重试" aria-label="重试" disabled={!message.id || message.id <= 0 || currentStream.isStreaming}><ReloadOutlined /></button>}
                       {study && study.index < study.steps.length && message.id === study.feedbackId && index === currentMessages.length - 1 &&
                         <button type="button" className={styles.nextStep} disabled={advancing || currentStream.isStreaming} onClick={() => void finishStep()}>
                           {study.index + 1 < study.steps.length ? '这步练好了，继续' : '完成本次学习'}
@@ -504,11 +573,30 @@ const ChatId = () => {
                     />
                   </div>
                 </div>
+              ) : currentStream.studyStatus ? (
+                <div className={styles.studyStatus} role="status">{currentStream.studyStatus === 'diagnosing' ? '正在核对整场问答，找出优先练习的问题…' : '正在对照原题和你的回答…'}</div>
               ) : (
                 <div className={styles.cursorBlock}>
                   <span className={styles.cursorInline}>▋</span>
                 </div>
               )}
+            </div>
+          )}
+          {studyReadFailed && !currentStream.isStreaming && (
+            <div className={styles.aiReply}>
+              <p className={styles.studyStatus} role="status">暂时无法同步这段对话，可以重新读取进度。</p>
+              <button type="button" className={styles.nextStep} onClick={() => void getCurrentChatMessage()}>重新读取对话</button>
+            </div>
+          )}
+          {study && !studyReadFailed && !currentStream.isStreaming && (needsDiagnosis || study.pendingAnswer) && (
+            <div className={styles.aiReply}>
+              <p className={styles.studyStatus} role="status">{studyFailures[sessionUuid] ||
+                (needsDiagnosis ? '可以继续整场诊断。' : '你的回答已保存，可以继续获取反馈。')}</p>
+              <button type="button" className={styles.nextStep} onClick={() => {
+                if (needsDiagnosis) void startDiagnosis()
+                else if (study.pendingAnswer) void generateAiReply({ activeSessionUuid: sessionUuid, userMessage: study.pendingAnswer, currentMode: mode,
+                  coached: true, answerId: study.pendingAnswerId })
+              }}>{needsDiagnosis ? '重新诊断' : '重试本轮'}</button>
             </div>
           )}
           <div ref={endRef} className={styles.scrollSentinel} aria-hidden="true" />
@@ -520,7 +608,8 @@ const ChatId = () => {
         )}
       </div>
       <ChatComposer value={searchValue} textareaRef={textareaRef} onChange={handleInputChange} onKeyDown={keydownQuestion}
-        onSend={() => void handleSubmit()} onStop={handleStopGeneration} busy={currentStream.isStreaming} disabled={advancing}
+        onSend={() => void handleSubmit()} onStop={handleStopGeneration} busy={currentStream.isStreaming}
+        disabled={advancing || Boolean(studyReadFailed || needsDiagnosis || study?.pendingAnswer)}
         mode={mode} onModeChange={() => setmode(value => value === 0 ? 1 : 0)} />
       <div style={{ fontSize: '12px', fontWeight: '300', textAlign: 'center', marginTop: '5px' }}>内容由 AI 生成，请仔细甄别</div>
     </div>

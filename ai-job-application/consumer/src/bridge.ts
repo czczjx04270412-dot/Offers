@@ -18,7 +18,7 @@ function setJobNavigationSupport(supported: boolean) {
 }
 
 function request<T>(command: 'PING' | 'OPEN_BOSS' | 'OPEN_LIEPIN' | 'OPEN_SHIXISENG' | 'PREPARE' | 'FETCH_PAGE' | 'FETCH_DETAIL' | 'READ_METADATA'
-  | 'SEND_GREETING' | 'FOCUS_GREETING' | 'FINISH_GREETING_BATCH'
+  | 'SEND_GREETING' | 'FOCUS_GREETING' | 'FINISH_GREETING_BATCH' | 'VERIFY_BOSS_CONTACTS'
   | 'READ_BOSS_APPLICATIONS' | 'READ_FOLLOWUP' | 'CONNECT_FOLLOWUP' | 'DISCONNECT_FOLLOWUP' | 'ACK_FOLLOWUP'
   | 'OPEN_JOB' | 'JOB_OPEN_STATUS' | 'FOCUS_JOB'
   | 'AUTOFILL_START' | 'AUTOFILL_STATUS' | 'AUTOFILL_CANCEL' | 'AUTOFILL_FOCUS', payload?: unknown): Promise<T> {
@@ -63,7 +63,7 @@ function request<T>(command: 'PING' | 'OPEN_BOSS' | 'OPEN_LIEPIN' | 'OPEN_SHIXIS
       : command.startsWith('AUTOFILL_') ? '官网填写助手连接超时，请检查扩展并重试。'
       : (payload as { platform?: string } | undefined)?.platform === 'shixiseng' ? '实习僧后台读取超时，请检查网络或平台提示后重试。'
       : (payload as { platform?: string } | undefined)?.platform === 'liepin' ? '猎聘后台读取超时，请检查网络或平台提示后重试。'
-      : 'BOSS 后台读取超时，请检查网络或平台提示后重试。')) }, command === 'PING' ? 5000 : command === 'SEND_GREETING' ? 110000 : 35000);
+      : 'BOSS 后台读取超时，请检查网络或平台提示后重试。')) }, command === 'PING' ? 5000 : command === 'VERIFY_BOSS_CONTACTS' ? 180000 : command === 'SEND_GREETING' ? 110000 : 35000);
     const post = () => window.postMessage({ channel: 'knowvia-jobs-request', version: 1, id, command, payload }, location.origin);
     // One bounded retry covers a bridge installed after the initial request.
     // Successful handshakes resolve immediately; this adds no fixed wait.

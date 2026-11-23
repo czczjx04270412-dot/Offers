@@ -204,6 +204,7 @@ export const vi: Localized<Messages> = {
     "noDiagnosis": "Chưa có đánh giá chi tiết cho câu hỏi này.",
     "noFindings": "Chưa xác định thêm điểm cần cải thiện có bằng chứng.",
     "generate": "Tạo đánh giá chi tiết",
+    "repair": "Hoàn thiện báo cáo",
     "generating": "Đang chuẩn bị đánh giá…",
     "generationError": "Chưa hoàn thành đánh giá chi tiết. Báo cáo hiện có đã lưu. Hãy thử lại.",
     "tasksTitle": "Ưu tiên luyện tập",

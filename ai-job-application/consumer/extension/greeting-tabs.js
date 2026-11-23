@@ -21,7 +21,9 @@ export function createGreetingTabs(browser, limit) {
 
   function atWorkPage(tab, slot) {
     if (tab.active || tab.pinned || tab.pendingUrl || tab.windowId !== slot.windowId) return false;
-    if (tab.openerTabId !== slot.owner && !(slot.ownerClosed && tab.openerTabId === undefined)) return false;
+    // Chromium can clear openerTabId when a site popup takes focus. Only
+    // recover this relation for the exact tab the pool created and recorded.
+    if (tab.openerTabId !== slot.owner && !(tab.openerTabId === undefined && (slot.createdByPool || slot.ownerClosed))) return false;
     try {
       const url = new URL(tab.url);
       return url.origin === 'https://www.zhipin.com' && (url.pathname === slot.path || /^\/web\/geek\/chat\/?$/.test(url.pathname));
@@ -57,9 +59,17 @@ export function createGreetingTabs(browser, limit) {
           }
         }
         if (!slot) {
+          if (preferred && slots.length >= limit) {
+            const idle = slots.find(item => !leased.has(item.tabId));
+            if (!idle) return;
+            const current = await browser.tabs.get(idle.tabId).catch(() => null);
+            if (current && atWorkPage(current, idle)) await browser.tabs.remove(idle.tabId).catch(() => {});
+            slots.splice(slots.indexOf(idle), 1);
+          }
           if (slots.length >= limit) return;
+          const createdByPool = !tab;
           tab ||= await browser.tabs.create({ url: url.href, active: false, openerTabId: sender.tab.id, windowId: sender.tab.windowId });
-          slot = { tabId: tab.id, owner: sender.tab.id, windowId: sender.tab.windowId };
+          slot = { tabId: tab.id, owner: sender.tab.id, windowId: sender.tab.windowId, createdByPool };
           slots.push(slot);
         }
         Object.assign(slot, { batchId, path: url.pathname, review: false });

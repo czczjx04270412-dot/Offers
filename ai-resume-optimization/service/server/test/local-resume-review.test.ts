@@ -90,6 +90,24 @@ describe('fixed editorial goals and independent quality acceptance', () => {
     expect(() => finalizeLocalResumeReview(base(), parse(records, document), 'sha256:' + 'a'.repeat(64), document)).toThrow('lack independent');
   });
 
+  it('protects an oversized assembled block and computes counts from deliverable edits', () => {
+    const document = source();
+    const original = document.sections[0]!.blocks[0]!;
+    original.body = '梳理报名需求。\n完成原型设计。';
+    document.sections[0]!.blocks.push({ ...original, blockId: 'project-2', body: '整理测试记录。' });
+    const units = resumeEditingUnits(document);
+    const records = units.map(unit => ({ unitId: unit.unitId, action: 'rewrite',
+      afterText: unit.targetBlockId === original.blockId ? '改写文本'.repeat(4000) : '整理试用记录并归纳测试发现。', rationale: '合成候选改写。' }));
+    const parsed = parse(records, document);
+    for (const [index, unit] of units.entries()) parsed.quality.set(unit.unitId, {
+      unitId: unit.unitId, verdict: 'SUBSTANTIVE', reason: '合成检查', beforeEvidence: unit.text, afterEvidence: records[index]!.afterText.slice(0, 10),
+    });
+    const finished = finalizeLocalResumeReview(base(), parsed, 'sha256:' + 'a'.repeat(64), document, { retainRejectedRewrites: true });
+    expect(finished.summary).toMatchObject({ reviewedUnits: 3, changedUnits: 1, substantiveUnits: 1, minorUnits: 0, unmetUnits: 2, protectedUnits: 2 });
+    expect(finished.result.suggestions).toEqual([expect.objectContaining({ targetBlockId: 'project-2' })]);
+    expect(finished.result.factGaps).toHaveLength(2);
+  });
+
   it('does not count a one-character replacement as substantive even when the model praises it', () => {
     const candidate = { unitId: 'unit-1', goal: '修正语法', before: '参与处理资料分散、人工整理效率低等问题。', after: '参与处理资料分散、人工整理效率低的问题。' };
     expect(quality(candidate).get('unit-1')?.verdict).toBe('MINOR');

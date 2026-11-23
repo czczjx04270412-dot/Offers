@@ -79,7 +79,7 @@ test('focuses the interview on actual PRD contribution in the bound project and 
   input.factGaps = [
     { factGapId: 'technical', description: '补充 HTTP 缓存命中率。', category: 'MISSING_METRIC', relatedBlockId: 'p1-body' },
     { factGapId: 'prd', description: '核实项目中的 PRD 撰写。', category: 'MISSING_RESPONSIBILITY', relatedBlockId: 'p1-body',
-      jobFocus: { jdQuote, ruleIds: ['PM-05'], question: '交付过什么需要讨论的需求文档？' } },
+      jobFocus: { jdQuote, ruleIds: ['PM-04'], question: '交付过什么需要讨论的需求文档？' } },
     { factGapId: 'fake', description: '补充三年经验。', category: 'OTHER', relatedBlockId: 'p1-body',
       jobFocus: { jdQuote: '三年经验', ruleIds: [], question: '做了多少年？' } },
   ]
@@ -92,15 +92,18 @@ test('focuses the interview on actual PRD contribution in the bound project and 
     assert.equal(context.activeTopic.jdQuote, jdQuote)
     assert.match(context.activeTopic.rewritePolicy, /删掉与目标职责无关/)
     assert.deepEqual(context.roleRules.map(rule => rule.id), ['PM-05'])
+    assert.deepEqual(context.factGaps[0].jobFocus.ruleIds, ['PM-05'])
     assert.deepEqual(context.blocks.map(block => block.blockId), ['p1-body'])
     const message = context.messages.at(-1)
     const result = sufficient(context)
     result.draft.text = calls++ === 0 ? '独立编写 PRD。' : edited
     assert.equal(result.facts[0].evidence[0].quote, message.content)
     return result
-  }, ':memory:', { loadCareerRoleRules: async jd => {
+  }, ':memory:', { loadCareerRoleRules: async (jd, quotes) => {
     assert.equal(jd, input.jobDescription)
-    return [{ id: 'PM-05', title: '产物用途', content: '写清产物用于什么。' }, { id: 'PM-04', title: '流程和规则', content: '解释规则。' }]
+    assert.deepEqual(quotes, [jdQuote])
+    return { revision: 'fixture-wiki', jobScopes: [{ quote: jdQuote, ruleIds: ['PM-05'] }],
+      ruleCards: [{ id: 'PM-05', title: '产物用途', content: '写清产物用于什么。' }, { id: 'PM-04', title: '流程和规则', content: '解释规则。' }] }
   } })
   let task = await f.create(input)
   assert.equal(task.factGaps.length, 1)
@@ -388,7 +391,8 @@ test('legacy semantic drift is excluded from the next generation scope without r
   assert.equal(result.status, 200)
   assert.equal(observed.activeTopic.id, languageId)
   assert.equal(observed.activeTopic.objective, task.factGaps[0].description)
-  assert.match(observed.activeTopic.completionCriteria, /立即生成 sufficient.*语言、工具、日期/)
+  assert.match(observed.activeTopic.completionCriteria, /个人行动.*结果、交付物或验证/)
+  assert.match(observed.activeTopic.completionCriteria, /已有证据足够时.*sufficient.*语言、工具、日期/)
   assert.match(observed.activeTopic.progression, /确认草稿后服务才切换/)
   assert.deepEqual(observed.activeTopic.allowedBlockIds, ['p1-body'])
   assert.equal(observed.factGaps.length, 1)
@@ -408,7 +412,7 @@ test('legacy semantic drift is excluded from the next generation scope without r
   assert.deepEqual(saved.messages.slice(0, task.messages.length), task.messages)
   assert.equal(saved.question.requirementId, languageId)
   assert.equal(saved.question.text, '你实际使用的开发语言是什么？')
-  assert.equal(saved.question.scopeVersion, 'active-topic-v1')
+  assert.equal(saved.question.scopeVersion, 'active-topic-v2')
 })
 
 test('a validated specific followup remains in context so short answers retain their referent', async t => {
@@ -419,7 +423,7 @@ test('a validated specific followup remains in context so short answers retain t
     if (calls === 1) return { ...followup(context), question: { ...question, requirementId: context.question.requirementId } }
     assert.equal(context.question.text, question.text)
     assert.deepEqual(context.question.hints, question.hints)
-    assert.equal(context.question.scopeVersion, 'active-topic-v1')
+    assert.equal(context.question.scopeVersion, 'active-topic-v2')
     assert.equal(context.messages.at(-1).content, '协助整理。')
     assert.ok(context.messages.some(message => message.content === '我整理过用户访谈记录。'))
     assert.ok(context.messages.every(message => message.role === 'user'))

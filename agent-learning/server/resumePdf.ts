@@ -125,7 +125,7 @@ export async function handleResumePdf(req: Request, res: Response) {
   if (active >= 2) { res.status(429).json({ message: '正在生成其他 PDF，请稍后重试。' }); return }
   let browser: Browser | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
-  let result: { bytes: Buffer, pages: number } | PdfProblem
+  let result: { bytes: Buffer, pages: number, height: number } | PdfProblem
   const close = () => { void browser?.close().catch(() => undefined) }
   active++
   try {
@@ -162,7 +162,7 @@ export async function handleResumePdf(req: Request, res: Response) {
     if (layout.height > 75_000) throw new PdfProblem(413, '简历篇幅过长，请缩短正文或移除过大的空白区后重试。')
     const bytes = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true, scale: 1 })
     const pages = await verifyPdf(bytes, layout.text)
-    result = { bytes, pages }
+    result = { bytes, pages, height: layout.height }
   } catch (error) {
     result = error instanceof PdfProblem ? error : new PdfProblem(503, 'PDF 未能完成排版校验，请检查图片和本地浏览器后重试。')
   } finally {
@@ -176,5 +176,5 @@ export async function handleResumePdf(req: Request, res: Response) {
     res.status(result.status).json({ message: result.message, ...(result.pages ? { code: 'PDF_TOO_LONG', pages: result.pages } : {}) })
     return
   }
-  res.set('X-Resume-Pages', String(result.pages)).set('Content-Disposition', 'attachment; filename="resume.pdf"').type('application/pdf').send(result.bytes)
+  res.set('X-Resume-Pages', String(result.pages)).set('X-Resume-Height', String(result.height)).set('Content-Disposition', 'attachment; filename="resume.pdf"').type('application/pdf').send(result.bytes)
 }
