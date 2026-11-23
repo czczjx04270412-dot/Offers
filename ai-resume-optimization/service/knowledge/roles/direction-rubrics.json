@@ -1,0 +1,205 @@
+{
+  "version": "1.0",
+  "directions": {
+    "consumer": {
+      "role": "product",
+      "label": "C 端产品",
+      "dimensions": [
+        {"evidence": "谁在什么场景遇到哪一步障碍", "weight": 30, "ruleIds": ["PM-01"]},
+        {"evidence": "哪条反馈或观察影响了优先级", "weight": 25, "ruleIds": ["PM-02", "PM-03"]},
+        {"evidence": "改了哪段用户路径、本人如何参与", "weight": 25, "ruleIds": ["PM-04", "PM-06"]},
+        {"evidence": "怎样通过试用、行为或反馈检验改动", "weight": 20, "ruleIds": ["PM-07"]}
+      ]
+    },
+    "consumer-ai": {
+      "role": "product",
+      "label": "C 端 AI 应用产品",
+      "dimensions": [
+        {"evidence": "用户任务与实际痛点", "weight": 30, "ruleIds": ["PM-01", "PM-02"]},
+        {"evidence": "用户反馈如何改变产品方案", "weight": 25, "ruleIds": ["PM-03", "PM-04"]},
+        {"evidence": "AI 哪一步容易出错，产品如何处理", "weight": 25, "ruleIds": ["PM-10"]},
+        {"evidence": "验证到了哪个阶段、用什么现象判断用户体验", "weight": 20, "ruleIds": ["PM-07"]}
+      ]
+    },
+    "business": {
+      "role": "product",
+      "label": "B 端产品",
+      "dimensions": [
+        {"evidence": "业务角色及现有流程堵点", "weight": 30, "ruleIds": ["PM-01"]},
+        {"evidence": "怎样在角色诉求或流程约束之间取舍", "weight": 25, "ruleIds": ["PM-03"]},
+        {"evidence": "规则、权限或异常如何反映在交付物中", "weight": 25, "ruleIds": ["PM-04", "PM-05"]},
+        {"evidence": "谁验收或采用、怎样判断流程可用", "weight": 20, "ruleIds": ["PM-06", "PM-07"]}
+      ]
+    },
+    "business-ai": {
+      "role": "product",
+      "label": "B 端 AI 应用产品",
+      "dimensions": [
+        {"evidence": "哪个业务角色在哪个节点需要帮助", "weight": 30, "ruleIds": ["PM-01"]},
+        {"evidence": "如何确定人和模型的分工及业务约束", "weight": 25, "ruleIds": ["PM-03", "PM-04"]},
+        {"evidence": "哪类失败需要复核，怎样处理", "weight": 25, "ruleIds": ["PM-10"]},
+        {"evidence": "怎么评测或试点、业务方如何验收", "weight": 20, "ruleIds": ["PM-05", "PM-07"]}
+      ]
+    },
+    "growth-product": {
+      "role": "product",
+      "label": "增长与商业化产品",
+      "dimensions": [
+        {"evidence": "哪个人群在哪个转化环节流失", "weight": 30, "ruleIds": ["PM-01", "PM-08"]},
+        {"evidence": "根据什么提出假设、选择改动", "weight": 25, "ruleIds": ["PM-02", "PM-03"]},
+        {"evidence": "改变了哪个触点、设计了怎样的观察或实验", "weight": 25, "ruleIds": ["PM-04", "PM-07"]},
+        {"evidence": "分母、周期及结果归因是否成立", "weight": 20, "ruleIds": ["PM-08"]}
+      ]
+    },
+    "data-product": {
+      "role": "product",
+      "label": "数据产品",
+      "dimensions": [
+        {"evidence": "谁用数据作什么决策", "weight": 30, "ruleIds": ["PM-01"]},
+        {"evidence": "指标定义或数据质量怎样影响方案", "weight": 25, "ruleIds": ["PM-04", "PM-08"]},
+        {"evidence": "数据产品怎样嵌入实际决策流程", "weight": 25, "ruleIds": ["PM-05", "PM-09"]},
+        {"evidence": "使用者如何验收、反馈或检验数据质量", "weight": 20, "ruleIds": ["PM-07"]}
+      ]
+    },
+    "platform": {
+      "role": "product",
+      "label": "平台与技术产品",
+      "dimensions": [
+        {"evidence": "谁要接入什么能力、卡在哪里", "weight": 30, "ruleIds": ["PM-01"]},
+        {"evidence": "接入、依赖或兼容约束如何影响方案", "weight": 25, "ruleIds": ["PM-03", "PM-04"]},
+        {"evidence": "交付了什么可被业务方使用的能力或文档", "weight": 25, "ruleIds": ["PM-05"]},
+        {"evidence": "接入验证、采用或实际反馈", "weight": 20, "ruleIds": ["PM-07"]}
+      ]
+    },
+    "frontend": {
+      "role": "development",
+      "label": "前端开发",
+      "dimensions": [
+        {"evidence": "本人负责哪个页面、组件或用户任务", "weight": 30, "ruleIds": ["DEV-01", "DEV-02"]},
+        {"evidence": "状态、数据和交互如何衔接", "weight": 25, "ruleIds": ["DEV-03"]},
+        {"evidence": "如何处理可访问性、兼容、性能或异常中的一个真实问题", "weight": 25, "ruleIds": ["DEV-04"]},
+        {"evidence": "用什么场景或测试验证结果", "weight": 20, "ruleIds": ["DEV-06", "DEV-07"]}
+      ]
+    },
+    "backend": {
+      "role": "development",
+      "label": "后端开发",
+      "dimensions": [
+        {"evidence": "本人服务或接口承担什么业务职责", "weight": 30, "ruleIds": ["DEV-01", "DEV-02"]},
+        {"evidence": "服务、数据模型或任务处理有什么取舍", "weight": 25, "ruleIds": ["DEV-03"]},
+        {"evidence": "约束、一致性、可靠性或性能问题怎样解决", "weight": 25, "ruleIds": ["DEV-04", "DEV-05"]},
+        {"evidence": "如何验证接口、数据或交付阶段", "weight": 20, "ruleIds": ["DEV-06", "DEV-07"]}
+      ]
+    },
+    "fullstack": {
+      "role": "development",
+      "label": "全栈开发",
+      "dimensions": [
+        {"evidence": "端到端功能及本人负责的边界", "weight": 30, "ruleIds": ["DEV-01", "DEV-02"]},
+        {"evidence": "前后端与数据怎样串起来", "weight": 25, "ruleIds": ["DEV-03"]},
+        {"evidence": "一次跨层联调或异常处理", "weight": 25, "ruleIds": ["DEV-04"]},
+        {"evidence": "真实端到端验证或交付物", "weight": 20, "ruleIds": ["DEV-06", "DEV-07"]}
+      ]
+    },
+    "client": {
+      "role": "development",
+      "label": "客户端与移动端开发",
+      "dimensions": [
+        {"evidence": "本人模块及具体设备或平台场景", "weight": 30, "ruleIds": ["DEV-01", "DEV-02"]},
+        {"evidence": "生命周期、资源或集成如何处理", "weight": 25, "ruleIds": ["DEV-03"]},
+        {"evidence": "一个设备差异、稳定性或网络问题及处理", "weight": 25, "ruleIds": ["DEV-04"]},
+        {"evidence": "哪些环境或版本验证过", "weight": 20, "ruleIds": ["DEV-06", "DEV-07"]}
+      ]
+    },
+    "agent": {
+      "role": "development",
+      "label": "Agent 开发",
+      "dimensions": [
+        {"evidence": "哪个任务可交给 Agent、本人负责哪段流程", "weight": 30, "ruleIds": ["DEV-01", "DEV-02"]},
+        {"evidence": "状态、工具选择或执行条件如何控制", "weight": 25, "ruleIds": ["DEV-03", "DEV-10"]},
+        {"evidence": "一次真实的工具失败、状态错乱或任务中断怎样处理", "weight": 25, "ruleIds": ["DEV-04", "DEV-10"], "fullEvidence": ["同一故障实际发生或演练复现时，具体观察到了什么异常", "该故障中本人采取了什么处置措施", "处置后通过什么可观察的结果确认恢复或预期行为"]},
+        {"evidence": "用什么任务样例或回归标准判断执行结果", "weight": 20, "ruleIds": ["DEV-06"]}
+      ]
+    },
+    "ai-development": {
+      "role": "development",
+      "label": "AI 应用开发",
+      "dimensions": [
+        {"evidence": "应用解决什么任务、本人实现哪一段", "weight": 30, "ruleIds": ["DEV-01", "DEV-02"]},
+        {"evidence": "模型、检索或业务接口如何串接", "weight": 25, "ruleIds": ["DEV-03", "DEV-10"]},
+        {"evidence": "如何处理质量、延迟或调用成本中的一个实际问题", "weight": 25, "ruleIds": ["DEV-04", "DEV-05"]},
+        {"evidence": "如何验证输出可用性或交付阶段", "weight": 20, "ruleIds": ["DEV-06", "DEV-07"]}
+      ]
+    },
+    "content": {
+      "role": "operations",
+      "label": "内容与新媒体运营",
+      "dimensions": [
+        {"evidence": "目标受众、渠道和内容目标", "weight": 30, "ruleIds": ["OPS-01"]},
+        {"evidence": "选题依据及本人制作发布环节", "weight": 25, "ruleIds": ["OPS-02", "OPS-03"]},
+        {"evidence": "如何定义并解读单条、账号或活动指标", "weight": 25, "ruleIds": ["OPS-04", "OPS-05"]},
+        {"evidence": "根据一次复盘调整了什么", "weight": 20, "ruleIds": ["OPS-09"]}
+      ]
+    },
+    "commerce": {
+      "role": "operations",
+      "label": "电商与商家运营",
+      "dimensions": [
+        {"evidence": "哪类商品、商家或交易环节", "weight": 30, "ruleIds": ["OPS-01"]},
+        {"evidence": "本人调整了哪些商品、活动或履约动作", "weight": 25, "ruleIds": ["OPS-02", "OPS-03"]},
+        {"evidence": "转化、退款、复购等选一项与任务对应的口径", "weight": 25, "ruleIds": ["OPS-04", "OPS-05"]},
+        {"evidence": "结果、限制与之后的调整", "weight": 20, "ruleIds": ["OPS-06", "OPS-09"]}
+      ]
+    },
+    "product-ops": {
+      "role": "operations",
+      "label": "产品运营",
+      "dimensions": [
+        {"evidence": "哪类用户在功能采用的哪一步受阻", "weight": 30, "ruleIds": ["OPS-01"]},
+        {"evidence": "推广、用户教育或反馈收集怎么执行", "weight": 25, "ruleIds": ["OPS-02", "OPS-03"]},
+        {"evidence": "如何确认激活、采用或有效反馈", "weight": 25, "ruleIds": ["OPS-04", "OPS-05"]},
+        {"evidence": "反馈被怎样处理或反映在后续动作中", "weight": 20, "ruleIds": ["OPS-07", "OPS-09"]}
+      ]
+    },
+    "community": {
+      "role": "operations",
+      "label": "用户与社群运营",
+      "dimensions": [
+        {"evidence": "对象、生命周期及触达目标", "weight": 30, "ruleIds": ["OPS-01"]},
+        {"evidence": "如何分层并实际触达", "weight": 25, "ruleIds": ["OPS-02", "OPS-03"]},
+        {"evidence": "如何区分规模、活跃、有效互动或召回", "weight": 25, "ruleIds": ["OPS-04", "OPS-05"]},
+        {"evidence": "反馈、异常或下一轮调整", "weight": 20, "ruleIds": ["OPS-06", "OPS-09"]}
+      ]
+    },
+    "events": {
+      "role": "operations",
+      "label": "活动运营",
+      "dimensions": [
+        {"evidence": "活动人群及预期行动", "weight": 30, "ruleIds": ["OPS-01"]},
+        {"evidence": "本人负责的节点、资源或异常处理", "weight": 25, "ruleIds": ["OPS-02", "OPS-03"]},
+        {"evidence": "报名、到场、完成等环节的对应记录", "weight": 25, "ruleIds": ["OPS-04", "OPS-05"]},
+        {"evidence": "有效产出和复盘调整", "weight": 20, "ruleIds": ["OPS-07", "OPS-09"]}
+      ]
+    },
+    "data-ops": {
+      "role": "operations",
+      "label": "数据运营",
+      "dimensions": [
+        {"evidence": "要回答哪个运营决策问题", "weight": 30, "ruleIds": ["OPS-01"]},
+        {"evidence": "数据来源及本人整理、分析动作", "weight": 25, "ruleIds": ["OPS-02", "OPS-08"]},
+        {"evidence": "如何统一口径并检验异常", "weight": 25, "ruleIds": ["OPS-04", "OPS-08"]},
+        {"evidence": "结论交给谁、如何采用或继续验证", "weight": 20, "ruleIds": ["OPS-07", "OPS-09"]}
+      ]
+    },
+    "acquisition": {
+      "role": "operations",
+      "label": "增长与投放运营",
+      "dimensions": [
+        {"evidence": "哪个渠道面向何种人群和目标", "weight": 30, "ruleIds": ["OPS-01"]},
+        {"evidence": "本人在预算、素材或触达上的实际动作", "weight": 25, "ruleIds": ["OPS-02", "OPS-03"]},
+        {"evidence": "点击、有效线索或成本如何计算与归因", "weight": 25, "ruleIds": ["OPS-04", "OPS-06"]},
+        {"evidence": "复盘后保留或调整了哪项策略", "weight": 20, "ruleIds": ["OPS-05", "OPS-09"]}
+      ]
+    }
+  }
+}

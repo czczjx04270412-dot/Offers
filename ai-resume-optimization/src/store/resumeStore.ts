@@ -89,11 +89,11 @@ export const loadUserResumes = createAsyncThunk('resume/loadUserResumes', async 
   if (getStore('userId') !== uid) throw new Error('当前账号已切换')
   const draft = readDraft(uid)
   try {
-    const snapshot = await getResumesAPI()
+    const snapshot = await getResumesAPI(loadFromStorage(uid))
     if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0) throw new Error('服务器简历版本无效')
     if (snapshot.data) snapshot.data = { resumes: normalizeResumes(snapshot.data.resumes) }
     if (getStore('userId') !== uid) throw new Error('当前账号已切换')
-    const legacy = !migratedUsers.has(uid) ? loadFromStorage(uid) : []
+    const legacy = !migratedUsers.has(uid) && snapshot.data === null ? loadFromStorage(uid) : []
     return { uid, snapshot, draft, legacy, offline: false }
   } catch {
     if (getStore('userId') !== uid) throw new Error('当前账号已切换')

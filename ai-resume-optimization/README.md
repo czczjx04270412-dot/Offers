@@ -14,4 +14,6 @@
 
 在上级 `D:/knownai` 运行 `npm run dev`，打开 `http://127.0.0.1:5186/resume`。
 
-真实模型接口按后续服务端任务接入，当前地址配置沿用同源 `/api/resume/*`。
+本地 Fastify 服务位于 `service/`，通过同源 `/api/resume/*` 接入 DeepSeek。根目录 `npm run setup` 安装官网与服务依赖，`npm run dev` 自动检查并启动简历 API。服务端配置位于 `service/server/.env.resume-local`。
+
+完整的启动方式、数据保存现状、接口约束、验证记录和接手待办见 [简历优化交接文档](./简历优化交接文档.md)。

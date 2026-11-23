@@ -94,6 +94,7 @@ export interface GlobalSettings {
   sectionSpacing?: number
   headerSize?: number
   subheaderSize?: number
+  nameSize?: number
 }
 
 export interface MenuSection {
@@ -106,6 +107,10 @@ export interface MenuSection {
 
 export interface ResumeData {
   id: string
+  coachingApplication?: {
+    resumeId: string
+    targets: Record<string, { taskId: string; after: string; before: string }>
+  }
   sourceDocumentId?: string
   sourceText?: string
   importNeedsReview?: boolean

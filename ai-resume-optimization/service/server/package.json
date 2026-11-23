@@ -1,0 +1,17 @@
+{
+  "name": "@knowvia/resume-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/local-resume-server.js .env.resume-local",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@xiaochengzi/contracts": "*",
+    "@xiaochengzi/auth": "*",
+    "fastify": "5.12.1",
+    "ioredis": "5.8.2"
+  }
+}

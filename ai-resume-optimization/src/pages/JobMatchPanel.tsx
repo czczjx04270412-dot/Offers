@@ -30,17 +30,17 @@ function Evidence({ title, assessment, resume }: { title: string; assessment: Ma
   </div>
 }
 
-export default function JobMatchPanel({ requirements, busy, error, onRetry, original, optimized }: {
-  requirements?: RequirementMatch[]; busy: boolean; error?: string; onRetry: () => void; original: ResumeData; optimized: ResumeData
+export default function JobMatchPanel({ requirements, attempt, error, onRetry, original, optimized }: {
+  requirements?: RequirementMatch[]; attempt: number | null; error?: string; onRetry: () => void; original: ResumeData; optimized: ResumeData
 }) {
   const [version, setVersion] = useState<'before' | 'after'>('before')
   const [selectedId, setSelectedId] = useState('')
+  const busy = attempt !== null
   const selected = requirements?.find(item => item.id === selectedId) || requirements?.find(item => item.before.status !== 'MATCHED') || requirements?.[0]
   return <div className={styles.matchPanel} data-testid="job-match-panel">
-    <div className={styles.panelHeading}><h2>岗位匹配分析</h2><span>点击标签查看原文依据</span></div>
     {!requirements && !busy && !error && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="优化完成后，将对照岗位要求分析原稿与优化稿。" />}
-    {busy && <div className={styles.matchLoading} role="status"><Spin /><strong>正在核对岗位要求与简历依据</strong><p>优化稿可先查看，分析完成后会显示在这里。</p></div>}
-    {error && <Alert type="warning" showIcon title="岗位匹配暂未完成" description={<><p>{error}</p><Button onClick={onRetry} loading={busy}>重试分析</Button></>} />}
+    {busy && <div className={styles.matchLoading} role="status"><Spin /><strong>{attempt ? `正在重新核对岗位依据（第 ${attempt}/2 次）` : '正在核对岗位要求与简历依据'}</strong></div>}
+    {error && !busy && <Alert type="warning" showIcon title="岗位匹配暂未完成" description={<><p>{error}</p><Button onClick={onRetry}>重试分析</Button></>} />}
     {requirements && <>
       <Segmented block aria-label="匹配分析版本" value={version} onChange={value => setVersion(value as 'before' | 'after')}
         options={[{ label: '原简历', value: 'before' }, { label: '优化后', value: 'after' }]} />

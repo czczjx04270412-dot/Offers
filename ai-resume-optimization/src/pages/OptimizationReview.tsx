@@ -18,7 +18,7 @@ function ChangeComparison({ change }: { change: ResumeChange }) {
       {change.before ? <MarkdownContent content={change.before} plugins={highlights.before} /> : <p>未填写内容</p>}
     </section>
     <section className={styles.diffContent} aria-label="优化后"><h4>优化后</h4>
-      <MarkdownContent content={change.after} plugins={highlights.after} />
+      {change.after.trim() ? <MarkdownContent content={change.after} plugins={highlights.after} /> : <p>删除此段正文</p>}
     </section>
   </div>
 }
@@ -34,13 +34,14 @@ export default function OptimizationReview({ completed }: { completed: Completed
   }
   return <div className={styles.review} data-testid="optimization-result">
     <p className={styles.resultSummary} role="status">
-      <strong>{summary?.substantiveUnits !== undefined ? `已检查 ${summary.reviewedUnits} 段，实质优化 ${summary.substantiveUnits} 段，措辞调整 ${summary.minorUnits} 段`
+      <strong>{summary?.protectedUnits && !summary.changedUnits ? '本轮保留原文，暂无可应用的改写'
+        : summary?.substantiveUnits !== undefined ? `已检查 ${summary.reviewedUnits} 段，实质优化 ${summary.substantiveUnits} 段，措辞调整 ${summary.minorUnits} 段`
         : summary ? `已检查 ${summary.reviewedUnits} 段，修改 ${summary.changedUnits} 段`
         : result.changes.length ? `已更新 ${result.changes.length} 个模块` : '本次没有可直接应用的修改'}</strong>
       <span>{summary ? `保留 ${summary.retainedUnits} 段，确认后返回编辑器调整样式。` : '核对内容，确认后继续编辑和导出。'}</span>
     </p>
     {!!summary?.protectedUnits && <Alert type="warning" showIcon
-      title={`有 ${summary.protectedUnits} 段未通过优化验收，已保留原文。${summary.unmetUnits ? `其中 ${summary.unmetUnits} 段未完成固定编辑目标。` : ''}可在建议补充信息中查看原因。`} />}
+      title={`有 ${summary.protectedUnits} 段暂时保留原文，可通过岗位适配引导进一步核对经历。`} />}
     <Tabs defaultActiveKey="resume" items={[
       { key: 'resume', label: '优化后简历', children: <div className={styles.resultPreview}><PreviewPanel resume={optimized} printing /></div> },
       { key: 'original', label: '原简历', children: <div className={styles.resultPreview}><PreviewPanel resume={completed.original} printing /></div> },
@@ -52,10 +53,5 @@ export default function OptimizationReview({ completed }: { completed: Completed
         </article>)}</div>
       </> },
     ]} />
-    {result.questions.length > 0 && <details className={styles.questions} open={!result.changes.length}>
-      <summary>建议补充信息（{result.questions.length}）</summary>
-      <p>可按真实经历补充，也可继续编辑和导出。</p>
-      <ul>{result.questions.map((question, index) => <li key={index}>{question}</li>)}</ul>
-    </details>}
   </div>
 }

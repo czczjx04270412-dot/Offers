@@ -1,11 +1,13 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { ResumeData } from '@resume/types/resume'
 import type { OptimizationResult, ResumeChange } from '@resume/api/resume-optimization'
+import type { ResumeLayout } from '@resume/lib/resume-layout.mjs'
 import type { RequirementMatch } from '@resume/api/resume-match'
 
 export interface CompletedOptimization {
   original: ResumeData
   optimized: ResumeData
+  layout?: ResumeLayout
   result: OptimizationResult
   requirements?: RequirementMatch[]
   matchError?: string

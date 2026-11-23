@@ -1,0 +1,19 @@
+{
+  "name": "@xiaochengzi/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./gateway-tokens": {
+      "types": "./dist/gateway-tokens.d.ts",
+      "import": "./dist/gateway-tokens.js"
+    },
+    "./scene-execution-tokens": {
+      "types": "./dist/scene-execution-tokens.d.ts",
+      "import": "./dist/scene-execution-tokens.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

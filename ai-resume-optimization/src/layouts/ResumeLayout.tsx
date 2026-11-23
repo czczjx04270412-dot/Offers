@@ -37,6 +37,8 @@ export default function ResumeLayout() {
         <Link to="/interview-assistant">AI辅助面试</Link>
         <Link to="/interview">AI模拟面试</Link>
         <Link to="/applications">AI网申投递</Link>
+        <Link to="/agent-learning">Agent学习</Link>
+        <Link to="/workspace">我的工作台</Link>
       </nav>
       <div className={styles.actions}>
         <span className={styles.actionHint}>{resume ? '编辑完成后请及时导出' : '上传简历并选择模板后可使用'}</span>

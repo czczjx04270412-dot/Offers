@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Empty, Spin, Upload } from 'antd'
 import { FileText, UploadCloud } from 'lucide-react'
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useAppDispatch, useAppSelector } from '@/shared/store/hooks'
 import { changeTemplate, createResume, setActiveResume, setActiveSection } from '@resume/store/resumeStore'
 import { getOriginalDocument, listOriginalDocuments, retainOriginalDocument, type OriginalDocumentInfo } from '@resume/lib/original-documents'
@@ -94,6 +94,7 @@ export function ResumeImport() {
       {reading && <Button onClick={() => { controller.current?.abort(); setReading(false) }}>取消读取</Button>}
       {error && <Alert type="error" showIcon message={error} />}
       <p className={styles.storageNote}>原始文件保存在本机浏览器。编辑和优化后的内容请及时导出。</p>
+      <Link to="/agent-learning/chat">在学习助手中继续完善简历</Link>
       {originals.length > 0 && <details className={styles.originals}>
         <summary>选择已上传的原件（{originals.length}）</summary>
         {originals.map(original => <div className={styles.originalRow} key={original.id}>

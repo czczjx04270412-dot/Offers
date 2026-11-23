@@ -9,7 +9,7 @@ interface Props {
 
 const BasicSection: React.FC<Props> = ({ basic, globalSettings }) => {
   const g = globalSettings
-  const headerSize = (g?.headerSize || 20) * 2
+  const headerSize = g?.nameSize ?? (g?.headerSize || 20) * 2
 
   const fields = getBasicContactItems(basic)
 
