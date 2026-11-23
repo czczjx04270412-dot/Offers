@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router'
 import WorkspaceLayout from './WorkspaceLayout'
-import { GreetingsPage, InterviewsPage, OverviewPage, ResumesPage } from './pages/WorkspacePages'
+import { InterviewsPage, OverviewPage, ResumesPage } from './pages/WorkspacePages'
+import GreetingsPage from './pages/GreetingsPage'
 import EmailPage from './pages/EmailPage'
 import ApplicationsPage from './pages/ApplicationsPage'
 

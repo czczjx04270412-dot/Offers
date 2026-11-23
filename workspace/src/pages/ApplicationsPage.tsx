@@ -6,18 +6,17 @@ import {
   conversationUrl,
   progressLabels,
   followupPlatforms,
-  useFollowup,
   type FollowupPlatform,
 } from '../adapters/followup'
 import PlatformGroup from '../components/PlatformGroup'
+import RecordTimestamp from '../components/RecordTimestamp'
 import RecordPagination, {
   RECORDS_PER_PAGE,
 } from '../components/RecordPagination'
 import styles from '../Workspace.module.less'
 
 export default function ApplicationsPage() {
-  const { refreshVersion } = useWorkspace()
-  const followup = useFollowup(refreshVersion)
+  const { followup } = useWorkspace()
   const [pages, setPages] = useState<Partial<Record<FollowupPlatform, number>>>(
     {},
   )
@@ -117,7 +116,9 @@ export default function ApplicationsPage() {
                         <tr key={row.id}>
                           <td>{row.company || '平台未提供'}</td>
                           <td>{row.title || '平台未提供'}</td>
-                          <td>{row.appliedAt || '平台未提供'}</td>
+                          <td>
+                            <RecordTimestamp value={row.appliedAt} />
+                          </td>
                           <td>{row.resumeName || '平台未提供'}</td>
                           <td>
                             {row.hasNewReply ? (
@@ -147,6 +148,11 @@ export default function ApplicationsPage() {
                               </a>
                             ) : (
                               '会话链接待同步'
+                            )}
+                            {row.mailboxAddress && (
+                              <span className={styles.mailboxHint}>
+                                登录 {row.mailboxAddress}
+                              </span>
                             )}
                           </td>
                         </tr>

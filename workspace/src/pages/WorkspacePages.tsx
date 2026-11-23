@@ -1,20 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Modal } from 'antd'
 import {
   ArrowUpRight,
   ChevronDown,
   FileText,
-  Settings2,
   Video,
 } from 'lucide-react'
 import MarkdownContent from '@resume/components/templates/shared/MarkdownContent'
+import PreviewPanel from '@resume/components/PreviewPanel'
 import { targetKey } from '@resume/api/resume-ai-document'
 import { useWorkspace } from '../WorkspaceLayout'
 import { useWorkspaceResumes } from '../adapters/resume'
-import { useFollowup } from '../adapters/followup'
 import RecordPagination, {
   RECORDS_PER_PAGE,
 } from '../components/RecordPagination'
+import RecordTimestamp from '../components/RecordTimestamp'
 import {
   formatRecordDate,
   interviewStatuses,
@@ -193,8 +194,7 @@ function OptimizationRecords({
 }
 
 export function OverviewPage() {
-  const { history, refreshVersion } = useWorkspace()
-  const followup = useFollowup(refreshVersion)
+  const { history, followup } = useWorkspace()
   const followedRecords = Object.values(followup.bindings).flatMap(
     (binding) => binding?.snapshot?.records || [],
   )
@@ -203,6 +203,8 @@ export function OverviewPage() {
       ? '—'
       : followedRecords.length
   const { optimizations } = useWorkspaceResumes()
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const preview = optimizations.find(({ resume }) => resume.id === previewId)
   const interviewCount =
     history.loading || history.error
       ? '—'
@@ -263,14 +265,45 @@ export function OverviewPage() {
             </Link>
           </header>
           {optimizations.length > 0 ? (
-            <OptimizationRecords items={optimizations.slice(0, 3)} />
+            <ul className={styles.recordList}>
+              {optimizations.slice(0, 3).map(({ resume, completed }) => (
+                <li key={resume.id}>
+                  <div className={styles.recordDetails}>
+                    <h3>{resume.title}</h3>
+                    <p>
+                      <RecordTimestamp value={completed.optimized.updatedAt} />
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`${styles.textButton} ${styles.inlineLink}`}
+                    onClick={() => setPreviewId(resume.id)}
+                  >
+                    查看简历
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : (
             <EmptyState icon={<FileText size={28} />} title="当前没有优化记录">
-              <p>这里展示简历优化结果与采纳状态。</p>
+              <p>优化后的简历会显示在这里。</p>
             </EmptyState>
           )}
         </section>
       </div>
+      <Modal
+        title={preview?.resume.title}
+        open={!!preview}
+        onCancel={() => setPreviewId(null)}
+        footer={null}
+        width={900}
+      >
+        {preview && (
+          <div className={styles.optimizationPreview}>
+            <PreviewPanel resume={preview.completed.optimized} printing />
+          </div>
+        )}
+      </Modal>
     </>
   )
 }
@@ -362,33 +395,3 @@ export function ResumesPage() {
   )
 }
 
-export function GreetingsPage() {
-  return (
-    <>
-      <PageHeading title="招呼设置" description="管理招呼内容与发送方式。" />
-      <section className={styles.panel}>
-        <EmptyState icon={<Settings2 size={30} />} title="招呼设置接口尚未接入">
-          <p>模板、AI 草稿与发送规则将在平台设置接口接入后开放。</p>
-        </EmptyState>
-        <dl className={styles.settingRows}>
-          <div>
-            <dt>招呼模板</dt>
-            <dd>待接入</dd>
-          </div>
-          <div>
-            <dt>发送方式</dt>
-            <dd>待接入</dd>
-          </div>
-          <div>
-            <dt>自动发送</dt>
-            <dd>未启用</dd>
-          </div>
-          <div>
-            <dt>HR 自动回复</dt>
-            <dd>未启用</dd>
-          </div>
-        </dl>
-      </section>
-    </>
-  )
-}

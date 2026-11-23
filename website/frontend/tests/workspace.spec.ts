@@ -250,7 +250,7 @@ test('异常历史响应不会生成报告链接，加载状态与空状态分�
   await expect(page.getByRole('link', { name: '查看报告', exact: true })).toHaveCount(0)
 })
 
-test('工作台查看已有优化对比与采纳状态，查看时保持记录页面', async ({ page }, testInfo) => {
+test('工作台总览精简优化记录并预览简历，记录页保留对比与采纳状态', async ({ page }, testInfo) => {
   let optimizationCalls = 0
   await page.route('**/api/resume/optimize', (route) => {
     optimizationCalls++
@@ -297,6 +297,43 @@ test('工作台查看已有优化对比与采纳状态，查看时保持记录�
     .getByRole('navigation', { name: '主要功能' })
     .getByRole('link', { name: '我的工作台' })
     .click()
+  const recentOptimizations = page.getByRole('region', {
+    name: '简历优化记录',
+    exact: true,
+  })
+  await expect(recentOptimizations.getByRole('listitem')).toHaveCount(1)
+  await expect(recentOptimizations.getByText('待确认', { exact: true })).toHaveCount(0)
+  await expect(recentOptimizations.getByText('查看对比', { exact: true })).toHaveCount(0)
+  await expect(recentOptimizations).not.toContainText('参与需求分析')
+  const optimizedAt = await page.evaluate(async () => {
+    const { default: store } = await import('/src/shared/store/index.ts')
+    const { resume, optimization } = store.getState()
+    return optimization.sessions[resume.resumes[0].id].completed.optimized.updatedAt
+  })
+  await expect(recentOptimizations.locator('time')).toHaveAttribute('datetime', optimizedAt)
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 1050 })
+    await recentOptimizations.getByRole('button', { name: '查看简历', exact: true }).click()
+    const preview = page.getByRole('dialog')
+    await expect(preview.getByTestId('resume-preview')).toContainText('梳理报名需求')
+    await expect(page).toHaveURL(/\/workspace$/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await expect
+      .poll(() => preview.evaluate((dialog) => dialog.contains(document.activeElement)))
+      .toBe(true)
+    await page.screenshot({
+      path: testInfo.outputPath(`overview-optimized-resume-${width}.png`),
+      fullPage: true,
+    })
+    await page.keyboard.press('Escape')
+    await expect(preview).toBeHidden()
+  }
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.screenshot({
+    path: testInfo.outputPath('overview-optimization-summary.png'),
+    fullPage: true,
+  })
+  expect(optimizationCalls).toBe(1)
   await page
     .getByRole('navigation', { name: '工作台分区' })
     .getByRole('link', { name: '简历优化记录', exact: true })

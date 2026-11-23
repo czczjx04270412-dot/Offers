@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { useWorkspace } from '../WorkspaceLayout'
 import { mailRequest, type MailBinding, type MailSession } from '@jobs/mailbox'
 import { conversationUrl, type FollowupRecord } from '../adapters/followup'
+import RecordTimestamp from '../components/RecordTimestamp'
 import RecordPagination, {
   RECORDS_PER_PAGE,
 } from '../components/RecordPagination'
 import styles from '../Workspace.module.less'
 
 export default function EmailPage() {
-  const [records, setRecords] = useState<FollowupRecord[]>([])
+  const { refreshVersion, followup } = useWorkspace()
+  const records = followup.bindings.email?.snapshot?.records || []
   const [page, setPage] = useState(1)
   const [bindings, setBindings] = useState<MailBinding[]>([])
   const [session, setSession] = useState<MailSession | null>(null)
@@ -17,23 +20,29 @@ export default function EmailPage() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  async function refresh() {
+  async function refresh(sync = true) {
     try {
       setSession(await mailRequest<MailSession>('/session'))
       const result = await mailRequest<{ bindings: MailBinding[] }>('/bindings')
       setBindings(result.bindings)
-      const history = await mailRequest<{
-        snapshot?: { records: FollowupRecord[] }
-      }>('/followup')
-      setRecords(history.snapshot?.records || [])
+      if (sync) await followup.read('email', true)
       setMessage('')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '邮箱服务暂不可用。')
     }
   }
   useEffect(() => {
-    void refresh()
-  }, [])
+    void refresh(false)
+    const visible = () => {
+      if (document.visibilityState === 'visible') void refresh(false)
+    }
+    window.addEventListener('focus', visible)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      window.removeEventListener('focus', visible)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [refreshVersion])
   async function bind() {
     setBusy(true)
     setMessage('')
@@ -74,22 +83,8 @@ export default function EmailPage() {
     }
   }
   async function openRecord(record: FollowupRecord) {
-    if (!record.hasNewReply) return
-    setRecords((previous) =>
-      previous.map((row) =>
-        row.id === record.id && row.replyVersion === record.replyVersion
-          ? { ...row, hasNewReply: false }
-          : row,
-      ),
-    )
-    try {
-      await mailRequest('/ack', {
-        recordId: record.id,
-        replyVersion: record.replyVersion,
-      })
-    } catch {
-      await refresh()
-    }
+    const binding = followup.bindings.email
+    if (binding) await followup.acknowledge('email', binding, record)
   }
   const currentPage = Math.min(
     page,
@@ -260,7 +255,9 @@ export default function EmailPage() {
                     <tr key={record.id}>
                       <td>{record.company}</td>
                       <td>{record.title}</td>
-                      <td>{record.appliedAt}</td>
+                      <td>
+                        <RecordTimestamp value={record.appliedAt} />
+                      </td>
                       <td>{record.resumeName}</td>
                       <td>
                         {record.hasNewReply && (
@@ -278,6 +275,11 @@ export default function EmailPage() {
                           >
                             前往聊天
                           </a>
+                        )}
+                        {record.mailboxAddress && (
+                          <span className={styles.mailboxHint}>
+                            登录 {record.mailboxAddress}
+                          </span>
                         )}
                       </td>
                     </tr>

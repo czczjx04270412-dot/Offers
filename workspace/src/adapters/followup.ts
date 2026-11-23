@@ -2,7 +2,7 @@ import { parseApplications } from './applications'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { bridge } from '@jobs/bridge'
 import { useAppSelector } from '@/shared/store/hooks'
-import { mailRequest } from '@jobs/mailbox'
+import { mailRequest, subscribeMailboxUpdates } from '@jobs/mailbox'
 
 export const followupPlatforms = [
   { id: 'boss', name: 'BOSS直聘', logo: 'boss.ico' },
@@ -20,6 +20,7 @@ export interface FollowupRecord {
   replyVersion: string
   hasNewReply: boolean
   chatUrl: string
+  mailboxAddress?: string
   status: string
 }
 export interface FollowupBinding {
@@ -35,6 +36,7 @@ const allowedHosts = new Set([
   'www.shixiseng.com',
   'resume.shixiseng.com',
   'mail.qq.com',
+  'wx.mail.qq.com',
   'mail.163.com',
   'mail.google.com',
 ])
@@ -63,12 +65,21 @@ export function useFollowup(refreshVersion: number) {
   >({})
   const generation = useRef(0)
   const pending = useRef(new Set<FollowupPlatform>())
+  const mailboxDirty = useRef(false)
   const read = useCallback(
-    async (platform: FollowupPlatform, force = false, connect = false) => {
-      if (pending.current.has(platform)) return
+    async (
+      platform: FollowupPlatform,
+      force = false,
+      connect = false,
+      quiet = false,
+    ): Promise<void> => {
+      if (pending.current.has(platform)) {
+        if (platform === 'email') mailboxDirty.current = true
+        return
+      }
       pending.current.add(platform)
       const request = generation.current
-      setLoading((previous) => ({ ...previous, [platform]: true }))
+      if (!quiet) setLoading((previous) => ({ ...previous, [platform]: true }))
       try {
         if (platform !== 'email') {
           const support = await bridge<{ followup?: boolean }>('PING')
@@ -85,6 +96,10 @@ export function useFollowup(refreshVersion: number) {
                 { userId, platform, force },
               )
         if (platform === 'email' && force) {
+          if (request === generation.current && result.snapshot) {
+            const cached = result
+            setBindings((previous) => ({ ...previous, email: cached }))
+          }
           for (let attempt = 0; result.syncing && attempt < 15; attempt++) {
             await new Promise((resolve) => setTimeout(resolve, 1000))
             if (request !== generation.current) return
@@ -148,7 +163,12 @@ export function useFollowup(refreshVersion: number) {
       } finally {
         if (request === generation.current) {
           pending.current.delete(platform)
-          setLoading((previous) => ({ ...previous, [platform]: false }))
+          if (!quiet)
+            setLoading((previous) => ({ ...previous, [platform]: false }))
+          if (platform === 'email' && mailboxDirty.current) {
+            mailboxDirty.current = false
+            void read('email', false, false, true)
+          }
         }
       }
     },
@@ -156,8 +176,10 @@ export function useFollowup(refreshVersion: number) {
   )
   useEffect(() => {
     generation.current++
+    mailboxDirty.current = false
     pending.current.clear()
-    for (const platform of followupPlatforms) void read(platform.id)
+    for (const platform of followupPlatforms)
+      void read(platform.id, platform.id === 'email')
     const update = () => {
       for (const platform of followupPlatforms) void read(platform.id, true)
     }
@@ -173,14 +195,27 @@ export function useFollowup(refreshVersion: number) {
         update()
       }
     }
-    const timer = setInterval(update, 120000)
+    const timer = setInterval(() => {
+      for (const platform of followupPlatforms)
+        if (platform.id !== 'email') void read(platform.id, true)
+    }, 120000)
+    const unsubscribe = subscribeMailboxUpdates(() =>
+      read('email', false, false, true),
+    )
+    const visible = () => {
+      if (document.visibilityState === 'visible') void read('email', true)
+    }
     window.addEventListener('focus', update)
+    document.addEventListener('visibilitychange', visible)
     window.addEventListener('message', ready)
     return () => {
       generation.current++
+      mailboxDirty.current = false
       pending.current.clear()
       clearInterval(timer)
+      unsubscribe()
       window.removeEventListener('focus', update)
+      document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('message', ready)
     }
   }, [read, refreshVersion])
@@ -193,18 +228,25 @@ export function useFollowup(refreshVersion: number) {
     record: FollowupRecord,
   ) {
     if (!record.hasNewReply || !binding.snapshot) return
-    setBindings((previous) => ({
-      ...previous,
-      [platform]: {
-        ...binding,
-        snapshot: {
-          ...binding.snapshot!,
-          records: binding.snapshot!.records.map((row) =>
-            row.id === record.id ? { ...row, hasNewReply: false } : row,
-          ),
+    setBindings((previous) => {
+      const current = previous[platform]
+      if (current?.snapshot?.accountId !== binding.snapshot!.accountId)
+        return previous
+      return {
+        ...previous,
+        [platform]: {
+          ...current,
+          snapshot: {
+            ...current.snapshot,
+            records: current.snapshot.records.map((row) =>
+              row.id === record.id && row.replyVersion === record.replyVersion
+                ? { ...row, hasNewReply: false }
+                : row,
+            ),
+          },
         },
-      },
-    }))
+      }
+    })
     try {
       if (platform === 'email')
         await mailRequest('/ack', {
