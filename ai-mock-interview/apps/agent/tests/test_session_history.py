@@ -117,6 +117,47 @@ def test_history_api_requires_secret_and_filters_owner(monkeypatch, tmp_path):
     assert client.get("/api/sessions?limit=101", headers={"x-history-secret": "test-secret"}).status_code == 422
 
 
+@pytest.mark.parametrize("durable", [False, True])
+def test_learning_source_checks_secret_and_reads_only_the_requested_owner(
+    monkeypatch, tmp_path, durable
+):
+    repo = SQLiteRepository(tmp_path / "sessions.sqlite3") if durable else MemoryRepository()
+    settings = SimpleNamespace(interview_history_secret="test-secret")
+    monkeypatch.setattr(session_api, "get_settings", lambda: settings)
+    monkeypatch.setattr(session_api, "build_deps", lambda: SimpleNamespace(repo=repo))
+
+    owned = run(repo.create_session(request("owner-a")))
+    ownerless = run(repo.create_session(request()))
+    transcript = [{"role": "user", "text": "Synthetic answer", "question_id": "q1"}]
+    run(repo.save_transcript(owned, transcript))
+    run(repo.update_status(owned, "complete"))
+    client = TestClient(app)
+    headers = {"X-History-Secret": "test-secret"}
+    source = f"/api/session/{owned}/learning-source"
+
+    assert client.get(source, params={"user_id": "owner-a"}).status_code == 401
+    assert client.get(source, headers={"X-History-Secret": "wrong"}).status_code == 401
+    unknown = client.get("/api/session/missing/learning-source", headers=headers)
+    anonymous = client.get(source, headers=headers)
+    other_owner = client.get(source, params={"user_id": "owner-b"}, headers=headers)
+    assert unknown.status_code == anonymous.status_code == other_owner.status_code == 404
+    assert unknown.json() == anonymous.json() == other_owner.json()
+
+    allowed = client.get(source, params={"user_id": "owner-a"}, headers=headers)
+    assert allowed.status_code == 200
+    assert allowed.json()["transcript"] == transcript
+    assert allowed.headers["Cache-Control"] == "private, no-store"
+    assert "user_id" not in allowed.json()
+
+    local_source = f"/api/session/{ownerless}/learning-source"
+    assert client.get(local_source, headers=headers).status_code == 200
+    assert client.get(local_source, params={"user_id": "owner-a"}, headers=headers).status_code == 404
+    assert client.get(f"/api/session/{owned}").json()["transcript"] == transcript
+
+    settings.interview_history_secret = None
+    assert client.get(local_source, headers=headers).status_code == 401
+
+
 def test_supabase_history_queries_only_the_selected_owner():
     calls = []
 

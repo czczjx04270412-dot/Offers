@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hmac
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.config import get_settings
@@ -49,18 +49,26 @@ _ALLOWED_LIVE_STATUSES = {"no_answers", "error"}
 _TERMINAL_STATUSES = {"complete", "no_answers", "error", "rejected"}
 
 
-@router.get("/api/sessions", response_model=SessionHistory)
+def require_history_secret(x_history_secret: str | None = Header(default=None)) -> None:
+    expected = get_settings().interview_history_secret
+    if not expected or not x_history_secret or not hmac.compare_digest(
+        expected.encode(), x_history_secret.encode()
+    ):
+        raise HTTPException(status_code=401, detail="History access denied")
+
+
+@router.get(
+    "/api/sessions",
+    response_model=SessionHistory,
+    dependencies=[Depends(require_history_secret)],
+)
 async def list_sessions(
     user_id: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    x_history_secret: str | None = Header(default=None),
 ) -> SessionHistory:
     # Unlike a single unguessable session URL, a directory needs a service
     # credential even on zero-auth installations. The web BFF selects the owner.
-    expected = get_settings().interview_history_secret
-    if not expected or not x_history_secret or not hmac.compare_digest(expected, x_history_secret):
-        raise HTTPException(status_code=401, detail="History access denied")
     items = await build_deps().repo.list_sessions(user_id, limit + 1, offset)
     return SessionHistory(items=items[:limit], has_more=len(items) > limit)
 
@@ -70,6 +78,22 @@ async def get_session(session_id: str) -> SessionView:
     view = await build_deps().repo.get_session_view(session_id)
     if view is None:
         raise HTTPException(status_code=404, detail="Unknown session_id")
+    return view
+
+
+@router.get(
+    "/api/session/{session_id}/learning-source",
+    response_model=SessionView,
+    dependencies=[Depends(require_history_secret)],
+    include_in_schema=False,
+)
+async def get_learning_source(
+    session_id: str, response: Response, user_id: str | None = None
+) -> SessionView:
+    view = await build_deps().repo.get_owned_session_view(session_id, user_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="Interview source unavailable")
+    response.headers["Cache-Control"] = "private, no-store"
     return view
 
 

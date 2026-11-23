@@ -24,6 +24,7 @@ from ..core.answers import answers_by_question
 from ..core.logging import get_logger
 from ..shared_models import CompetencyScore, MasteryLevel
 from .prompts import evaluate_answer_prompts
+from .structured import complete_score_json
 
 if TYPE_CHECKING:
     from ..core.deps import Deps
@@ -68,7 +69,7 @@ async def _score_question(
     competency we never probed must not read as weak; see its docstring).
     """
     system, user = evaluate_answer_prompts(question, answer.transcript)
-    raw = await deps.llm.complete_json(system=system, user=user, schema=CompetencyScore)
+    raw = await complete_score_json(deps, system=system, user=user, schema=CompetencyScore)
 
     score = _clamp_score(raw.score)
     evidence = raw.evidence or "Scored against the question rubric."
@@ -110,7 +111,9 @@ def _merge_by_competency(scores: list[CompetencyScore]) -> list[CompetencyScore]
     return merged
 
 
-async def evaluate(ctx: InterviewContext, deps: Deps) -> list[CompetencyScore]:
+async def evaluate(
+    ctx: InterviewContext, deps: Deps, *, competencies: set[str] | None = None,
+) -> list[CompetencyScore]:
     """Score every planned question and return de-duplicated competency scores.
 
     Each ``CompetencyScore.competency`` equals the corresponding question's
@@ -132,6 +135,7 @@ async def evaluate(ctx: InterviewContext, deps: Deps) -> list[CompetencyScore]:
         for question in ctx.plan.questions
         if question.id in by_question
         and (by_question[question.id].transcript or "").strip()
+        and (competencies is None or question.target_competency in competencies)
     ]
 
     semaphore = asyncio.Semaphore(_MAX_CONCURRENT_SCORING)

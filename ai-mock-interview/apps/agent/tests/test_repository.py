@@ -147,6 +147,7 @@ class _FakeSessionsTable:
         self._payload: Any = None
         self._cols: str | None = None
         self._id: str | None = None
+        self._owner: str | None = None
 
     def insert(self, payload: dict) -> _FakeSessionsTable:
         self._op, self._payload = "insert", payload
@@ -161,8 +162,11 @@ class _FakeSessionsTable:
         return self
 
     def eq(self, col: str, value: str) -> _FakeSessionsTable:
-        assert col == "id", "the repository only ever filters by primary key"
-        self._id = value
+        if col == "id":
+            self._id = value
+        else:
+            assert col == "user_id"
+            self._owner = value
         return self
 
     def limit(self, n: int) -> _FakeSessionsTable:
@@ -184,7 +188,7 @@ class _FakeSessionsTable:
         assert self._op == "select"
         self._log.append(("select", self._cols, self._id))
         row = self._store.get(self._id or "")
-        if row is None:
+        if row is None or (self._owner is not None and row.get("user_id") != self._owner):
             return _FakeSupabaseResponse([])
         cols = [c.strip() for c in (self._cols or "").split(",")]
         return _FakeSupabaseResponse([{c: row.get(c) for c in cols}])
@@ -300,6 +304,7 @@ def test_supabase_get_session_view_selects_migration_columns_and_maps_row() -> N
     the hosted deployment."""
     repo, fake = _supabase_repo()
     sid = _run(repo.create_session(_prep_request()))
+    fake.rows[sid]["created_at"] = "2026-11-13T12:48:00+00:00"
     ctx = build_mock(InterviewContext)
     sc = build_mock(ScoreCard)
     _run(repo.save_context(sid, ctx))
@@ -314,6 +319,7 @@ def test_supabase_get_session_view_selects_migration_columns_and_maps_row() -> N
     view = _run(repo.get_session_view(sid))
     assert view is not None
     assert (view.session_id, view.status) == (sid, "complete")
+    assert view.created_at == fake.rows[sid]["created_at"]
     assert view.progress == ["cv_analysis"]
     assert view.prep_warnings == ["JD text is very short."]
     assert view.context is not None
@@ -324,7 +330,7 @@ def test_supabase_get_session_view_selects_migration_columns_and_maps_row() -> N
 
     # Pin the select column list against what the migrations actually create.
     select_cols = [cols for op, cols, row_id in fake.log if op == "select" and row_id == sid][-1]
-    assert select_cols == "id,status,progress,prep_warnings,context,scorecard,transcript"
+    assert select_cols == "id,status,created_at,progress,prep_warnings,context,scorecard,transcript"
     migration_files = sorted(_MIGRATIONS_DIR.glob("*.sql"))
     assert migration_files, f"no migrations found under {_MIGRATIONS_DIR}"
     migrations_sql = "".join(p.read_text(encoding="utf-8") for p in migration_files)
@@ -333,3 +339,20 @@ def test_supabase_get_session_view_selects_migration_columns_and_maps_row() -> N
 
     # Unknown ids map to None (the API turns this into a 404, not a 500).
     assert _run(repo.get_session_view("sess_missing")) is None
+
+
+def test_supabase_learning_view_requires_a_matching_owner() -> None:
+    repo, fake = _supabase_repo()
+    owned = _run(repo.create_session(_prep_request().model_copy(update={"user_id": "owner-a"})))
+    ownerless = _run(repo.create_session(_prep_request().model_copy(update={"user_id": None})))
+    _run(repo.save_transcript(owned, [{"role": "user", "text": "Synthetic answer"}]))
+    before = list(fake.log)
+    assert _run(repo.get_owned_session_view(owned, None)) is None
+    assert _run(repo.get_owned_session_view(ownerless, None)) is None
+    assert fake.log == before
+    assert _run(repo.get_owned_session_view(owned, "owner-b")) is None
+    assert _run(repo.get_owned_session_view(ownerless, "owner-a")) is None
+    assert _run(repo.get_owned_session_view("missing", "owner-a")) is None
+    view = _run(repo.get_owned_session_view(owned, "owner-a"))
+    assert view is not None
+    assert view == _run(repo.get_session_view(owned))

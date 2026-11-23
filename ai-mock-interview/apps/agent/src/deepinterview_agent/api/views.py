@@ -45,6 +45,7 @@ class SessionView(BaseModel):
 
     session_id: str
     status: SessionStatus
+    created_at: str | None = None
     progress: list[str] = Field(default_factory=list)
     prep_warnings: list[str] = Field(default_factory=list)
     context: InterviewContext | None = None

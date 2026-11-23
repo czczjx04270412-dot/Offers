@@ -28,6 +28,8 @@ export const SCHEMAS: Record<string, ZodType> = {
   CompetencyScore: S.CompetencyScoreSchema,
   LanguageReport: S.LanguageReportSchema,
   ModelAnswer: S.ModelAnswerSchema,
+  ReviewFinding: S.ReviewFindingSchema,
+  QuestionReview: S.QuestionReviewSchema,
   ScoreCard: S.ScoreCardSchema,
   StudyModule: Coach.StudyModuleSchema,
   StudyPlan: Coach.StudyPlanSchema,

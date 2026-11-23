@@ -1,7 +1,8 @@
 .page {
   min-height: 100dvh;
-  background: #faf9f6;
+  background: #f5f7fa;
   color: #242731;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
 }
 .header {
   height: 72px;
@@ -9,7 +10,7 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  border-bottom: 1px solid #e7e3da;
+  border-bottom: 1px solid #e1e7ef;
   background: #fff;
   h1 {
     margin: 0;
@@ -31,13 +32,17 @@
   min-width: 0;
   overflow-x: auto;
   a {
+    display: flex;
+    align-items: center;
     padding: 12px 8px;
-    color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+    color: #637187;
     text-decoration: none;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: 14px;
   }
-  a[aria-current='page'] { color: var(--accent-color); }
+  a:hover, a[aria-current='page'] { color: #2e5995; }
+  a[aria-current='page'] { border-bottom-color: #2e5995; font-weight: 600; }
 }
 .back {
   margin-left: auto;
@@ -54,7 +59,7 @@
   width: 100%;
   height: 100%;
   border: 0;
-  background: #faf9f6;
+  background: #f5f7fa;
 }
 .status {
   min-height: 100%;

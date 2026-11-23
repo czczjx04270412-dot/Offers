@@ -57,7 +57,7 @@ interface SetupWizardProps {
   error: string | null;
 }
 
-/** KNOWVIA desktop preparation. Form values remain owned by SetupForm. */
+/** KNOWVIA responsive preparation. Form values remain owned by SetupForm. */
 export function SetupWizard({
   resume,
   job,
@@ -103,13 +103,7 @@ export function SetupWizard({
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialog.showModal();
-    const viewport = window.matchMedia("(min-width: 1024px)");
-    const closeOnMobile = () => {
-      if (!viewport.matches) setSettingsOpen(false);
-    };
-    viewport.addEventListener("change", closeOnMobile);
     return () => {
-      viewport.removeEventListener("change", closeOnMobile);
       dialog.close();
       document.body.style.overflow = overflow;
     };
@@ -130,7 +124,7 @@ export function SetupWizard({
   }
 
   return (
-    <div className={styles.desktop}>
+    <div className={styles.wizard}>
       <form className={styles.workspace} onSubmit={submit}>
         <nav
           className={styles.steps}
@@ -303,7 +297,7 @@ export function SetupWizard({
                       src={persona.portrait_url}
                       alt=""
                       fill
-                      sizes="(min-width: 1440px) 260px, 22vw"
+                      sizes="(max-width: 699px) 45vw, (max-width: 1023px) 23vw, (min-width: 1440px) 260px, 22vw"
                     />
                   </span>
                   <span className={styles.teacherName}>

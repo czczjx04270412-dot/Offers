@@ -80,7 +80,7 @@ def test_live_dialogue_is_readable_and_all_spoken_answers_reach_scoring(monkeypa
     assert dialogue[1]["text"] in evaluation["user"]
     assert dialogue[3]["text"] in evaluation["user"]
     assert "Last saved summary" not in evaluation["user"]
-    reference = next(p for p in prompts if "schema" not in p)
+    reference = next(p for p in prompts if p.get("schema").__name__ == "_AnswerCoachingDraft")
     assert dialogue[1]["text"] in reference["user"]
     assert dialogue[3]["text"] in reference["user"]
 

@@ -7,6 +7,7 @@ import {
   type PlannedQuestion,
 } from "@deepinterview/shared";
 import { serverEnv } from "@/lib/env";
+import { appPath } from "@/lib/app-path";
 import { getMessages, resolveLocale, type Locale } from "@/lib/i18n";
 import { localizeContent } from "@/lib/localize-content";
 import { buildReportTranscript } from "@/lib/report-transcript";
@@ -29,6 +30,9 @@ import { StrengthsGaps } from "@/components/report/strengths-gaps";
 import { ModelAnswers } from "@/components/report/model-answers";
 import { ScoringPoll } from "@/components/report/scoring-poll";
 import { TranscriptSection } from "@/components/report/transcript-section";
+import { DetailedReview, GenerateReviewButton } from "@/components/report/detailed-review";
+import { OpenInterviewLearning } from "@/components/report/open-interview-learning";
+import { buildLearningHandoff } from "@/lib/learning-handoff";
 
 // Reads server-only config and calls the agent API per request; never prerender.
 export const dynamic = "force-dynamic";
@@ -124,10 +128,7 @@ async function load(id: string): Promise<Loaded> {
     // cards so the page shows an honest notice instead of silent blanks.
     if (view.scorecard && (hasScores || view.status === "complete")) {
       const c = view.scorecard;
-      const narrativeMissing =
-        c.strengths.length === 0 &&
-        c.weaknesses.length === 0 &&
-        c.model_answers.length === 0;
+      const narrativeMissing = c.summary.startsWith("Partial scorecard:");
       return {
         ...base,
         state: "ready",
@@ -201,6 +202,7 @@ export default async function ReportPage({
   const { id } = await params;
   const locale = resolveLocale((await cookies()).get("locale")?.value);
   const r = getMessages(locale).report;
+  const reviewLabels = getMessages(locale).review;
 
   // No auth gate: OSS reads the report through the agent API, which needs no
   // sign-in. (Hosted/multi-tenant deployments add auth as a separate layer.)
@@ -320,10 +322,20 @@ export default async function ReportPage({
   const plannedQuestions: Pick<PlannedQuestion, "id" | "text">[] =
     loaded.context?.plan.questions ??
     SAMPLE_INTERVIEW.questions.map((q) => ({ id: q.id, text: { en: q.text } }));
+  const handoff = loaded.state === "ready" && loaded.context
+    ? buildLearningHandoff({
+        session_id: id, status: "complete", context: loaded.context,
+        scorecard: loaded.scorecard, transcript: loaded.transcript,
+        progress: [], prep_warnings: [],
+      })
+    : null;
   const reportContent = {
-    scorecard: loaded.scorecard,
+    scorecard: loaded.scorecard.summary.startsWith("Partial scorecard:") ? {
+      ...loaded.scorecard, summary: "", next_steps: [],
+    } : loaded.scorecard,
     role: loaded.role,
     company: loaded.company,
+    reviewDisplay: handoff ? { evidence: handoff.evidence, tasks: handoff.tasks } : null,
     ...buildTranscript(loaded, locale),
     questions: plannedQuestions
       .filter((q) =>
@@ -354,7 +366,10 @@ export default async function ReportPage({
       </StatusShell>
     );
   }
-  const { scorecard, role, company, turns, legacy, questions } = localized;
+  const { scorecard, role, company, turns, legacy, questions, reviewDisplay } = localized;
+  const incompleteReport = loaded.degraded || handoff?.evidence.some(
+    (item) => !loaded.scorecard.competency_scores.some((score) => score.competency === item.competency),
+  );
   const questionText = Object.fromEntries(
     questions.map((q) => [q.id, q.text[locale] || q.text.en || ""]),
   );
@@ -376,7 +391,7 @@ export default async function ReportPage({
         <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">
           {role && company ? (
             <>
-              {role} · {company} ·{" "}
+              {role} · {company}{scorecard.summary && " · "}
             </>
           ) : null}
           {scorecard.summary}
@@ -385,13 +400,16 @@ export default async function ReportPage({
 
       {/* Partial (degraded) card: the agent persisted it without the full
           narrative — show what's there, with an honest notice. */}
-      {loaded.degraded && (
+      {incompleteReport && (
         <div className="mt-6 flex items-start gap-2 rounded-[10px] border border-line bg-accent-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-soft">
           <AlertTriangle
             className="mt-0.5 h-4 w-4 shrink-0 text-accent"
             aria-hidden
           />
-          <span>{r.partial}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>{r.partial}</span>
+            {handoff && <GenerateReviewButton sessionId={id} labels={reviewLabels} repair />}
+          </div>
         </div>
       )}
 
@@ -426,6 +444,7 @@ export default async function ReportPage({
             <CardDescription>{r.nextStepsDescription}</CardDescription>
           </CardHeader>
           <CardContent className="pb-6">
+            {scorecard.next_steps.length === 0 && <p className="text-sm text-muted">{r.noSignal}</p>}
             <ol className="space-y-3">
               {scorecard.next_steps.map((step, i) => (
                 <li
@@ -443,14 +462,22 @@ export default async function ReportPage({
         </Card>
       </section>
 
-      {/* Stronger answers */}
-      <section className="mt-4">
+      {handoff && reviewDisplay && <section className="mt-4">
+        <DetailedReview
+          sessionId={id} revision={handoff.source.report_revision}
+          evidence={reviewDisplay.evidence} tasks={reviewDisplay.tasks}
+          scorecard={scorecard} labels={reviewLabels}
+          showGenerate={!incompleteReport}
+        />
+      </section>}
+
+      {loaded.state === "sample" && <section className="mt-4">
         <ModelAnswers
           answers={scorecard.model_answers}
           questionText={questionText}
           labels={r}
         />
-      </section>
+      </section>}
 
       {/* Transcript */}
       <section className="mt-4">
@@ -466,18 +493,17 @@ export default async function ReportPage({
               <p className="mt-1 text-sm text-muted">{r.studyDescription}</p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-3">
-              <Link
-                // Pass the session so the Prep Coach builds from THIS report's
-                // real scorecard (the sample preview links plain /prep).
-                href={
-                  loaded.state === "ready"
-                    ? `/prep?session=${encodeURIComponent(id)}`
-                    : "/prep"
-                }
-                className={buttonClasses()}
-              >
-                {r.practiceWeak}
-              </Link>
+              {handoff && appPath("") === "/mock-interview" ? (
+                <OpenInterviewLearning
+                  sessionId={id}
+                  revision={handoff.source.report_revision}
+                  labels={reviewLabels}
+                />
+              ) : (
+                <Link href={handoff ? "#interview-learning-tasks" : "/prep"} className={buttonClasses()}>
+                  {r.practiceWeak}
+                </Link>
+              )}
               <Link href="/setup" className={buttonClasses({ variant: "out" })}>
                 {r.practiceAgain}
               </Link>

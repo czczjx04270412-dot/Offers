@@ -79,6 +79,125 @@
             ]
           }
         },
+        "question_reviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question_id": {
+                "type": "string"
+              },
+              "audit_version": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "strengths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "expected_points": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "category": {
+                      "type": "string",
+                      "enum": [
+                        "knowledge",
+                        "application",
+                        "expression"
+                      ]
+                    },
+                    "observation": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "evidence_quote": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "suggestion": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "learning_goal": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "prerequisites": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "diagnostic_question": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "practice": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "success_criteria": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "confidence": {
+                      "type": "string",
+                      "enum": [
+                        "high",
+                        "medium",
+                        "low"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "category",
+                    "observation",
+                    "evidence_quote",
+                    "reason",
+                    "suggestion",
+                    "learning_goal",
+                    "prerequisites",
+                    "diagnostic_question",
+                    "practice",
+                    "success_criteria",
+                    "confidence"
+                  ]
+                }
+              },
+              "answer_outline": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "question_id",
+              "strengths",
+              "expected_points",
+              "findings",
+              "answer_outline"
+            ]
+          }
+        },
         "next_steps": {
           "type": "array",
           "items": {

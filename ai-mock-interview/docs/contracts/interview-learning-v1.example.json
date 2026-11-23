@@ -1,0 +1,341 @@
+{
+  "schema_version": "1.0",
+  "id": "handoff_28003bf5949bb2f81e9faed9",
+  "integration_status": "prepared",
+  "selected_task_id": null,
+  "source": {
+    "module": "mock-interview",
+    "session_id": "sess_synthetic_review",
+    "report_revision": "e605893492fd0f44ac3271ce",
+    "report_path": "/report/sess_synthetic_review",
+    "created_at": null
+  },
+  "context": {
+    "role": "AI 产品实习生",
+    "company": "合成测试公司",
+    "seniority": "intern",
+    "job_description": "负责 AI 产品指标设计、用户研究和实验验证。",
+    "requirements": [
+      "定义指标口径",
+      "设计验证方案"
+    ],
+    "responsibilities": [
+      "分析用户反馈并改进产品"
+    ],
+    "assessment_limits": [
+      "若回答来自语音转写，含混术语需先与用户确认。",
+      "文字记录可用于分析回答思路与说明的完整性，发音和口音需要原始音频才能判断。"
+    ],
+    "candidate_background": {
+      "headline": "AI 产品方向实习生",
+      "skills": [
+        "产品分析"
+      ],
+      "years_experience": 0,
+      "seniority": "intern"
+    }
+  },
+  "coverage": {
+    "planned": 3,
+    "answered": 2,
+    "unassessed_question_ids": [
+      "q2"
+    ],
+    "transcript_available": true
+  },
+  "transcript": [
+    {
+      "source_index": 0,
+      "role": "assistant",
+      "text": "你如何评估用户参与度？",
+      "question_id": "q1"
+    },
+    {
+      "source_index": 1,
+      "role": "user",
+      "text": "我主要看日活。",
+      "question_id": "q1"
+    },
+    {
+      "source_index": 2,
+      "role": "assistant",
+      "text": "你如何定义活跃？",
+      "question_id": "q1"
+    },
+    {
+      "source_index": 3,
+      "role": "user",
+      "text": "当时没有固定口径。",
+      "question_id": "q1"
+    },
+    {
+      "source_index": 4,
+      "role": "assistant",
+      "text": "你如何比较不同渠道的用户？",
+      "question_id": "q3"
+    },
+    {
+      "source_index": 5,
+      "role": "user",
+      "text": "我会比较不同渠道的留存。",
+      "question_id": "q3"
+    },
+    {
+      "source_index": 6,
+      "role": "assistant",
+      "text": "谢谢参加面试。",
+      "question_id": ""
+    }
+  ],
+  "evidence": [
+    {
+      "id": "evidence_b7c29c6ff8f73dacd0e3417b",
+      "question_id": "q1",
+      "recorded_question": "你如何评估用户参与度？",
+      "planned_question": "你如何评估用户参与度？",
+      "answer": "我主要看日活。\n\n当时没有固定口径。",
+      "answer_source": "transcript",
+      "turn_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "competency": "产品指标设计",
+      "rubric": [
+        {
+          "criterion": "指标口径",
+          "description": "说明指标定义、分母和统计周期。",
+          "weight": 0.5
+        },
+        {
+          "criterion": "验证效果",
+          "description": "结合用户分层和验证方案解释产品效果。",
+          "weight": 0.5
+        }
+      ]
+    },
+    {
+      "id": "evidence_c1e9f0a3a8b01772fd9a23aa",
+      "question_id": "q3",
+      "recorded_question": "你如何比较不同渠道的用户？",
+      "planned_question": "你如何比较不同渠道的用户？",
+      "answer": "我会比较不同渠道的留存。",
+      "answer_source": "transcript",
+      "turn_indices": [
+        4,
+        5
+      ],
+      "competency": "产品指标设计",
+      "rubric": [
+        {
+          "criterion": "指标口径",
+          "description": "说明指标定义、分母和统计周期。",
+          "weight": 0.5
+        },
+        {
+          "criterion": "验证效果",
+          "description": "结合用户分层和验证方案解释产品效果。",
+          "weight": 0.5
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "learning_43ac5c3aae99da2e0e40610e",
+      "topic": "产品指标设计",
+      "category": "knowledge",
+      "priority": "high",
+      "confidence": "medium",
+      "basis": "question_review",
+      "skill_id": null,
+      "evidence_ids": [
+        "evidence_b7c29c6ff8f73dacd0e3417b",
+        "evidence_c1e9f0a3a8b01772fd9a23aa"
+      ],
+      "observations": [
+        {
+          "evidence_id": "evidence_b7c29c6ff8f73dacd0e3417b",
+          "quote": "我主要看日活",
+          "observation": "回答中缺少指标口径。",
+          "reason": "只有指标名称，难以判断不同周期的结果是否可比。",
+          "suggestion": "补充活跃事件、去重方式与统计周期，再说明选择依据。"
+        }
+      ],
+      "learning_goals": [
+        "能够定义活跃指标的计算口径并解释适用场景。"
+      ],
+      "prerequisites": [
+        "用户事件与去重"
+      ],
+      "diagnostic_questions": [
+        "你会如何定义一次有效活跃？"
+      ],
+      "exercises": [
+        "为一个 AI 面试产品写出活跃指标和留存指标的计算口径。"
+      ],
+      "success_criteria": [
+        "清楚说明统计对象、事件、去重方式与时间周期。",
+        "能够解释指标变化需要用什么证据验证。"
+      ]
+    }
+  ],
+  "report": {
+    "planned_questions": [
+      {
+        "id": "q1",
+        "section": "intro",
+        "text": {
+          "en": "How do you evaluate engagement?",
+          "zh": "你如何评估用户参与度？"
+        },
+        "difficulty": 3,
+        "rubric": [
+          {
+            "criterion": "指标口径",
+            "weight": 0.5,
+            "description": "说明指标定义、分母和统计周期。"
+          },
+          {
+            "criterion": "验证效果",
+            "weight": 0.5,
+            "description": "结合用户分层和验证方案解释产品效果。"
+          }
+        ],
+        "followups": [
+          "mock"
+        ],
+        "target_competency": "产品指标设计"
+      },
+      {
+        "id": "q2",
+        "section": "intro",
+        "text": {
+          "en": "Unasked coding question",
+          "zh": "未问过的编程题"
+        },
+        "difficulty": 3,
+        "rubric": [
+          {
+            "criterion": "指标口径",
+            "weight": 0.5,
+            "description": "说明指标定义、分母和统计周期。"
+          },
+          {
+            "criterion": "验证效果",
+            "weight": 0.5,
+            "description": "结合用户分层和验证方案解释产品效果。"
+          }
+        ],
+        "followups": [
+          "mock"
+        ],
+        "target_competency": "编程能力"
+      },
+      {
+        "id": "q3",
+        "section": "intro",
+        "text": {
+          "en": "How do you compare channels?",
+          "zh": "你如何比较不同渠道的用户？"
+        },
+        "difficulty": 3,
+        "rubric": [
+          {
+            "criterion": "指标口径",
+            "weight": 0.5,
+            "description": "说明指标定义、分母和统计周期。"
+          },
+          {
+            "criterion": "验证效果",
+            "weight": 0.5,
+            "description": "结合用户分层和验证方案解释产品效果。"
+          }
+        ],
+        "followups": [
+          "mock"
+        ],
+        "target_competency": "产品指标设计"
+      }
+    ],
+    "scorecard": {
+      "overall_score": 2.5,
+      "competency_scores": [
+        {
+          "competency": "产品指标设计",
+          "score": 2.5,
+          "evidence": "回答提到了日活，但没有解释统计口径。",
+          "level": "developing"
+        }
+      ],
+      "strengths": [
+        "能够关注用户活跃情况。"
+      ],
+      "weaknesses": [
+        "需要明确指标口径和验证方法。"
+      ],
+      "weak_competencies": [
+        "产品指标设计"
+      ],
+      "model_answers": [
+        {
+          "question_id": "q1",
+          "answer": "我会先明确产品目标，再定义有效活跃事件、去重方式与统计周期，并结合留存和分层分析验证结果。"
+        }
+      ],
+      "question_reviews": [
+        {
+          "question_id": "q1",
+          "audit_version": 1,
+          "strengths": [
+            "关注了用户活跃行为。"
+          ],
+          "expected_points": [
+            "定义指标口径。",
+            "说明用户分层。",
+            "验证产品效果。"
+          ],
+          "findings": [
+            {
+              "category": "knowledge",
+              "observation": "回答中缺少指标口径。",
+              "evidence_quote": "我主要看日活",
+              "reason": "只有指标名称，难以判断不同周期的结果是否可比。",
+              "suggestion": "补充活跃事件、去重方式与统计周期，再说明选择依据。",
+              "learning_goal": "能够定义活跃指标的计算口径并解释适用场景。",
+              "prerequisites": [
+                "用户事件与去重"
+              ],
+              "diagnostic_question": "你会如何定义一次有效活跃？",
+              "practice": "为一个 AI 面试产品写出活跃指标和留存指标的计算口径。",
+              "success_criteria": [
+                "清楚说明统计对象、事件、去重方式与时间周期。",
+                "能够解释指标变化需要用什么证据验证。"
+              ],
+              "confidence": "medium"
+            }
+          ],
+          "answer_outline": [
+            "说明产品目标。",
+            "定义指标口径。",
+            "结合分层验证结果。"
+          ]
+        }
+      ],
+      "next_steps": [
+        "定义指标口径并用一个产品案例练习。"
+      ],
+      "language_report": {
+        "fluency_score": 3,
+        "filler_word_count": 0,
+        "clarity_score": 3,
+        "code_switching_notes": "",
+        "pronunciation_notes": "",
+        "summary": "表达基本清楚。"
+      },
+      "summary": "已经关注用户行为，需要补充口径定义与效果验证方法。",
+      "coverage_pct": 0.6666666666666666
+    }
+  }
+}

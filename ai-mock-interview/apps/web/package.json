@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "export:learning-contract": "node ../../packages/shared/node_modules/tsx/dist/cli.mjs --tsconfig tsconfig.json scripts/export-learning-contract.ts",
     "test": "vitest run"
   },
   "dependencies": {

@@ -31,6 +31,26 @@ export function CompetencyChart({
   competencies: CompetencyScore[];
 }) {
   const labels = useMessages().report;
+  if (!competencies.length) {
+    return <p className="text-sm text-muted">{labels.noSignal}</p>;
+  }
+  if (competencies.length < 3) {
+    return (
+      <ul className="space-y-4">
+        {competencies.map(({ competency, score }) => (
+          <li key={competency}>
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span>{competency}</span>
+              <span className="shrink-0 tabular-nums text-accent">{score} / 5</span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-accent-soft" aria-hidden>
+              <div className="h-full rounded-full bg-accent" style={{ width: `${score * 20}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   const data = competencies.map((c) => ({
     competency: c.competency,
     score: c.score,

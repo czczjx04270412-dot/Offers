@@ -48,6 +48,11 @@ describe("Chinese display content", () => {
       citations: [
         { title: "Interview notes", url: "https://example.com/source" },
       ],
+      question_reviews: [{ question_id: "q1", findings: [{
+        category: "knowledge", confidence: "medium", evidence_quote: "Exact candidate words.",
+        observation: "The definition is missing.",
+      }] }],
+      tasks: [{ id: "learning_id", basis: "legacy_score", priority: "high", category: "needs_diagnosis", evidence_ids: ["evidence_id"], observations: [{ quote: "Exact candidate words." }] }],
     };
     const result = await localizeContent(original, "zh");
     expect(result.summary).toBe("中文反馈");
@@ -69,6 +74,10 @@ describe("Chinese display content", () => {
       zh: "中文反馈",
     });
     expect(original.summary).toBe("A clear summary.");
+    expect(result.question_reviews[0]!.findings[0]!).toEqual({
+      category: "knowledge", confidence: "medium", evidence_quote: "Exact candidate words.", observation: "中文反馈",
+    });
+    expect(result.tasks).toEqual(original.tasks);
   });
 
   it("rejects incomplete translations so an unsuccessful response is retried", async () => {

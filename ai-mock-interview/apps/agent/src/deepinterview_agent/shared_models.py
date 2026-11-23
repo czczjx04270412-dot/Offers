@@ -192,6 +192,31 @@ class ModelAnswer(BaseModel):
     answer: str
 
 
+class ReviewFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    category: Literal["knowledge", "application", "expression"]
+    observation: str = Field(min_length=1)
+    evidence_quote: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+    suggestion: str = Field(min_length=1)
+    learning_goal: str = Field(min_length=1)
+    prerequisites: list[str]
+    diagnostic_question: str = Field(min_length=1)
+    practice: str = Field(min_length=1)
+    success_criteria: list[str]
+    confidence: Literal["high", "medium", "low"]
+
+
+class QuestionReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_id: str
+    audit_version: int = 0
+    strengths: list[str]
+    expected_points: list[str]
+    findings: list[ReviewFinding]
+    answer_outline: list[str]
+
+
 class ScoreCard(BaseModel):
     model_config = ConfigDict(extra="forbid")
     overall_score: float
@@ -200,6 +225,7 @@ class ScoreCard(BaseModel):
     weaknesses: list[str]
     weak_competencies: list[str]
     model_answers: list[ModelAnswer]
+    question_reviews: list[QuestionReview] = Field(default_factory=list)
     next_steps: list[str]
     language_report: LanguageReport
     summary: str
@@ -362,6 +388,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "CompetencyScore": CompetencyScore,
     "LanguageReport": LanguageReport,
     "ModelAnswer": ModelAnswer,
+    "ReviewFinding": ReviewFinding,
+    "QuestionReview": QuestionReview,
     "ScoreCard": ScoreCard,
     "StudyModule": StudyModule,
     "StudyPlan": StudyPlan,

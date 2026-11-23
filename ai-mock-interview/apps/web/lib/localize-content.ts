@@ -19,6 +19,17 @@ const STRUCTURAL_FIELDS = new Set([
   "ended_at",
   "url",
   "website",
+  "category",
+  "confidence",
+  "basis",
+  "priority",
+  "skill_id",
+  "evidence_quote",
+  "evidence_id",
+  "evidence_ids",
+  "quote",
+  "answer_source",
+  "turn_indices",
 ]);
 
 /** Visit display strings while retaining routing keys and contract enum values. */

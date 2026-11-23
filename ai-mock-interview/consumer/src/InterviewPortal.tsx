@@ -56,7 +56,8 @@ export default function InterviewPortal() {
           <Link to="/interview-assistant">AI辅助面试</Link>
           <Link to="/interview" aria-current="page">AI模拟面试</Link>
           <Link to="/applications">AI网申投递</Link>
-          <Link to="/workspace">我的工作台</Link>
+          <Link to="/agent-learning">Agent学习</Link>
+        <Link to="/workspace">我的工作台</Link>
         </nav>
         <Link to="/" className={styles.back}>
           返回首页

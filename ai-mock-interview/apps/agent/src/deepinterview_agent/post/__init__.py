@@ -32,6 +32,7 @@ from ..shared_models import LanguageReport, ScoreCard
 from .evaluator import evaluate
 from .language_coach import coach
 from .report import (
+    PARTIAL_NARRATIVE_PREFIX,
     _coverage_pct,
     _overall_score,
     _weak_competencies,
@@ -134,12 +135,10 @@ def _degraded_scorecard(
         weaknesses=[],
         weak_competencies=_weak_competencies(comp_scores),
         model_answers=[],
-        next_steps=["Re-run scoring to generate the full written report."],
+        next_steps=[],
         language_report=lang_report,
         summary=(
-            "Partial scorecard: detailed report generation was temporarily "
-            "unavailable. Competency scores are preserved; re-run scoring for "
-            "the full narrative and model answers."
+            f"{PARTIAL_NARRATIVE_PREFIX} overall feedback is temporarily unavailable."
         ),
         coverage_pct=_coverage_pct(ctx),
     )
@@ -279,13 +278,11 @@ async def _run_score_locked(req: ScoreRequest, deps: Deps) -> ScoreCard:
             lang_report = _fallback_language_report()
 
         with start_span("post.report"):
-            scorecard = await _guarded(
-                generate_report(ctx, comp_scores, lang_report, deps),
-                label="generate_report",
-                timeout=timeout,
-            )
-        if scorecard is None:
-            scorecard = _degraded_scorecard(ctx, comp_scores, lang_report)
+            try:
+                scorecard = await generate_report(ctx, comp_scores, lang_report, deps)
+            except Exception:
+                log.exception("post: report assembly failed; preserving scores")
+                scorecard = _degraded_scorecard(ctx, comp_scores, lang_report)
 
         await deps.repo.save_scorecard(req.session_id, scorecard)
         await deps.repo.update_status(req.session_id, "complete")
