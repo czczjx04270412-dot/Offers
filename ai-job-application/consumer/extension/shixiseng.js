@@ -1,5 +1,6 @@
 import { parseShixisengDocument } from './shixiseng-page.js';
 import { parseJobDocument } from './documents.js';
+import { httpReadFailure, platformReadError } from './platform-access.js';
 
 const origin = 'https://www.shixiseng.com';
 
@@ -60,7 +61,7 @@ async function getResponse(url) {
   try {
     response = await fetch(url, { credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
   } catch { throw new Error('实习僧后台请求未成功，请检查网络、登录或验证提示后恢复读取。'); }
-  if (!response.ok) throw new Error(`实习僧后台读取未成功（HTTP ${response.status}），已暂停，请检查平台提示后恢复。`);
+  if (!response.ok) throw platformReadError(httpReadFailure('实习僧', response.status));
   return response;
 }
 
@@ -77,7 +78,7 @@ export async function handleShixiseng(message, sender) {
     const params = shixisengParameters(message.payload, true);
     const response = await getResponse(params.url);
     const data = await parseJobDocument(sender.tab.id, parseShixisengDocument, { html: await response.text() });
-    if (data.error) throw new Error(data.error);
+    if (data.error) throw Object.assign(new Error(data.error), data.platformAccess ? { platformAccess: data.platformAccess } : {});
     return data;
   }
   if (!['PREPARE', 'FETCH_PAGE'].includes(message.command)) throw new Error('不支持此实习僧操作。');

@@ -7,9 +7,9 @@ try {
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $scriptPath = Join-Path $PSScriptRoot 'application_mail.py'
 $requirements = Join-Path $PSScriptRoot 'requirements.txt'
-python -c 'import cryptography' 2>$null
+python -c 'import cryptography, imapclient' 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "邮箱服务需要 Python 加密依赖，请运行 python -m pip install -r `"$requirements`"。"
+    Write-Error "邮箱服务需要 Python 邮件及加密依赖，请运行 python -m pip install -r `"$requirements`"。"
     exit 1
 }
 $logDirectory = Join-Path $projectRoot '.local-preview/application-mail'

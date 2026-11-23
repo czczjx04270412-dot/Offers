@@ -22,14 +22,16 @@ function PageCheckbox({ jobs, selection }: { jobs: SearchResultRow[]; selection:
     onChange={event => selection.onChange(jobs, event.target.checked)} />
 }
 
-export default function JobResults({ jobs, sort, selection }: { jobs: SearchResultRow[]; sort?: string; selection?: ResultSelection }) {
+export default function JobResults({ jobs, sort, selection, applied }: { jobs: SearchResultRow[]; sort?: string; selection?: ResultSelection; applied: ReadonlySet<string> }) {
   const navigation = useBossNavigation()
+  const rowClass = (job: SearchResultRow) => [applied.has(job.key) && styles.appliedJob, selection?.selectedKeys.has(job.key) && styles.selectedJob].filter(Boolean).join(' ')
+  const destinationLabel = (job: SearchResultRow) => applied.has(job.key) ? '已投递' : job.linkLabel
   return <>
     {navigation.notice}
     <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="岗位结果表格，可横向滚动">
       <table className={`${styles.table} ${selection ? styles.selectableTable : ''}`}>
         <thead><tr>{selection && <th scope="col" className={styles.selectionCell}><PageCheckbox jobs={jobs} selection={selection} /></th>}{['职位', '薪资', '公司名称', '企业类别', '行业类别', '城市', '学历要求', '届数', '截止时间', '投递地址'].map(name => <th key={name} scope="col" aria-sort={name === '薪资' && sort === 'salary_desc' ? 'descending' : undefined}>{name}</th>)}</tr></thead>
-        <tbody>{jobs.map(job => <tr key={job.key} className={selection?.selectedKeys.has(job.key) ? styles.selectedJob : undefined}>
+        <tbody>{jobs.map(job => <tr key={job.key} className={rowClass(job)}>
           {selection && <td className={styles.selectionCell}><input type="checkbox" className={styles.jobCheckbox}
             aria-label={`选择 ${job.company} · ${job.title}`} checked={selection.selectedKeys.has(job.key)}
             onChange={event => selection.onChange([job], event.target.checked)} /></td>}
@@ -39,13 +41,13 @@ export default function JobResults({ jobs, sort, selection }: { jobs: SearchResu
           <td>{job.companySource ? <a className={styles.companyTag} href={job.companySource} target="_blank" rel="noopener noreferrer" title={job.companyFocus}>{job.companyType} ↗</a> : <span className={styles.muted}>{job.companyType}</span>}</td>
           <td>{job.industry}</td><td>{job.city}</td><td title={job.educationRaw}>{job.education}</td>
           <td title={job.graduationHint}>{job.graduateYearLabel ?? (job.graduateYear ? `${job.graduateYear}届` : '未知')}</td><td className={styles.date}>{job.deadline}</td>
-          <td>{job.href ? <ResultLink job={job} onNavigate={navigation.handleLink}>{job.linkLabel}</ResultLink> : <span className={styles.muted}>未知</span>}</td>
+          <td>{job.href ? <ResultLink job={job} onNavigate={navigation.handleLink}>{destinationLabel(job)}</ResultLink> : <span className={styles.muted}>未知</span>}</td>
         </tr>)}</tbody>
       </table>
     </div>
     <div className={styles.mobileJobs}>
       {selection && <label className={styles.mobilePageSelection}><PageCheckbox jobs={jobs} selection={selection} />全选本页岗位</label>}
-      {jobs.map(job => <article key={job.key} className={`${styles.mobileJob} ${selection?.selectedKeys.has(job.key) ? styles.selectedJob : ''}`}>
+      {jobs.map(job => <article key={job.key} className={`${styles.mobileJob} ${rowClass(job)}`}>
       {selection && <label className={styles.mobileRowSelection}><input type="checkbox" className={styles.jobCheckbox}
         aria-label={`选择 ${job.company} · ${job.title}`} checked={selection.selectedKeys.has(job.key)}
         onChange={event => selection.onChange([job], event.target.checked)} />选择此岗位</label>}
@@ -53,7 +55,7 @@ export default function JobResults({ jobs, sort, selection }: { jobs: SearchResu
       <p>{job.company}</p><div className={styles.mobileMeta}><span>{job.city}</span><span title={job.educationRaw}>{job.education}</span><span>{job.jobType}</span></div>
       {job.matchReason && <p className={styles.matchReason} title={job.matchReason}>职责匹配 {job.matchReason}</p>}
       <dl><div><dt>企业类别</dt><dd>{job.companyType}</dd></div><div><dt>行业</dt><dd>{job.industry}</dd></div><div><dt>截止时间</dt><dd>{job.deadline}</dd></div><div><dt>届数</dt><dd title={job.graduationHint}>{job.graduateYearLabel ?? (job.graduateYear ? `${job.graduateYear}届` : '未知')}</dd></div></dl>
-      {job.href ? <ResultLink job={job} onNavigate={navigation.handleLink}>{job.linkLabel}</ResultLink> : <span className={styles.muted}>未知</span>}
+      {job.href ? <ResultLink job={job} onNavigate={navigation.handleLink}>{destinationLabel(job)}</ResultLink> : <span className={styles.muted}>未知</span>}
     </article>)}</div>
   </>
 }

@@ -5,7 +5,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from application_mail import MailDelivery
 from mailboxes import Mailboxes
@@ -94,6 +94,24 @@ class MailboxTests(unittest.TestCase):
     def test_display_name_and_similar_sender_do_not_match(self):
         self.assertEqual('b@example.test', sender_address('"a@example.test" <b@example.test>'))
         self.assertEqual('', sender_address('a@example.test, b@example.test'))
+    def test_qq_login_target_and_account_hint_repair_legacy_records_without_changing_reply_state(self):
+        payload = self.payload()
+        self.boxes.send('user-one', payload)
+        expected = 'https://wx.mail.qq.com/login/loginpage?cancel_login=true'
+        record = self.boxes.followup('user-one')['snapshot']['records'][0]
+        self.assertEqual(expected, record['chatUrl'])
+        self.assertEqual('synthetic@qq.com', record['mailboxAddress'])
+        with self.delivery.connect() as db:
+            db.execute("UPDATE mailbox_jobs SET chat_url='https://mail.qq.com/',reply_version='reply-one',seen_version='reply-one'")
+        restored = self.boxes.followup('user-one')['snapshot']['records'][0]
+        self.assertEqual(expected, restored['chatUrl'])
+        self.assertFalse(restored['hasNewReply'])
+        self.assertEqual([], self.boxes.followup('user-two')['snapshot']['records'])
+        # A provider-specific message destination retains its precise target.
+        with self.delivery.connect() as db:
+            db.execute("UPDATE mailbox_jobs SET chat_url='https://mail.google.com/mail/u/0/#all/synthetic-thread'")
+        precise = self.boxes.followup('user-one')['snapshot']['records'][0]
+        self.assertEqual('https://mail.google.com/mail/u/0/#all/synthetic-thread', precise['chatUrl'])
     def test_163_and_gmail_use_same_owner_contact_and_receipt_flow(self):
         netease = self.boxes.bind('user-one', '163', 'synthetic@163.com', {'authorizationCode': 'test-code'})
         self.boxes.send('user-one', {**self.payload(), 'bindingId': netease['id']})
@@ -114,6 +132,63 @@ class MailboxTests(unittest.TestCase):
             self.boxes.sync('user-one', self.bound['id'])
         self.assertEqual('connected', self.boxes.list('user-one')[0]['state'])
         self.assertTrue(self.boxes.followup('user-one')['snapshot']['records'][0]['hasNewReply'])
+    def test_scheduled_sync_is_visible_before_worker_starts_and_duplicate_checks_coalesce(self):
+        with patch('mailboxes.threading.Thread') as thread:
+            self.boxes.schedule_sync('user-one', self.bound['id'])
+            self.assertTrue(self.boxes.followup('user-one')['syncing'])
+            self.boxes.schedule_sync('user-one', self.bound['id'])
+            self.assertEqual(1, thread.call_count)
+            thread.call_args.kwargs['target'](*thread.call_args.kwargs['args'])
+            # A notification arriving during a scan needs a trailing catch-up.
+            self.assertEqual(2, thread.call_count)
+            self.assertTrue(self.boxes.followup('user-one')['syncing'])
+            thread.call_args.kwargs['target'](*thread.call_args.kwargs['args'])
+        self.assertFalse(self.boxes.followup('user-one')['syncing'])
+    def test_thread_start_failure_releases_sync_reservation(self):
+        with patch('mailboxes.threading.Thread') as thread:
+            thread.return_value.start.side_effect = RuntimeError('synthetic thread failure')
+            with self.assertRaises(RuntimeError):
+                self.boxes.schedule_sync('user-one', self.bound['id'])
+        self.assertFalse(self.boxes.followup('user-one')['syncing'])
+    def test_idle_disconnect_reconnects_and_catches_up_before_listening_for_new_replies(self):
+        stop = __import__('threading').Event()
+        self.boxes.watchers[self.bound['id']] = stop
+        attempts = []
+        def watch(binding, stopped, ready, changed):
+            attempts.append(binding['id'])
+            if len(attempts) == 1:
+                raise OSError('synthetic disconnect')
+            ready()
+            changed()
+            stopped.set()
+        with patch('mailboxes.watch_imap', side_effect=watch), patch.object(self.boxes, 'sync') as sync, patch.object(stop, 'wait'):
+            self.boxes._idle_loop('user-one', self.bound['id'], stop)
+        self.assertEqual(2, len(attempts))
+        self.assertEqual(3, sync.call_count)
+        self.assertNotIn(self.bound['id'], self.boxes.watchers)
+        self.assertNotIn(self.bound['id'], self.boxes.live)
+    def test_unbind_closes_live_listener_and_reauthorization_replaces_it(self):
+        stop = __import__('threading').Event()
+        self.boxes.watchers[self.bound['id']] = stop
+        self.boxes.live.add(self.bound['id'])
+        self.boxes.started = True
+        with patch.object(self.boxes, '_ensure_idle') as ensure:
+            rebound = self.boxes.bind('user-one', 'qq', 'synthetic@qq.com', {'authorizationCode': 'test-code'})
+            ensure.assert_called_once_with('user-one', self.bound['id'])
+        self.assertEqual(self.bound['id'], rebound['id'])
+        self.assertTrue(stop.is_set())
+        new_stop = __import__('threading').Event()
+        self.boxes.watchers[self.bound['id']] = new_stop
+        self.boxes.unbind('user-one', self.bound['id'])
+        self.assertTrue(new_stop.is_set())
+    def test_background_monitor_checks_bound_mailboxes_every_fifteen_seconds(self):
+        self.boxes.stop = Mock()
+        self.boxes.stop.is_set.side_effect = [False, True]
+        with patch('mailboxes.threading.Thread') as thread, patch.object(self.boxes, 'sync') as sync:
+            self.boxes.start()
+            thread.call_args.kwargs['target']()
+            sync.assert_called_once_with('user-one', self.bound['id'])
+        self.boxes.stop.wait.assert_called_once_with(15)
     def test_http_session_is_server_issued_and_ignores_submitted_user_id(self):
         import http.client
         import threading

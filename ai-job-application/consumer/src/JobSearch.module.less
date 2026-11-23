@@ -75,6 +75,10 @@
   flex-wrap: wrap;
   gap: 8px 12px;
 }
+.greetingControls {
+  align-items: flex-start;
+  .selectionCount { line-height: 36px; }
+}
 .selectionCount { color: var(--job-secondary); font-size: 12px; white-space: nowrap; }
 .cancelSelection {
   min-height: 36px;
@@ -86,12 +90,19 @@
   font-size: 12px;
   cursor: pointer;
 }
+.selectionActions {
+  display: grid;
+  justify-items: start;
+  button + button { min-height: 28px; }
+  button:disabled { color: var(--job-muted); cursor: not-allowed; }
+}
 .resultTitle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; h2 { margin: 0; font-size: 20px; font-weight: 500; } span { color: var(--job-secondary); font-size: 12px; font-variant-numeric: tabular-nums; } }
-.resultActions { display: flex; align-items: center; gap: 16px; select { min-height: 36px; padding: 8px 4px; border: 0; background: transparent; color: var(--job-secondary); font-size: 12px; } }
+.resultActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; select { min-height: 36px; padding: 8px 4px; border: 0; background: transparent; color: var(--job-secondary); font-size: 12px; } }
 .readCount { display: flex; align-items: center; gap: 4px; color: var(--job-muted); font-size: 12px; white-space: nowrap; }
 .readButton { min-height: 36px; padding: 8px 12px; font-size: 12px; }
 .resultGuide { margin: 0 24px 16px; color: var(--job-muted); font-size: 12px; line-height: 20px; summary { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 28px; cursor: pointer; list-style: none; &::-webkit-details-marker { display: none; } &:hover { color: var(--job-accent); } } &[open] summary > svg:last-child { transform: rotate(180deg); } p { max-width: 100ch; margin: 8px 0 0; } }
 .detailStatus { margin: 0 24px 12px; color: var(--job-secondary); font-size: 12px; line-height: 20px; }
+.resultFeedback { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 24px 12px; color: var(--job-secondary); font-size: 12px; line-height: 20px; .readButton { width: auto; } }
 .searchSummary { margin: 0 24px 20px; padding: 8px 12px; border-left: 2px solid #9aafcb; background: #f7f8fa; color: var(--job-secondary); font-size: 12px; line-height: 20px; p { margin: 0; } p + p { margin-top: 4px; } strong { color: var(--job-text); font-weight: 500; } }
 .tableScroll { overflow: auto; scrollbar-color: #bac3ce #f5f6f8; scrollbar-width: thin; }
 .table {
@@ -122,6 +133,9 @@
   th:nth-child(3), td:nth-child(3) { text-align: right; padding-right: 24px; }
 }
 .selectedJob { background: var(--job-soft); }
+.table tbody .appliedJob, .table tbody .appliedJob td:last-child, .mobileJob.appliedJob { background: #f5f7fa; }
+.table .appliedJob td:last-child > a, .mobileJob.appliedJob > a { color: #167143; }
+.appliedJob.selectedJob, .table tbody .appliedJob.selectedJob, .table tbody .appliedJob.selectedJob td:last-child { background: var(--job-soft); }
 .mobilePageSelection, .mobileRowSelection {
   display: flex;
   align-items: center;
@@ -175,7 +189,7 @@
   .source { gap: 8px; min-height: 64px; padding: 12px; } .sourceText { strong { font-size: 13px; } small { font-size: 11px; } } .sourceLogo, .officialBadge { width: 24px; height: 24px; }
   .resultsToolbar { padding: 20px 16px 8px; gap: 12px; } .resultTitle { align-items: start; flex-direction: column; gap: 4px; h2 { font-size: 20px; } }
   .resultActions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; width: 100%; margin-left: 0; } .readButton { width: 100%; }
-  .resultGuide, .detailStatus, .searchSummary, .notice, .error { margin-inline: 16px; } .searchSummary { margin-bottom: 16px; }
+  .resultGuide, .detailStatus, .resultFeedback, .searchSummary, .notice, .error { margin-inline: 16px; } .searchSummary { margin-bottom: 16px; }
   .tableScroll { display: none; } .mobileJobs { display: block; }
   .mobileJob { padding: 20px 16px; border-top: 1px solid var(--job-border); > p { margin: 8px 0; color: var(--job-secondary); font-size: 13px; } > a { display: flex; justify-content: space-between; min-height: 40px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--job-border); font-size: 13px; } dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 16px 0 0; font-size: 12px; div { display: flex; align-items: baseline; gap: 8px; min-width: 0; } dt { flex-shrink: 0; color: var(--job-muted); } dd { margin: 0; overflow-wrap: anywhere; color: var(--job-secondary); } } }
   .mobileTitle { display: flex; align-items: start; justify-content: space-between; gap: 12px; h3 { margin: 0; font-size: 15px; font-weight: 500; line-height: 24px; overflow-wrap: anywhere; } > strong { max-width: 45%; flex-shrink: 0; color: var(--job-text); font-size: 14px; line-height: 24px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; } }

@@ -16,6 +16,7 @@ API 只访问独立 catalog 数据库。正式启动由固定 `loadTencentSource
 | --- | --- |
 | `q` | 1–120 个 Unicode 字符，匹配标题、企业、职责或要求；大小写不敏感，`%`、`_`、反斜线均按字面文本 |
 | `city` | 六位城市编码，精确匹配已归一化 cityCodes |
+| `industry` | 已披露行业原文，以英文逗号分隔可选值，任一精确匹配 reviewedMetadata.industry。最多30项，每项1–80个Unicode字符，整个值最多1000字符。前端行业分组展开为对应原文值，未知行业不匹配具体选择 |
 | `degree` | `none/secondary/associate/bachelor/master/doctorate/unknown`；具体学历只匹配该明确值，unknown 仅匹配 null |
 | `employmentType` | `internship/full_time/part_time/unknown` |
 | `recruitmentChannel` | `campus/social/unknown`，独立于用工类型 |

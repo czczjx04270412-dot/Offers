@@ -43,11 +43,14 @@ test('前往BOSS：验证、回首页、原标签页重试与成功状态，保�
     await context.route('https://www.zhipin.com/**', async route => {
       const url = new URL(route.request().url())
       if (url.pathname.includes('/search/joblist.json')) {
+        expect(route.request().method()).toBe('POST')
+        const params = new URLSearchParams(route.request().postData() || '')
         listVisits++
-        if (holdList && url.searchParams.get('page') === '2') await new Promise<void>(resolve => { releaseList = resolve })
+        if (holdList && params.get('page') === '2') await new Promise<void>(resolve => { releaseList = resolve })
         return route.fulfill({ json: { code: 0, zpData: { hasMore: holdList, jobList: [{
           encryptJobId: 'navigation-fixture', jobName: '合成实习岗位', brandName: '合成企业', jobType: 4,
           jobDegree: '本科', graduateYear: 2027, applicationDeadline: '2027-06-30', securityId: 'synthetic-security', lid: 'synthetic-lid',
+          postDescription: '合成岗位正文。',
         }] } } })
       }
       if (url.pathname === '/job_detail/navigation-fixture.html') {
@@ -60,7 +63,7 @@ test('前往BOSS：验证、回首页、原标签页重试与成功状态，保�
     })
     const boss = await context.newPage(); await boss.goto('https://www.zhipin.com/web/geek/job')
     const page = await context.newPage(); await page.goto('http://127.0.0.1:5197/applications?source=boss')
-    await expect(page.getByText('后台读取已就绪', { exact: true })).toBeVisible()
+    await expect(page.getByText('助手已连接，平台状态待确认', { exact: true })).toBeVisible()
     expect((await message(page, 'PING')).data.job_navigation).toBe(true)
     await page.getByLabel('岗位或公司关键词').fill('合成实习岗位')
     await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
@@ -103,7 +106,7 @@ test('前往BOSS：验证、回首页、原标签页重试与成功状态，保�
     await expect.poll(() => Boolean(releaseList)).toBe(true)
     const before = listVisits
     await link.click()
-    await expect(page.getByText('已暂停后台读取，当前岗位保留。', { exact: true })).toBeVisible()
+    await expect(page.getByText('读取已暂停。', { exact: true })).toBeVisible()
     holdList = false; releaseList!()
     await expect(status).toContainText('已打开岗位详情')
     expect(listVisits).toBe(before)

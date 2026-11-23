@@ -30,6 +30,9 @@ test('岗位地址保留完整访问参数，拒绝首页、搜索页、其他�
 test('重试尚未提交导航时使用pendingUrl，不把旧首页误判为回到首页', () => {
   expect(destinationState({ url: 'https://www.zhipin.com/', pendingUrl: url, status: 'loading' }, pathname)).toBe('loading')
   expect(destinationState({ url, pendingUrl: 'https://www.zhipin.com/web/passport/zp/security.html', status: 'loading' }, pathname)).toBe('verification')
+  const jobWithVerifyInId = '/job_detail/abcverify123.html'
+  expect(destinationState({ url: 'https://www.zhipin.com' + jobWithVerifyInId }, jobWithVerifyInId)).toBe('loading')
+  expect(destinationState({ url: 'https://www.zhipin.com' + jobWithVerifyInId }, pathname)).toBe('redirected')
 })
 
 test('安全验证、登录、首页、其他岗位分别识别，不把跳转视为成功', () => {

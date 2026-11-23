@@ -1,3 +1,5 @@
+import { bossReadFailure } from './boss-access.js';
+
 // Runs in the extension service worker with browser-managed login cookies.
 export async function readBossDetail({ jobId, securityId, needsGraduation = true, needsDeadline = true }, parseHTML) {
   const origin = 'https://www.zhipin.com';
@@ -7,20 +9,17 @@ export async function readBossDetail({ jobId, securityId, needsGraduation = true
     const response = await fetch(`${origin}/wapi/zpgeek/job/detail.json?${new URLSearchParams({ securityId })}`, {
       credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok) return { error: response.status === 429
-      ? 'BOSS 提示请求过于频繁（HTTP 429），已暂停读取，请勿连续重试。'
-      : `BOSS 详情请求未成功（HTTP ${response.status}），已暂停读取。请查看 BOSS 页面提示。` };
+    if (!response.ok) {
+      const failure = bossReadFailure(response.status, undefined, '详情');
+      return { error: failure.message, platformAccess: failure.access };
+    }
     let data;
     try { data = await response.json(); }
-    catch { return { error: `BOSS 详情返回格式异常（HTTP ${response.status}），已暂停读取。` }; }
+    catch { return { error: '暂时无法读取 BOSS 岗位详情，请打开 BOSS 查看登录或验证提示后重试。',
+      platformAccess: { state: 'unavailable', httpStatus: response.status } }; }
     if (data?.code !== 0) {
-      // Preserve the diagnostic code without relaying securityId, account fields,
-      // or arbitrary response contents. A nonzero code does not prove logout.
-      if (data?.code === 37 && typeof data.message === 'string' && /环境.*异常/.test(data.message)) {
-        return { error: `BOSS 提示当前访问环境异常（HTTP ${response.status}，业务码 37），详情读取已暂停。请检查 BOSS 页面是否有验证提示，勿连续重试。` };
-      }
-      const code = Number.isSafeInteger(data?.code) ? `，业务码 ${data.code}` : '，缺少有效业务码';
-      return { error: `BOSS 详情请求未成功（HTTP ${response.status}${code}），已暂停读取。请查看 BOSS 页面提示。` };
+      const failure = bossReadFailure(response.status, data, '详情');
+      return { error: failure.message, platformAccess: failure.access };
     }
     const job = data.zpData?.jobInfo;
     if (!job || job.encryptId !== jobId) return { error: '详情返回的岗位不一致，已停止补全。' };
@@ -38,22 +37,27 @@ export async function readBossDetail({ jobId, securityId, needsGraduation = true
       hasDeadline = parsed.getUTCFullYear() === Number(date[1]) && parsed.getUTCMonth() + 1 === Number(date[2]) && parsed.getUTCDate() === Number(date[3]);
     }
     if ((!needsGraduation || hasGraduation) && (!needsDeadline || hasDeadline)) return result;
+    const paused = (message, access) => ({ ...result, detailWarning: message, detailAccess: access });
     try {
       const page = await fetch(`${origin}${path}?${new URLSearchParams({ securityId })}`, {
-        credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000),
+        credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(12000),
       });
-      if ([401, 403, 429].includes(page.status)) return { error: `BOSS 补充信息页拒绝访问（HTTP ${page.status}），已暂停读取，请查看 BOSS 页面提示，勿连续重试。` };
-      if (new URL(page.url).origin !== origin || new URL(page.url).pathname !== path) {
-        return { error: 'BOSS 详情转入其他页面，已暂停读取。请查看 BOSS 是否要求登录或验证。' };
+      if ([401, 403, 429].includes(page.status)) {
+        const failure = bossReadFailure(page.status, undefined, '补充信息页');
+        return paused(failure.message, failure.access);
+      }
+      if (page.type === 'opaqueredirect' || new URL(page.url).origin !== origin || new URL(page.url).pathname !== path) {
+        return paused('BOSS 补充信息页发生跳转，已暂停读取。请查看 BOSS 页面提示。',
+          { state: 'verification_required' });
       }
       if (!page.ok) throw new Error('detail page unavailable');
       const html = await page.text();
       const metadata = await parseHTML({ html, jobId, needsGraduation, needsDeadline });
-      if (metadata.error) return metadata;
+      if (metadata.error) return paused(metadata.error, metadata.platformAccess);
       Object.assign(result, metadata);
     } catch { result.detailWarning = '岗位正文已读取，届数与截止时间所在的详情页未能读取。'; }
     return result;
-  } catch { return { error: '岗位详情读取超时或连接中断，请稍后重试。' }; }
+  } catch { return { error: '岗位详情读取超时或连接中断，请稍后重试。', platformAccess: { state: 'unavailable' } }; }
 }
 
 // Detached HTML parsing runs in the existing Knowvia tab, never a BOSS tab.
@@ -63,7 +67,8 @@ export function parseBossDocument({ html, jobId, needsGraduation = true, needsDe
   const result = {};
   const doc = new DOMParser().parseFromString(html, 'text/html');
   if (/请完成(?:安全)?验证|请先完成安全验证|访问异常|您的环境存在异常/.test(doc.body.textContent)) {
-    return { error: 'BOSS 补充信息页提示验证或访问环境异常，已暂停读取，请查看 BOSS 页面提示。' };
+    return { error: 'BOSS 补充信息页提示验证或访问环境异常，已暂停读取，请查看 BOSS 页面提示。',
+      platformAccess: { state: 'verification_required' } };
   }
   if (!doc.querySelector('h1')) return { detailWarning: '岗位正文已读取，补充详情未能读取。' };
   // BOSS puts campus requirements outside postDescription. Scope to this

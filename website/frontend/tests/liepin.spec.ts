@@ -4,6 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { parseLiepinDocument } from '../../../ai-job-application/consumer/extension/liepin-page.js'
 import { liepinParameters, liepinSearchForm, liepinData, liepinJobs } from '../../../ai-job-application/consumer/extension/liepin.js'
+import { readLiepinRequest } from '../../../ai-job-application/consumer/extension/liepin-connection.js'
 import { initialFilters, matchesJob, normalizeJob } from '../../../ai-job-application/consumer/src/model'
 import { platformJobLink, platformJobId } from '../../../ai-job-application/consumer/src/platforms'
 import { platformJobTargets, selectedApplicationTargets } from '../../../ai-job-application/consumer/src/jobActions'
@@ -76,8 +77,8 @@ test('猎聘后台响应字段白名单、严格页码、正常空结果与拒�
   expect(() => liepinJobs({ ...searchResponse(0).data, pagination: { currentPage: null, pageSize: 40, totalPage: 0 } }, query)).toThrow('分页格式')
   expect(liepinJobs({ pagination: { currentPage: 0, pageSize: 40, totalPage: 0 }, data: { jobCardList: [] } }, query))
     .toEqual({ jobs: [], hasMore: false })
-  expect(() => liepinData({ flag: 0, code: '-1401' })).toThrow('尚未登录或登录已失效')
-  expect(() => liepinData({ flag: 0 })).toThrow('后台读取已暂停')
+  expect(() => liepinData({ flag: 0, code: '-1401' })).toThrow('请先登录 猎聘')
+  expect(() => liepinData({ flag: 0 })).toThrow('检查网络或平台提示')
 })
 
 test('猎聘静态详情解析当前岗位的届数截止时间，脚本和推荐岗位保持隔离', async ({ page }) => {
@@ -103,81 +104,169 @@ test('猎聘登录、访问限制、空正文和其他岗位的结构化日期�
     .toEqual({ postDescription: '明确正文' })
 })
 
-test('猎聘实际扩展零平台标签读取、过滤职责、翻页补详情、缓存和拒绝后保留结果', async ({}, testInfo) => {
-  test.setTimeout(90_000)
-  const profile = await mkdtemp(path.join(os.tmpdir(), 'knowvia-liepin-test-'))
-  const extension = path.join(profile, 'extension')
-  await cp(path.resolve(import.meta.dirname, '../../../ai-job-application/consumer/extension'), extension, { recursive: true })
-  const context = await chromium.launchPersistentContext(path.join(profile, 'browser'), {
-    headless: true, channel: process.platform === 'win32' ? 'msedge' : 'chromium', ignoreDefaultArgs: ['--disable-extensions'],
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
-  })
-  try {
-    const requests: any[] = []
-    let denied = false, details = 0, conditionRequests = 0
-    await context.route('https://api-c.liepin.com/**', async route => {
-      expect(route.request().isNavigationRequest()).toBe(false)
-      expect(route.request().headers()['x-fscp-std-info']).toBe(JSON.stringify({ client_id: '40108' }))
-      if (new URL(route.request().url()).pathname.endsWith('pc-search-job-cond-init')) {
-        conditionRequests++
-        expect(route.request().postData()).toBe('selectedDqCode=410')
-        await route.fulfill({ json: { flag: 1, data: options } })
-      } else {
-        const body = route.request().postDataJSON()
-        requests.push(body)
-        expect(body.data.mainSearchPcConditionForm).toMatchObject({ key: 'Agent', dq: '050090', eduLevel: '040', workYearCode: 'int' })
-        await route.fulfill({ json: denied ? { flag: 0, code: '-1401', privateAccount: 'must-not-leave-source' }
-          : searchResponse(body.data.mainSearchPcConditionForm.currentPage) })
-      }
-    })
-    await context.route('https://www.liepin.com/**', async route => {
-      expect(route.request().isNavigationRequest()).toBe(false)
-      details++
-      await route.fulfill({ contentType: 'text/html', body: detailFixture(route.request().url()) })
-    })
-    const page = await context.newPage()
-    let createdTabs = 0
-    context.on('page', () => { createdTabs++ })
-    await page.route('**/api/catalog/v1/jobs**', route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }))
-    await page.goto('http://127.0.0.1:5197/applications?source=liepin')
-    await expect(page.getByText('后台读取已就绪', { exact: true })).toBeVisible()
-    await page.getByLabel('岗位或公司关键词').fill('agent开发')
-    await page.getByRole('combobox', { name: '工作城市', exact: true }).selectOption('深圳')
-    await page.getByRole('combobox', { name: '学历要求', exact: true }).selectOption('本科')
-    await page.getByRole('group', { name: '招聘类型' }).getByRole('button', { name: '实习', exact: true }).click()
-    await page.getByLabel('读取页数').selectOption('3')
-    await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
-    await expect(page.getByText('已读到 猎聘 本次搜索返回的末页', { exact: false })).toBeVisible({ timeout: 45000 })
-    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
-    await expect(page.getByRole('table')).toContainText('Java开发实习')
-    await expect(page.getByRole('table')).not.toContainText('普通软件开发')
-    await expect(page.getByRole('table')).toContainText('2027届')
-    await expect(page.getByRole('table')).toContainText('2027-06-30')
-    expect(requests.map(request => request.data.mainSearchPcConditionForm.currentPage)).toEqual([0, 1])
-    expect(conditionRequests).toBe(1)
-    expect(details).toBe(4)
-    expect(createdTabs).toBe(0)
-    await expect(page.getByRole('link', { name: '前往 猎聘' }).first()).toHaveAttribute('href', /^https:\/\/www\.liepin\.com\/(job|a)\/\d+\.shtml/)
-    await page.reload()
-    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
-    expect(requests).toHaveLength(2)
-    denied = true
-    await page.getByRole('button', { name: '读取最新', exact: true }).click()
-    await expect(page.getByText('猎聘尚未登录或登录已失效', { exact: false })).toBeVisible()
-    expect(requests).toHaveLength(3)
-    expect(details).toBe(4)
-    expect(createdTabs).toBe(0)
-    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
-    await page.getByRole('button', { name: '全部', exact: true }).click()
-    await expect(page.getByText('本次猎聘读取 3 个', { exact: false })).toBeVisible()
-    await page.setViewportSize({ width: 390, height: 844 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: testInfo.outputPath('liepin-background-mobile.png'), fullPage: true })
-  } finally {
-    await context.close()
-    const resolved = path.resolve(profile)
-    if (path.dirname(resolved) === path.resolve(os.tmpdir()) && path.basename(resolved).startsWith('knowvia-liepin-test-')) {
-      await rm(resolved, { recursive: true, force: true })
-    }
+test('猎聘会话请求限定站点和只读端点，页面跳转后停止执行', async ({ page }) => {
+  await page.route('https://www.liepin.com/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>合成猎聘页面</h1>' }))
+  await page.goto('https://www.liepin.com/')
+  expect(await page.evaluate(readLiepinRequest, { kind: 'arbitrary-endpoint' })).toHaveProperty('error')
+  for (const url of ['https://evil.test/job/123.shtml', 'https://www.liepin.com:444/job/123.shtml', 'https://user:secret@www.liepin.com/job/123.shtml']) {
+    expect(await page.evaluate(readLiepinRequest, { kind: 'detail', url })).toHaveProperty('error')
   }
+  await page.route('https://c.liepin.com/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>合成个人首页</h1>' }))
+  await page.goto('https://c.liepin.com/')
+  expect(await page.evaluate(readLiepinRequest, { kind: 'detail', url: 'https://c.liepin.com/job/123.shtml' })).toHaveProperty('error')
+  await page.goto('http://127.0.0.1:5197/')
+  expect(await page.evaluate(readLiepinRequest, { kind: 'search', body: {} })).toHaveProperty('error')
 })
+
+test('猎聘成功状态里的安全中心页面明确提示验证，并停止后续请求', async ({ page }) => {
+  let safetyPage = false
+  let requests = 0
+  await page.route('https://www.liepin.com/**', route => route.fulfill({ contentType: 'text/html;charset=UTF-8',
+    body: `<html><head><meta charset="UTF-8"><title>${safetyPage ? '猎聘安全中心' : '合成猎聘页面'}</title></head><body>合成页面</body></html>` }))
+  await page.route('https://api-c.liepin.com/**', route => {
+    requests++
+    return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><head><title>猎聘安全中心</title></head><body>请完成验证</body></html>' })
+  })
+  await page.goto('https://www.liepin.com/')
+  expect(await page.evaluate(readLiepinRequest, { kind: 'conditions', body: { selectedDqCode: '410' } })).toMatchObject({
+    error: expect.stringContaining('安全验证'), platformAccess: { state: 'verification_required' },
+  })
+  expect(requests).toBe(1)
+  safetyPage = true
+  await page.goto('https://www.liepin.com/security-fixture')
+  await expect(page).toHaveTitle('猎聘安全中心')
+  expect(await page.evaluate(readLiepinRequest, { kind: 'search', body: {} })).toMatchObject({
+    error: expect.stringContaining('安全验证'), platformAccess: { state: 'verification_required' },
+  })
+  expect(requests).toBe(1)
+})
+
+for (const siteState of ['absent', 'complete', 'loading', 'personal'] as const) {
+  const existingSite = siteState !== 'absent'
+  const connectionOrigin = ['absent', 'personal'].includes(siteState) ? 'https://c.liepin.com' : 'https://www.liepin.com'
+  const connectionLabel = siteState === 'absent' ? '建立个人首页后台连接' : siteState === 'loading' ? '文档就绪资源仍在加载'
+    : siteState === 'personal' ? '优先复用个人首页并避开受限的www页' : '复用已打开搜索页面'
+  test(`猎聘实际扩展${connectionLabel}、翻页详情、缓存与关闭后恢复`, async ({}, testInfo) => {
+    test.setTimeout(90_000)
+    const profile = await mkdtemp(path.join(os.tmpdir(), 'knowvia-liepin-test-'))
+    const extension = path.join(profile, 'extension')
+    await cp(path.resolve(import.meta.dirname, '../../../ai-job-application/consumer/extension'), extension, { recursive: true })
+    const context = await chromium.launchPersistentContext(path.join(profile, 'browser'), {
+      headless: true, channel: process.platform === 'win32' ? 'msedge' : 'chromium', ignoreDefaultArgs: ['--disable-extensions'],
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    })
+    let releaseAsset: () => void = () => {}
+    try {
+      await context.addCookies([{ name: 'knowvia-synthetic-session', value: 'synthetic-only',
+        domain: '.liepin.com', path: '/', secure: true, sameSite: 'Lax' }])
+      const requests: any[] = []
+      const traceIds: string[] = []
+      let denied = false, details = 0, conditionRequests = 0, expectedOrigin = connectionOrigin
+      await context.route('https://api-c.liepin.com/**', async route => {
+        expect(route.request().isNavigationRequest()).toBe(false)
+        const headers = await route.request().allHeaders()
+        expect(headers.origin).toBe(expectedOrigin)
+        expect(headers.cookie).toContain('knowvia-synthetic-session=synthetic-only')
+        expect(route.request().headers()['x-fscp-std-info']).toBe(JSON.stringify({ client_id: '40108' }))
+        const traceId = route.request().headers()['x-fscp-trace-id']
+        expect(traceId).toMatch(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i)
+        expect(traceIds).not.toContain(traceId)
+        traceIds.push(traceId)
+        if (new URL(route.request().url()).pathname.endsWith('pc-search-job-cond-init')) {
+          conditionRequests++
+          expect(route.request().postData()).toBe('selectedDqCode=410')
+          await route.fulfill({ json: { flag: 1, data: options } })
+        } else {
+          const body = route.request().postDataJSON()
+          requests.push(body)
+          expect(body.data.mainSearchPcConditionForm).toMatchObject({ key: 'Agent', dq: '050090', eduLevel: '040', workYearCode: 'int' })
+          await route.fulfill({ json: denied ? { flag: 0, code: '-1401', privateAccount: 'must-not-leave-source' }
+            : searchResponse(body.data.mainSearchPcConditionForm.currentPage) })
+        }
+      })
+      await context.route(/^https:\/\/(?:www|c)\.liepin\.com\//, async route => {
+        if (new URL(route.request().url()).pathname === '/pending-fixture.png') {
+          await new Promise<void>(resolve => { releaseAsset = resolve })
+          await route.abort().catch(() => {})
+          return
+        }
+        if (route.request().isNavigationRequest()) {
+          if (siteState === 'personal' && new URL(route.request().url()).hostname === 'www.liepin.com') {
+            await route.fulfill({ contentType: 'text/html;charset=UTF-8', body: '<title>猎聘安全中心</title><p>请完成验证</p>' })
+            return
+          }
+          const asset = siteState === 'loading' ? '<img src="/pending-fixture.png">' : ''
+          await route.fulfill({ contentType: 'text/html', body: `<html><head><title>合成猎聘连接页</title></head><body>合成页面${asset}</body></html>` })
+          return
+        }
+        details++
+        await route.fulfill({ contentType: 'text/html', body: detailFixture(route.request().url()) })
+      })
+      const restrictedSite = siteState === 'personal' ? await context.newPage() : undefined
+      if (restrictedSite) await restrictedSite.goto('https://www.liepin.com/zhaopin/')
+      const site = existingSite ? await context.newPage() : undefined
+      if (site) await site.goto(`${connectionOrigin}/?key=existing-synthetic-search`, { waitUntil: 'domcontentloaded' })
+      const originalSiteUrl = site?.url()
+      const page = await context.newPage()
+      let createdTabs = 0
+      context.on('page', () => { createdTabs++ })
+      await page.route('**/api/catalog/v1/jobs**', route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }))
+      await page.goto('http://127.0.0.1:5197/applications?source=liepin')
+      await expect(page.getByText('助手已连接，平台状态待确认', { exact: true })).toBeVisible()
+      await page.getByLabel('岗位或公司关键词').fill('agent开发')
+      await page.getByRole('combobox', { name: '工作城市', exact: true }).selectOption('深圳')
+      await page.getByRole('combobox', { name: '学历要求', exact: true }).selectOption('本科')
+      await page.getByRole('group', { name: '招聘类型' }).getByRole('button', { name: '实习', exact: true }).click()
+      await page.getByLabel('读取页数').selectOption('3')
+      await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
+      await expect(page.getByText('已读到末页。', { exact: false })).toBeVisible({ timeout: 45000 })
+      await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
+      await expect(page.getByRole('table')).toContainText('Java开发实习')
+      await expect(page.getByRole('table')).not.toContainText('普通软件开发')
+      await expect(page.getByRole('table')).toContainText('2027届')
+      await expect(page.getByRole('table')).toContainText('2027-06-30')
+      expect(requests.map(request => request.data.mainSearchPcConditionForm.currentPage)).toEqual([0, 1])
+      expect(conditionRequests).toBe(1)
+      expect(traceIds).toHaveLength(3)
+      expect(details).toBe(4)
+      expect(createdTabs).toBe(existingSite ? 0 : 1)
+      if (site) expect(site.url()).toBe(originalSiteUrl)
+      if (restrictedSite) expect(await restrictedSite.title()).toBe('猎聘安全中心')
+      if (siteState === 'loading') {
+        expect(await site!.evaluate(() => document.readyState)).toBe('interactive')
+        releaseAsset()
+      }
+      await expect(page.getByRole('link', { name: '前往 猎聘' }).first()).toHaveAttribute('href', /^https:\/\/www\.liepin\.com\/(job|a)\/\d+\.shtml/)
+      await page.reload()
+      await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
+      expect(requests).toHaveLength(2)
+      for (const platformPage of context.pages().filter(item => /^https:\/\/(?:www|c)\.liepin\.com\//.test(item.url()))) {
+        await platformPage.close()
+      }
+      // After all platform tabs close, the new helper is always the personal homepage.
+      expectedOrigin = 'https://c.liepin.com'
+      denied = true
+      await page.getByRole('button', { name: '读取最新', exact: true }).click()
+      await expect(page.getByText('请登录 猎聘 后恢复读取。', { exact: false })).toBeVisible()
+      await expect(page.getByRole('button', { name: '前往 猎聘 登录', exact: true })).toBeVisible()
+      await expect(page.locator('main')).not.toContainText('业务码')
+      await expect(page.locator('main')).not.toContainText('-1401')
+      expect(requests).toHaveLength(3)
+      expect(details).toBe(4)
+      expect(createdTabs).toBe(existingSite ? 1 : 2)
+      await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
+      await page.getByRole('button', { name: '全部', exact: true }).click()
+      await expect(page.getByText('本次猎聘读取 3 个', { exact: false })).toBeVisible()
+      await page.setViewportSize({ width: 390, height: 844 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await page.screenshot({ path: testInfo.outputPath('liepin-background-mobile.png'), fullPage: true })
+    } finally {
+      releaseAsset()
+      await context.close()
+      const resolved = path.resolve(profile)
+      if (path.dirname(resolved) === path.resolve(os.tmpdir()) && path.basename(resolved).startsWith('knowvia-liepin-test-')) {
+        await rm(resolved, { recursive: true, force: true })
+      }
+    }
+  })
+}

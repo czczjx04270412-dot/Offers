@@ -17,6 +17,10 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from cryptography.fernet import Fernet
 from mailbox_providers import PROVIDERS, SCOPES, gmail_access, gmail_headers, gmail_send, imap_headers, json_request, verify_binding
+from mailbox_events import MailboxEvents
+from mailbox_idle import watch_imap
+
+MAILBOX_POLL_SECONDS = 15
 
 
 def now():
@@ -29,7 +33,12 @@ class Mailboxes:
         self.verifier = verifier
         self.lock = threading.RLock()
         self.syncing = set()
+        self.resync = set()
         self.sending = {}
+        self.events = MailboxEvents()
+        self.watchers = {}
+        self.live = set()
+        self.started = False
         self.stop = threading.Event()
         if cipher is None:
             key = os.environ.get('KNOWVIA_MAIL_KEY')
@@ -65,14 +74,69 @@ class Mailboxes:
             ''')
 
     def start(self):
+        self.started = True
         def run():
             while not self.stop.is_set():
                 with self.delivery.connect() as db:
-                    bindings = db.execute("SELECT id,owner FROM mailbox_bindings WHERE state != 'needs-auth'").fetchall()
-                for binding, owner in bindings:
-                    self.sync(owner, binding)
-                self.stop.wait(120)
+                    bindings = db.execute("SELECT id,owner,provider,state FROM mailbox_bindings WHERE state != 'needs-auth'").fetchall()
+                for binding, owner, provider, state in bindings:
+                    if provider == 'qq':
+                        self._ensure_idle(owner, binding)
+                    if binding not in self.live or state != 'connected':
+                        self.sync(owner, binding)
+                self.stop.wait(MAILBOX_POLL_SECONDS)
         threading.Thread(target=run, daemon=True, name='knowvia-mail-sync').start()
+
+    def _stop_idle(self, binding_id):
+        with self.lock:
+            stop = self.watchers.pop(binding_id, None)
+            self.live.discard(binding_id)
+            if stop:
+                stop.set()
+
+    def _ensure_idle(self, owner, binding_id):
+        with self.lock:
+            if binding_id in self.watchers:
+                return
+            stop = threading.Event()
+            self.watchers[binding_id] = stop
+        try:
+            threading.Thread(target=self._idle_loop, args=(owner, binding_id, stop), daemon=True,
+                             name='knowvia-mail-idle').start()
+        except Exception:
+            self._stop_idle(binding_id)
+            raise
+
+    def _idle_loop(self, owner, binding_id, stop):
+        def ready():
+            with self.lock:
+                if self.watchers.get(binding_id) is not stop:
+                    return
+                self.live.add(binding_id)
+            self.sync(owner, binding_id)
+        try:
+            while not stop.is_set() and not self.stop.is_set():
+                try:
+                    binding = self.binding(owner, binding_id)
+                    if binding['state'] == 'needs-auth':
+                        return
+                    watch_imap(binding, stop, ready, lambda: self.sync(owner, binding_id))
+                except LookupError:
+                    return
+                except Exception:
+                    if stop.is_set():
+                        return
+                    with self.lock:
+                        if self.watchers.get(binding_id) is stop:
+                            self.live.discard(binding_id)
+                    self.sync(owner, binding_id)
+                if not stop.is_set():
+                    stop.wait(5)
+        finally:
+            with self.lock:
+                if self.watchers.get(binding_id) is stop:
+                    self.watchers.pop(binding_id, None)
+                    self.live.discard(binding_id)
 
     def binding(self, owner, binding_id):
         with self.delivery.connect() as db:
@@ -107,6 +171,10 @@ class Mailboxes:
                 db.execute("UPDATE mailbox_bindings SET secret=?,state='connected',error='' WHERE id=? AND owner=?", (encrypted, binding_id, owner))
             else:
                 db.execute("INSERT INTO mailbox_bindings VALUES (?,?,?,?,?,'connected','',?,'')", (binding_id, owner, provider, address, encrypted, json.dumps(checkpoint)))
+        self._stop_idle(binding_id)
+        if self.started and provider == 'qq':
+            self._ensure_idle(owner, binding_id)
+        self.events.publish(owner)
         return {'id': binding_id, 'address': address, 'provider': provider, 'state': 'connected'}
 
     def unbind(self, owner, binding_id):
@@ -118,6 +186,8 @@ class Mailboxes:
                 db.execute('DELETE FROM mailbox_bindings WHERE id=? AND owner=?', (binding_id, owner))
                 db.execute('DELETE FROM mailbox_contacts WHERE binding=? AND owner=?', (binding_id, owner))
                 db.execute('DELETE FROM mailbox_seen WHERE binding=?', (binding_id,))
+            self._stop_idle(binding_id)
+        self.events.publish(owner)
         return {'removed': True}
 
     def send(self, owner, payload):
@@ -166,6 +236,9 @@ class Mailboxes:
             db.execute('UPDATE mailbox_jobs SET state=?,chat_url=? WHERE id=? AND owner=?', (result['state'], PROVIDERS[binding['provider']]['web'], operation, owner))
             if result['state'] == 'sent':
                 db.execute('INSERT OR IGNORE INTO mailbox_contacts VALUES (?,?,?,?,1)', (owner, binding['id'], recipient, time.time()))
+        self.events.publish(owner)
+        if result['state'] == 'sent' and self.started:
+            self.schedule_sync(owner, binding['id'])
         return result
 
     def receipt(self, owner, operation):
@@ -197,16 +270,37 @@ class Mailboxes:
                     received = datetime.fromtimestamp(message['received'], timezone.utc).isoformat()
                     db.execute("INSERT OR IGNORE INTO mailbox_jobs VALUES (?,?,?,?,?,?,?,?,?,'reply',?,'',?)", (reply_id, owner, binding['id'], message['from'], message['from'], '岗位关联待核对', '', received, '', message['version'], message['chatUrl']))
             db.execute("UPDATE mailbox_bindings SET cursor=?,synced=?,state='connected',error='' WHERE owner=? AND id=?", (json.dumps(checkpoint), now(), owner, binding['id']))
+        self.events.publish(owner)
 
-    def sync(self, owner, binding_id):
+    def _reserve_sync(self, binding_id):
         with self.lock:
             if binding_id in self.syncing:
-                return
+                self.resync.add(binding_id)
+                return False
             self.syncing.add(binding_id)
+            return True
+
+    def schedule_sync(self, owner, binding_id):
+        # Mark work before returning HTTP acceptance so a reader can reliably
+        # distinguish a queued check from a completed one.
+        if not self._reserve_sync(binding_id):
+            return
+        try:
+            threading.Thread(target=self._sync, args=(owner, binding_id), daemon=True).start()
+        except Exception:
+            with self.lock:
+                self.syncing.discard(binding_id)
+            raise
+
+    def sync(self, owner, binding_id):
+        if self._reserve_sync(binding_id):
+            self._sync(owner, binding_id)
+
+    def _sync(self, owner, binding_id):
         try:
             binding = self.binding(owner, binding_id)
             with self.delivery.connect() as db:
-                contacts = [row[0] for row in db.execute('SELECT address FROM mailbox_contacts WHERE owner=? AND binding=? AND enabled=1', (owner, binding_id))]
+                contacts = dict(db.execute('SELECT address,since FROM mailbox_contacts WHERE owner=? AND binding=? AND enabled=1', (owner, binding_id)))
             if not contacts:
                 return
             if binding['provider'] == 'gmail':
@@ -215,7 +309,7 @@ class Mailboxes:
                     db.execute('UPDATE mailbox_bindings SET secret=? WHERE owner=? AND id=?', (self.cipher.encrypt(json.dumps(secret).encode()), owner, binding_id))
                 messages, checkpoint = gmail_headers(secret, contacts, binding['cursor'])
             else:
-                messages, checkpoint = imap_headers(binding['provider'], binding['address'], binding['secret'], binding['cursor'])
+                messages, checkpoint = imap_headers(binding['provider'], binding['address'], binding['secret'], binding['cursor'], since=min(contacts.values()))
             self.accept_headers(owner, binding, messages, checkpoint)
         except LookupError:
             pass
@@ -226,17 +320,34 @@ class Mailboxes:
             message = '邮箱授权已失效，请重新绑定。' if auth else '邮箱连接暂时中断，将在恢复后补同步。'
             with self.delivery.connect() as db:
                 db.execute('UPDATE mailbox_bindings SET state=?,error=? WHERE owner=? AND id=?', (state, message, owner, binding_id))
+            self.events.publish(owner)
         finally:
             with self.lock:
                 self.syncing.discard(binding_id)
+                again = binding_id in self.resync
+                self.resync.discard(binding_id)
+            if again:
+                self.schedule_sync(owner, binding_id)
 
     def followup(self, owner):
         with self.delivery.connect() as db:
-            rows = db.execute('SELECT id,company,title,created,resume,state,reply_version,seen_version,chat_url FROM mailbox_jobs WHERE owner=? ORDER BY created DESC', (owner,)).fetchall()
-        records = [{'id': r[0], 'company': r[1], 'title': r[2], 'appliedAt': r[3], 'resumeName': r[4], 'status': r[5], 'replyVersion': r[6], 'hasNewReply': bool(r[6] and r[6] != r[7]), 'chatUrl': r[8]} for r in rows]
+            rows = db.execute('''SELECT j.id,j.company,j.title,j.created,j.resume,j.state,
+                                 j.reply_version,j.seen_version,j.chat_url,b.address
+                                 FROM mailbox_jobs j LEFT JOIN mailbox_bindings b
+                                 ON b.id=j.binding AND b.owner=j.owner
+                                 WHERE j.owner=? ORDER BY j.created DESC''', (owner,)).fetchall()
+        records = []
+        for row in rows:
+            # Old records stored the generic QQ home, which can restore an
+            # unrelated WeChat signup session. Repair that default on readback.
+            chat_url = PROVIDERS['qq']['web'] if row[8] == 'https://mail.qq.com/' else row[8]
+            records.append({'id': row[0], 'company': row[1], 'title': row[2], 'appliedAt': row[3],
+                            'resumeName': row[4], 'status': row[5], 'replyVersion': row[6],
+                            'hasNewReply': bool(row[6] and row[6] != row[7]), 'chatUrl': chat_url,
+                            'mailboxAddress': row[9] or ''})
         bindings = self.list(owner)
         errors = [b['error'] for b in bindings if b['error']]
-        return {'syncing': any(b['id'] in self.syncing for b in bindings), 'state': 'connected' if bindings else 'disconnected', 'error': ' '.join(dict.fromkeys(errors)), 'snapshot': {'accountId': owner, 'syncedAt': max((b['synced'] for b in bindings if b['synced']), default=now()), 'records': records}}
+        return {'syncing': any(b['id'] in self.syncing for b in bindings), 'realtime': any(b['id'] in self.live for b in bindings), 'state': 'connected' if bindings else 'disconnected', 'error': ' '.join(dict.fromkeys(errors)), 'snapshot': {'accountId': owner, 'syncedAt': max((b['synced'] for b in bindings if b['synced']), default=now()), 'records': records}}
 
     def owner(self, handler):
         # Production mode validates the application's signed user token. Local
@@ -304,6 +415,9 @@ class Mailboxes:
                 return
             if not handler.allowed(True) or method == 'POST' and handler.headers.get('Origin') not in ORIGINS:
                 raise PermissionError('邮箱服务请求验证失败。')
+            if action == '/events' and method == 'GET':
+                self.events.stream(handler, owner, self.stop, lambda: self.owner(handler))
+                return
             payload = {}
             if method == 'POST':
                 length = int(handler.headers.get('Content-Length', '0'))
@@ -329,11 +443,12 @@ class Mailboxes:
             elif action == '/sync' and method == 'POST':
                 bindings = [self.binding(owner, payload['bindingId'])] if payload.get('bindingId') else self.list(owner)
                 for binding in bindings:
-                    threading.Thread(target=self.sync, args=(owner, binding['id']), daemon=True).start()
+                    self.schedule_sync(owner, binding['id'])
                 result = {'accepted': True}
             elif action == '/ack' and method == 'POST':
                 with self.delivery.connect() as db:
                     db.execute('UPDATE mailbox_jobs SET seen_version=? WHERE owner=? AND id=? AND reply_version=?', (payload.get('replyVersion'), owner, payload.get('recordId'), payload.get('replyVersion')))
+                self.events.publish(owner)
                 result = {'acknowledged': True}
             elif action == '/oauth/start' and method == 'POST':
                 result = {'url': self.oauth_start(owner)}

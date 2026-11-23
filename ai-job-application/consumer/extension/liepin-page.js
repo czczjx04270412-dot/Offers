@@ -3,11 +3,11 @@ export function parseLiepinDocument({ html, url }) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const body = doc.body.textContent || '';
   if (/请完成(?:安全)?验证|访问过于频繁|访问异常|操作过于频繁|拖动滑块/.test(body)) {
-    return { error: '猎聘要求验证或限制访问，已暂停后台读取，请打开猎聘处理后恢复。' };
+    return { error: '猎聘要求验证或限制访问，已暂停后台读取，请打开猎聘处理后恢复。', platformAccess: { state: 'verification_required' } };
   }
   const section = doc.querySelector('[data-selector="job-intro-content"], .job-description, .job-description-content, .content.content-word');
   if (!section || !doc.querySelector('.job-title-box, h1')) return { error: '猎聘未返回完整岗位详情，请检查登录或验证提示后恢复读取。' };
-  if (/登录后查看|登录查看完整/.test(section.textContent)) return { error: '猎聘详情需要登录，请完成登录后恢复读取。' };
+  if (/登录后查看|登录查看完整/.test(section.textContent)) return { error: '请先登录猎聘，完成后返回这里恢复读取。', platformAccess: { state: 'login_required' } };
   for (const node of section.querySelectorAll('br')) node.replaceWith('\n');
   for (const node of section.querySelectorAll('p,div,li')) node.append('\n');
   for (const node of section.querySelectorAll('script,style')) node.remove();

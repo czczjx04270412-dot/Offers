@@ -4,6 +4,7 @@ import { isJobPlatform, platformJobLink, platformJobId, type JobPlatform } from 
 import type { Job } from './model'
 import { startOfficialAutofill } from './autofillClient'
 import { assertEmailResumeCurrent, emailChannel, prepareEmailApplications, type EmailApplication } from './emailApplications'
+import { prepareGreetings, type GreetingBatch } from './greetings'
 
 export interface PlatformJobTarget {
   platform: JobPlatform
@@ -11,6 +12,7 @@ export interface PlatformJobTarget {
   title: string
   company: string
   jobUrl: string
+  description?: string
 }
 export type ApplicationJobTarget =
   | { source: 'catalog'; jobId: string; title: string; company: string; jobUrl?: string }
@@ -28,6 +30,7 @@ export interface JobActionRequest {
   resumeVersionId?: string
 }
 export type JobActionResponse =
+  | { operationId: string; status: 'greeting_ready'; batch: GreetingBatch }
   | { operationId: string; status: 'accepted'; taskId: string; emails?: EmailApplication[] }
   | { operationId: string; status: 'email_ready'; emails: EmailApplication[]; message?: string }
   | { operationId: string; status: 'blocked'; code: 'INVALID_REQUEST' | 'GREETING_TEMPLATE_REQUIRED' | 'APPLICATION_ADAPTER_UNAVAILABLE'; message: string }
@@ -36,7 +39,7 @@ export function platformJobTargets(jobs: Job[]): PlatformJobTarget[] {
   return jobs.map(job => {
     const platform = job.platform ?? 'boss'
     if (!isJobPlatform(platform) || !platformJobLink(job.url, platform)) throw new Error('Invalid selected job')
-    return { platform, jobId: platformJobId(job.url, platform), title: job.title, company: job.company, jobUrl: job.url }
+    return { platform, jobId: platformJobId(job.url, platform), title: job.title, company: job.company, jobUrl: job.url, description: job.description }
   })
 }
 
@@ -60,7 +63,10 @@ export function selectedApplicationTargets(rows: SearchResultRow[]): Application
     }
   })
 }
-export async function requestJobAction(input: JobActionRequest): Promise<JobActionResponse> {
+export function requestJobAction(input: JobActionRequest & { action: 'apply' }, signal?: AbortSignal): Promise<Exclude<JobActionResponse, { status: 'greeting_ready' }>>
+export function requestJobAction(input: JobActionRequest & { action: 'greet' }, signal?: AbortSignal): Promise<Extract<JobActionResponse, { status: 'greeting_ready' | 'blocked' }>>
+export function requestJobAction(input: JobActionRequest, signal?: AbortSignal): Promise<JobActionResponse>
+export async function requestJobAction(input: JobActionRequest, signal?: AbortSignal): Promise<JobActionResponse> {
   if (input.version !== 1 || !input.operationId || !['greet', 'apply'].includes(input.action)
     || (input.action === 'greet' && input.selection.type !== 'platform_jobs')
     || (input.action === 'apply' && input.selection.type !== 'selected_jobs')
@@ -70,7 +76,10 @@ export async function requestJobAction(input: JobActionRequest): Promise<JobActi
       || new Set(input.selection.jobs.map(job => job.jobId)).size !== input.selection.jobs.length))) {
     return { operationId: input.operationId, status: 'blocked', code: 'INVALID_REQUEST', message: '请重新选择岗位后重试。' }
   }
-  if (input.action === 'greet') return { operationId: input.operationId, status: 'blocked', code: 'GREETING_TEMPLATE_REQUIRED', message: '打招呼模板正在准备中，配置完成后即可使用。' }
+  if (input.action === 'greet') {
+    try { return { operationId: input.operationId, status: 'greeting_ready', batch: await prepareGreetings(input.selection.jobs as PlatformJobTarget[], signal, input.greetingTemplateId) } }
+    catch (error) { return { operationId: input.operationId, status: 'blocked', code: 'GREETING_TEMPLATE_REQUIRED', message: error instanceof Error ? error.message : '招呼准备失败，请重试。' } }
+  }
   try {
     const targets = input.selection.jobs.map(job => ({
       jobId: job.jobId, title: job.title, company: job.company, jobUrl: job.jobUrl || '',

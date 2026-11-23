@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectCompletedDetails, expectReaderLog } from './read-job-diagnostics'
 import { platformJobTargets, requestJobAction, selectedApplicationTargets, type JobActionRequest } from '../../../ai-job-application/consumer/src/jobActions'
 import { initialFilters, normalizeJob } from '../../../ai-job-application/consumer/src/model'
 import { sessionRow } from '../../../ai-job-application/consumer/src/catalogViewModel'
@@ -11,6 +12,7 @@ async function seedAutofillResume(page: Page) {
 
 async function mockReader(page: Page) {
   await page.addInitScript(() => {
+    Math.random = () => 0
     const win = window as unknown as { commands: { command: string; payload: { page?: number } }[] }
     win.commands = []
     window.addEventListener('message', event => {
@@ -18,14 +20,20 @@ async function mockReader(page: Page) {
       if (request?.channel !== 'knowvia-jobs-request') return
       win.commands.push(request)
       let data: unknown = {}
-      if (request.command === 'PING') data = { installed: true, browser_running: true, search_ready: true }
+      if (request.command === 'PING') data = { installed: true, browser_running: true, search_ready: true,
+        greetings: true, greeting_concurrency: 2, greeting_retry: true }
       if (request.command === 'PREPARE') data = { ready: true }
       if (request.command === 'FETCH_DETAIL') data = { graduateYear: 2027, applicationDeadline: '2027-06-30' }
+      if (request.command === 'SEND_GREETING') data = { state: 'sent', message: '合成招呼已发送。' }
       if (request.command === 'FETCH_PAGE') data = { hasMore: request.payload.page < 3, jobs: [{
         encryptJobId: `cached-${request.payload.page}`, jobName: `缓存测试岗位${request.payload.page}`,
         brandName: '合成企业', salaryDesc: '10-20K', jobDegree: '本科', cityName: '深圳', jobType: 4,
-        graduateYear: 2027, applicationDeadline: '2027-06-30', securityId: 'synthetic',
+        graduateYear: 2027, applicationDeadline: '2027-06-30', securityId: 'synthetic', postDescription: '已披露的测试岗位正文。',
       }] }
+      if (request.command === 'FETCH_PAGE' && request.payload.keyword === '校招') data = { hasMore: false, jobs: [
+        { encryptJobId: 'restore-first', jobName: '已确认届数的校招岗', securityId: 'fresh-first' },
+        { encryptJobId: 'restore-pending', jobName: '等待核实的校招岗', securityId: 'fresh-pending' },
+      ] }
       window.postMessage({ channel: 'knowvia-jobs-response', version: 1, id: request.id, ok: true, data }, location.origin)
     })
   })
@@ -52,6 +60,7 @@ test('刷新及重新打开恢复岗位与筛选，恢复从下一页读取，�
   await expect(page.getByRole('combobox', { name: '学历要求', exact: true })).toHaveValue('本科')
   expect(await page.evaluate(() => (window as unknown as { commands: { command: string }[] }).commands
     .filter(request => ['FETCH_PAGE', 'PREPARE', 'FETCH_DETAIL'].includes(request.command)))).toEqual([])
+  await page.getByLabel('读取页数', { exact: true }).selectOption('1')
   await page.getByRole('button', { name: '继续读取', exact: true }).click()
   await expect(page.getByRole('table')).toContainText('缓存测试岗位2')
   expect(await page.evaluate(() => (window as unknown as { commands: { command: string; payload: { page?: number } }[] }).commands
@@ -65,7 +74,64 @@ test('刷新及重新打开恢复岗位与筛选，恢复从下一页读取，�
   await expect(reopened.getByRole('table')).toContainText('缓存测试岗位2')
 })
 
-test('BOSS左侧打招呼按钮调用占位接口并提示模板状态', async ({ page }) => {
+for (const interruptedPage of [1, 2]) {
+  test(`第${interruptedPage}页原始数据保存后中断，刷新可解析该页且不重复请求`, async ({ page }) => {
+    await mockReader(page)
+    await page.addInitScript(pageNumber => {
+      if (sessionStorage.getItem('test-raw-committed')) return
+      const put = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function (value, key) {
+        if (Array.isArray(key) && key[0] === 'boss-page' && value.page === pageNumber) {
+          this.transaction.oncomplete = () => {
+            sessionStorage.setItem('test-raw-committed', value.payload.jobs[0].jobName)
+            this.transaction.db.close() // Lose the calling task immediately after the raw write commits.
+          }
+        }
+        return put.call(this, value, key)
+      }
+    }, interruptedPage)
+    await page.goto('/applications?source=boss')
+    const search = page.getByRole('button', { name: '搜索岗位', exact: true })
+    await page.getByLabel('岗位或公司关键词').fill('缓存测试')
+    await page.getByLabel('读取页数', { exact: true }).selectOption('3')
+    await search.click()
+    const title = `缓存测试岗位${interruptedPage}`
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-raw-committed'))).toBe(title)
+    await expect(page.getByRole('cell', { name: title })).toHaveCount(0)
+    await page.reload()
+    await page.getByLabel('岗位或公司关键词').fill('缓存测试')
+    await page.getByLabel('读取页数', { exact: true }).selectOption('1')
+    if (interruptedPage === 1) await search.click()
+    else await page.getByRole('button', { name: /^(继续读取|恢复读取)$/ }).click()
+    await expect(page.getByRole('table')).toContainText(title)
+    await expectReaderLog(page, { pagesRead: interruptedPage, nextPage: interruptedPage + 1 })
+    expect(await page.evaluate(n => (window as any).commands.filter((r: any) => r.command === 'FETCH_PAGE' && r.payload.page === n), interruptedPage)).toEqual([])
+  })
+}
+
+test('本页原始写入事务失败时停止，前页和续读位置保留', async ({ page }) => {
+  await prepareSearch(page)
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key)
+      if (Array.isArray(key) && key[0] === 'boss-pending-page' && value.page === 2) this.transaction.abort()
+      return request
+    }
+  })
+  await page.getByRole('button', { name: '继续读取', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '本页未能保存到浏览器' })).toBeVisible()
+  await expectReaderLog(page, { event: 'storage_failed', operation: 'write', page: 2 })
+  await expect(page.getByRole('table')).toContainText('缓存测试岗位1')
+  await expect(page.getByRole('table')).not.toContainText('缓存测试岗位2')
+  await page.reload()
+  await expectReaderLog(page, { event: 'cache_restored', nextPage: 2 })
+  await page.getByLabel('读取页数', { exact: true }).selectOption('1')
+  await page.getByRole('button', { name: /^(继续读取|恢复读取)$/ }).click()
+  await expect(page.getByRole('table')).toContainText('缓存测试岗位2')
+})
+
+test('BOSS左侧打招呼按钮准备可编辑的模板预览', async ({ page }) => {
   await prepareSearch(page)
   const button = page.getByRole('button', { name: '一键打招呼', exact: true })
   await expect(button).toBeEnabled()
@@ -79,9 +145,11 @@ test('BOSS左侧打招呼按钮调用占位接口并提示模板状态', async (
   await expect(page.getByText('打招呼模板正在准备中，配置完成后即可使用。')).toHaveCount(0)
   await page.getByRole('table').getByRole('checkbox', { name: '选择 合成企业 · 缓存测试岗位1', exact: true }).check()
   await button.click()
-  await expect(page.getByText('打招呼模板正在准备中，配置完成后即可使用。')).toBeVisible()
-  await expect(page.getByRole('checkbox')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '取消选择', exact: true })).toHaveCount(0)
+  const preview = page.getByRole('region', { name: '招呼发送预览' })
+  await expect(preview.getByLabel('招呼内容')).toHaveValue('您好，我对贵公司的{job_title}岗位很感兴趣，希望有机会进一步沟通。')
+  await page.getByRole('button', { name: '关闭预览', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: '选择 合成企业 · 缓存测试岗位1', exact: true })).toBeChecked()
+  await expect(page.getByRole('button', { name: '取消选择', exact: true })).toBeVisible()
   await expect(button).toBeEnabled()
   expect(await page.evaluate(() => (window as unknown as { commands: { command: string }[] }).commands.slice(0)
     .filter(request => /GREET|SEND|APPLY/.test(request.command)))).toEqual([])
@@ -124,7 +192,7 @@ test('全部与企业官网直接勾选岗位，缺少选择或简历时点击�
   expect(writes).toBe(0)
 })
 
-test('损坏缓存可恢复到可搜索页面，存储不可用仍能展示已读取岗位', async ({ page }) => {
+test('损坏缓存可恢复到可搜索页面，存储不可用时暂停读取', async ({ page }) => {
   await prepareSearch(page)
   await page.evaluate(() => new Promise<void>((resolve, reject) => {
     const opening = indexedDB.open('knowvia-job-search', 1)
@@ -136,14 +204,19 @@ test('损坏缓存可恢复到可搜索页面，存储不可用仍能展示已�
     }
   }))
   await page.reload()
-  await expect(page.getByText('浏览器岗位缓存读取失败，仍可重新搜索。')).toBeVisible()
+  await expectReaderLog(page, { event: 'storage_failed', operation: 'read' })
+  await page.getByLabel('岗位或公司关键词').fill('新查询')
+  await page.getByLabel('读取页数', { exact: true }).selectOption('1')
+  await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
+  await expect(page.getByRole('table')).toContainText('缓存测试岗位1')
+  await expect(page.getByRole('button', { name: '继续读取', exact: true })).toBeVisible()
   await page.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: { open() { throw new Error('Synthetic storage denial') } } }) })
   await page.reload()
   await page.getByLabel('岗位或公司关键词').fill('缓存测试')
   await page.getByLabel('读取页数', { exact: true }).selectOption('1')
   await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
-  await expect(page.getByRole('table')).toContainText('缓存测试岗位1')
-  await expect(page.getByText('浏览器未能保存岗位缓存，请检查浏览器存储空间或权限。')).toBeVisible()
+  await expect(page.getByText('未能打开浏览器岗位缓存，请检查存储空间或权限。', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => (window as any).commands.filter((r: any) => r.command === 'FETCH_PAGE'))).toEqual([])
 })
 
 test('操作契约携带岗位身份和操作ID，当前只返回结构化准备状态', async () => {
@@ -165,7 +238,7 @@ async function observeActions(page: Page) {
   await page.route('**/consumer/src/jobActions.ts*', async route => {
     const response = await route.fetch()
     const body = await response.text()
-    const marker = 'export async function requestJobAction(input) {'
+    const marker = 'export async function requestJobAction(input, signal) {'
     expect(body).toContain(marker)
     await route.fulfill({ response, body: body.replace(marker,
       `${marker}\n(globalThis.__jobActionRequests ||= []).push(structuredClone(input));`) })
@@ -176,7 +249,7 @@ async function actionRequests(page: Page): Promise<JobActionRequest[]> {
   return page.evaluate(() => (window as unknown as { __jobActionRequests?: JobActionRequest[] }).__jobActionRequests || [])
 }
 
-test('BOSS先勾选再打招呼，仅提交选中岗位，取消与修改条件清空选择', async ({ page }) => {
+test('BOSS关闭预览保留勾选，确认发送、取消选择或修改条件时清空', async ({ page }) => {
   await observeActions(page)
   await prepareSearch(page)
   await page.getByRole('button', { name: '继续读取', exact: true }).click()
@@ -192,7 +265,20 @@ test('BOSS先勾选再打招呼，仅提交选中岗位，取消与修改条件�
   const requests = await actionRequests(page)
   expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({ action: 'greet', selection: { type: 'platform_jobs', jobs: [{ jobId: 'cached-1', company: '合成企业' }] } })
+  const preview = page.getByRole('dialog')
+  await page.getByRole('button', { name: '关闭预览', exact: true }).click()
+  await expect(preview).toBeHidden()
   expect(requests[0].selection.jobs).toHaveLength(1)
+  await expect(first).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: '选择 合成企业 · 缓存测试岗位2', exact: true })).not.toBeChecked()
+  await expect(page.locator('#root').getByText('已选 1 个岗位', { exact: true })).toBeVisible()
+  await button.click()
+  await expect(preview.getByRole('listitem')).toHaveCount(1)
+  await expect(preview.getByRole('listitem')).toContainText('缓存测试岗位1')
+  await preview.getByRole('button', { name: '确认发送招呼', exact: true }).click()
+  await expect(preview.getByText('合成招呼已发送。')).toBeVisible()
+  await preview.getByRole('button', { name: '关闭预览', exact: true }).click()
+  await expect(preview).toBeHidden()
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '取消选择', exact: true })).toHaveCount(0)
   await button.click()
@@ -273,15 +359,16 @@ test('全部来源跨页保留勾选，全选仅作用本页，接口携带明�
   await expect(page.getByText('已选 0 个岗位', { exact: true })).toBeVisible()
 })
 
-test('关闭时正在读取的详情恢复为暂停，保留隐藏候选与去重ID，续读末页只补详情', async ({ page }) => {
+test('关闭后保留待核实岗位和去重记录，仅重读详情所在页', async ({ page }) => {
   await mockReader(page)
   await page.goto('/applications?source=boss')
   const first = normalizeJob({ encryptJobId: 'restore-first', jobName: '已确认届数的校招岗', graduateYear: 2027, jobExperience: '应届', securityId: 'synthetic' })!
   const pending = normalizeJob({ encryptJobId: 'restore-pending', jobName: '等待核实的校招岗', jobExperience: '应届', securityId: 'synthetic' })!
   first.detail_state = 'reading'; pending.detail_state = 'reading'
+  first.source_page = 5; pending.source_page = 5
   const saved = { version: 1, savedAt: new Date().toISOString(), query: { ...initialFilters, keyword: '校招', job_type: '校招', graduate_year: '2027' },
     jobs: [first], pending: [pending], seen: [first.id, pending.id], sourceEnd: 'source_end',
-    run: { state: 'running', message: '合成运行状态', found: 1, raw_count: 2, skipped_count: 0, pages_read: 1, next_page: 2, stop_reason: null } }
+    run: { state: 'running', message: '合成运行状态', found: 1, raw_count: 2, skipped_count: 0, pages_read: 5, next_page: 6, stop_reason: null } }
   const cached = await page.evaluate(async value => {
     const cache = await import('/@fs/D:/knownai/ai-job-application/consumer/src/jobCache.ts')
     await cache.saveJobCache(value)
@@ -291,11 +378,39 @@ test('关闭时正在读取的详情恢复为暂停，保留隐藏候选与去�
   expect(cached).toEqual({ seen: [first.id, pending.id], states: ['unread', 'unread'] })
   await page.reload()
   await expect(page.getByRole('button', { name: '停止读取', exact: true })).toHaveCount(0)
+  await expectReaderLog(page, { event: 'cache_restored', details: { unread: 2 } })
   await expect(page.getByRole('table')).toContainText('已确认届数的校招岗')
   await expect(page.getByRole('table')).not.toContainText('等待核实的校招岗')
   await page.getByRole('button', { name: '恢复读取', exact: true }).click()
   await expect(page.getByRole('table')).toContainText('等待核实的校招岗')
-  await expect(page.getByText('全部 2 个岗位详情已自动读取', { exact: false })).toBeVisible()
-  expect(await page.evaluate(() => (window as unknown as { commands: { command: string }[] }).commands
-    .filter(request => request.command === 'FETCH_PAGE'))).toEqual([])
+  await expectCompletedDetails(page, 2)
+  expect(await page.evaluate(() => (window as unknown as { commands: { command: string; payload: { page?: number } }[] }).commands
+    .filter(request => request.command === 'FETCH_PAGE').map(request => request.payload.page))).toEqual([5])
+})
+
+test('较旧的查询任务或落后的同一任务不会覆盖共享浏览器缓存', async ({ page }) => {
+  await prepareSearch(page)
+  const saved = await page.evaluate(async () => {
+    const cache = await import('/@fs/D:/knownai/ai-job-application/consumer/src/jobCache.ts')
+    return await cache.loadJobCache()
+  })
+  const other = await page.context().newPage()
+  await other.goto('/applications?source=boss')
+  const newer = { ...saved, savedAt: '2030-01-03T00:00:00.000Z',
+    run: { ...saved.run, started_at: '2030-01-02T00:00:00.000Z', pages_read: 3, next_page: 4 } }
+  const stored = await other.evaluate(async value => {
+    const cache = await import('/@fs/D:/knownai/ai-job-application/consumer/src/jobCache.ts')
+    return await cache.saveJobCache(value)
+  }, newer)
+  expect(stored).toBe(true)
+  const attempts = await page.evaluate(async value => {
+    const cache = await import('/@fs/D:/knownai/ai-job-application/consumer/src/jobCache.ts')
+    const stale = await cache.saveJobCache({ ...value, savedAt: '2030-01-04T00:00:00.000Z',
+      run: { ...value.run, started_at: '2030-01-01T00:00:00.000Z', pages_read: 8, next_page: 9 } })
+    const behind = await cache.saveJobCache({ ...value, savedAt: '2030-01-04T00:00:00.000Z',
+      run: { ...value.run, pages_read: 2, next_page: 3 } })
+    return { stale, behind, nextPage: (await cache.loadJobCache('boss', value.query)).run.next_page,
+      latestPage: (await cache.loadJobCache()).run.next_page }
+  }, newer)
+  expect(attempts).toEqual({ stale: false, behind: false, nextPage: 4, latestPage: 4 })
 })

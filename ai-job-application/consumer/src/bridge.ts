@@ -1,4 +1,9 @@
 // Reuse the connection handshake: cached/database rows do not start another poller.
+export interface PlatformAccessFailure {
+  state: 'login_required' | 'verification_required' | 'rate_limited' | 'unavailable';
+  httpStatus?: number;
+  businessCode?: number;
+}
 let jobNavigationSupported = false;
 const navigationListeners = new Set<() => void>();
 export const getJobNavigationSupport = () => jobNavigationSupported;
@@ -13,6 +18,7 @@ function setJobNavigationSupport(supported: boolean) {
 }
 
 function request<T>(command: 'PING' | 'OPEN_BOSS' | 'OPEN_LIEPIN' | 'OPEN_SHIXISENG' | 'PREPARE' | 'FETCH_PAGE' | 'FETCH_DETAIL' | 'READ_METADATA'
+  | 'SEND_GREETING' | 'FOCUS_GREETING' | 'FINISH_GREETING_BATCH' | 'VERIFY_BOSS_CONTACTS'
   | 'READ_BOSS_APPLICATIONS' | 'READ_FOLLOWUP' | 'CONNECT_FOLLOWUP' | 'DISCONNECT_FOLLOWUP' | 'ACK_FOLLOWUP'
   | 'OPEN_JOB' | 'JOB_OPEN_STATUS' | 'FOCUS_JOB'
   | 'AUTOFILL_START' | 'AUTOFILL_STATUS' | 'AUTOFILL_CANCEL' | 'AUTOFILL_FOCUS', payload?: unknown): Promise<T> {
@@ -38,14 +44,26 @@ function request<T>(command: 'PING' | 'OPEN_BOSS' | 'OPEN_LIEPIN' | 'OPEN_SHIXIS
       cleanup();
       if (command === 'PING') setJobNavigationSupport(Boolean(event.data.ok && event.data.data?.job_navigation === true && !event.data.data?.updating));
       if (event.data.ok) resolve(event.data.data as T);
-      else reject(new Error(typeof event.data.error === 'string' ? event.data.error : '扩展连接异常，请刷新后重试。'));
+      else {
+        const failure = event.data.platformAccess;
+        const platformAccess: PlatformAccessFailure | undefined = failure && ['login_required', 'verification_required', 'rate_limited', 'unavailable'].includes(failure.state)
+          ? { state: failure.state,
+            ...(Number.isSafeInteger(failure.httpStatus) && failure.httpStatus >= 100 && failure.httpStatus <= 599 ? { httpStatus: failure.httpStatus } : {}),
+            ...(Number.isSafeInteger(failure.businessCode) ? { businessCode: failure.businessCode } : {}) } : undefined;
+        const message = typeof event.data.error === 'string' ? event.data.error : '扩展连接异常，请刷新后重试。';
+        // Older helpers include diagnostics in parentheses. Keep their readable
+        // instructions while the installed helper updates, without inferring login.
+        const userMessage = message.replace(/[（(](?:HTTP\s*\d{3}|业务码\s*[-\w]+)(?:[，,]\s*(?:HTTP\s*\d{3}|业务码\s*[-\w]+))*[）)]/gi, '');
+        reject(Object.assign(new Error(userMessage),
+          platformAccess ? { platformAccess } : {}));
+      }
     };
     const timer = setTimeout(() => { cleanup(); if (command === 'PING') setJobNavigationSupport(false); reject(new Error(command === 'PING'
       ? '浏览器助手暂未响应，请确认助手已启用；恢复连接后会自动重新读取。'
       : command.startsWith('AUTOFILL_') ? '官网填写助手连接超时，请检查扩展并重试。'
       : (payload as { platform?: string } | undefined)?.platform === 'shixiseng' ? '实习僧后台读取超时，请检查网络或平台提示后重试。'
       : (payload as { platform?: string } | undefined)?.platform === 'liepin' ? '猎聘后台读取超时，请检查网络或平台提示后重试。'
-      : 'BOSS 后台读取超时，请检查网络或平台提示后重试。')) }, command === 'PING' ? 5000 : 35000);
+      : 'BOSS 后台读取超时，请检查网络或平台提示后重试。')) }, command === 'PING' ? 5000 : command === 'VERIFY_BOSS_CONTACTS' ? 180000 : command === 'SEND_GREETING' ? 110000 : 35000);
     const post = () => window.postMessage({ channel: 'knowvia-jobs-request', version: 1, id, command, payload }, location.origin);
     // One bounded retry covers a bridge installed after the initial request.
     // Successful handshakes resolve immediately; this adds no fixed wait.

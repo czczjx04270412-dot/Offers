@@ -40,7 +40,7 @@ test('search uses one read-only repeatable snapshot, identical filters, bound li
     },
   } as unknown as PrismaClient;
   const store = createCatalogSearch(fake, policy);
-  const result = await store.search({ q: "%' OR 1=1 --_\\", city: '440300', degree: 'bachelor', employmentType: 'internship',
+  const result = await store.search({ q: "%' OR 1=1 --_\\", city: '440300', industry: '金融,银行', degree: 'bachelor', employmentType: 'internship',
     recruitmentChannel: 'social', sourceKind: 'enterprise', sourceId: source.sourceId, page: 2, pageSize: 3 });
   assert.strictEqual(countWhere, listWhere);
   assert.deepEqual(transactionOptions, { isolationLevel: 'RepeatableRead', maxWait: 5_000, timeout: 10_000 });
@@ -70,6 +70,16 @@ test('corrupt published records fail the request instead of being silently remov
     await assert.rejects(store.search({ page: 1, pageSize: 20 }), { message: 'CATALOG_UNAVAILABLE' });
     await assert.rejects(store.detail(id), { message: 'CATALOG_UNAVAILABLE' });
   }
+});
+
+test('industry JSON alternatives combine with source and keyword before counting or paging', () => {
+  const where = searchWhere({ industry: "金融,Software 50%_'", sourceKind: 'enterprise', q: '产品经理', page: 2, pageSize: 20 }, policy);
+  assert.deepEqual(where.AND, [{ source: { is: { kind: 'enterprise' } } }, { OR: [
+    { reviewedMetadata: { path: ['industry'], equals: '金融' } },
+    { reviewedMetadata: { path: ['industry'], equals: "Software 50%_'" } },
+  ] }]);
+  assert.equal((where.OR as { title?: { contains: string } }[])[0].title?.contains, '产品经理');
+  assert.equal(where.visibility, 'published');
 });
 
 test('canonical publication policy rejects review, unverified, closed, unsupported source and inaccurate Tencent links', async () => {

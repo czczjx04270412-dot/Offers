@@ -1,10 +1,11 @@
 const BOSS = 'https://www.zhipin.com';
+const JOB_PATH = /^\/job_detail\/[\w-]{1,100}\.html$/;
 export function jobDestination(input) {
   if (!input || typeof input.url !== 'string' || input.url.length > 6000
     || (input.retry !== undefined && typeof input.retry !== 'boolean')) throw new Error('岗位地址无效，请重新搜索。');
   let url;
   try { url = new URL(input.url); } catch { throw new Error('岗位地址无效，请重新搜索。'); }
-  if (url.origin !== BOSS || url.username || url.password || !/^\/job_detail\/[\w-]{1,100}\.html$/.test(url.pathname))
+  if (url.origin !== BOSS || url.username || url.password || !JOB_PATH.test(url.pathname))
     throw new Error('只能打开 BOSS 的准确岗位详情地址。');
   return url;
 }
@@ -16,11 +17,11 @@ export function destinationState(tab, expectedPath) {
   let url;
   try { url = new URL(address); } catch { return 'redirected'; }
   if (url.origin !== BOSS) return 'redirected';
+  if (JOB_PATH.test(url.pathname)) return url.pathname === expectedPath ? 'loading' : 'redirected';
   if (/\/security(?:\.html|\/|$)|captcha|verify/i.test(url.pathname)) return 'verification';
   if (/\/passport(?:\/|$)|\/login(?:[/.]|$)|^\/web\/user\/?$/.test(url.pathname)) return 'login';
   if (url.pathname === '/') return 'home';
-  if (url.pathname !== expectedPath) return 'redirected';
-  return 'loading';
+  return 'redirected';
 }
 
 // Executed only in the job tab created for this click. Return status, never page/account data.

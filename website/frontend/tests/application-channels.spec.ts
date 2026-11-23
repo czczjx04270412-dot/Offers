@@ -218,13 +218,11 @@ async function configure(page: Page, filename = '当前合成简历.pdf') {
   await panel
     .getByLabel('发件邮箱', { exact: true })
     .selectOption('synthetic-binding')
-  await panel
-    .getByLabel('本批简历附件', { exact: true })
-    .setInputFiles({
-      name: filename,
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.4 synthetic attachment'),
-    })
+  await panel.getByLabel('本批简历附件', { exact: true }).setInputFiles({
+    name: filename,
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4 synthetic attachment'),
+  })
   return panel
 }
 
@@ -583,4 +581,50 @@ test('同批次岗位重复准备保持发送ID，重复岗位及超出原有批
   expect(result.duplicate).toBe('blocked')
   expect(result.oversized).toBe('blocked')
   expect(result.greeting).toBe('GREETING_TEMPLATE_REQUIRED')
+})
+
+test('邮箱服务重启后重新握手一次，持续拒绝时停止重试', async ({ page }) => {
+  let token = 'before-restart'
+  let statusCalls = 0
+  let requests = 0
+  let denied = false
+  await page.route('**/api/applications/v1/status', (route) => {
+    statusCalls++
+    return route.fulfill({ json: { ready: true, token } })
+  })
+  await page.route('**/api/applications/v1/mailbox/session', (route) =>
+    route.fulfill({
+      json: { identityMode: 'local-browser', gmailConfigured: false },
+    }),
+  )
+  await page.route('**/api/applications/v1/mailbox/bindings', (route) => {
+    requests++
+    if (denied || route.request().headers()['x-knowvia-mail-token'] !== token)
+      return route.fulfill({
+        status: 401,
+        json: { error: '邮箱服务请求验证失败。' },
+      })
+    return route.fulfill({ json: { bindings: [] } })
+  })
+  await page.goto('/')
+  const read = () =>
+    page.evaluate(async () => {
+      const { mailRequest } = await import(
+        '/@fs/D:/knownai/ai-job-application/consumer/src/mailbox.ts'
+      )
+      try {
+        return await mailRequest('/bindings')
+      } catch (error) {
+        return { error: error instanceof Error ? error.message : '' }
+      }
+    })
+  expect(await read()).toEqual({ bindings: [] })
+  token = 'after-restart'
+  expect(await read()).toEqual({ bindings: [] })
+  expect(requests).toBe(3)
+  expect(statusCalls).toBe(2)
+  denied = true
+  expect(await read()).toEqual({ error: '邮箱服务请求验证失败。' })
+  expect(requests).toBe(5)
+  expect(statusCalls).toBe(3)
 })

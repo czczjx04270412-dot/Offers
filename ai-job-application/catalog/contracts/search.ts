@@ -43,6 +43,8 @@ export interface CatalogJobDetail extends CatalogJobSummary {
 export interface CatalogSearchQuery {
   q?: string;
   city?: string;
+  /** Comma-separated disclosed industry values, matched as exact alternatives. */
+  industry?: string;
   degree?: NonNullable<Job['minimumDegree']> | 'unknown';
   employmentType?: Job['employmentType'];
   recruitmentChannel?: Job['recruitmentChannel'];

@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 PROVIDERS = {
-    'qq': {'domains': ['qq.com', 'foxmail.com'], 'host': 'smtp.qq.com', 'port': 465, 'imap': 'imap.qq.com', 'web': 'https://mail.qq.com/'},
+    'qq': {'domains': ['qq.com', 'foxmail.com'], 'host': 'smtp.qq.com', 'port': 465, 'imap': 'imap.qq.com', 'web': 'https://wx.mail.qq.com/login/loginpage?cancel_login=true'},
     '163': {'domains': ['163.com'], 'host': 'smtp.163.com', 'port': 465, 'imap': 'imap.163.com', 'web': 'https://mail.163.com/'},
     'gmail': {'domains': ['gmail.com', 'googlemail.com'], 'host': 'gmail-api', 'port': 443, 'web': 'https://mail.google.com/mail/u/0/#all'},
 }
@@ -54,7 +54,7 @@ def imap_client(provider, address, secret):
 def cursor(client):
     validity = (client.response('UIDVALIDITY')[1] or [b'0'])[0]
     next_uid = (client.response('UIDNEXT')[1] or [b'1'])[0]
-    return {'validity': validity.decode(), 'uid': max(0, int(next_uid) - 1)}
+    return {'validity': validity.decode(), 'uid': max(0, int(next_uid) - 1), 'headerVersion': 1}
 
 
 def verify_binding(provider, address, secret):
@@ -74,28 +74,40 @@ def sender_address(value):
     return addresses[0][1].strip().casefold() if len(addresses) == 1 else ''
 
 
-def imap_headers(provider, address, secret, checkpoint):
+def imap_headers(provider, address, secret, checkpoint, *, since=None):
     client = imap_client(provider, address, secret)
     try:
         current = cursor(client)
-        start = int(checkpoint.get('uid', 0)) + 1 if current['validity'] == checkpoint.get('validity') else 1
-        status, data = client.uid('search', None, 'UID', f'{start}:*')
+        same_mailbox = current['validity'] == checkpoint.get('validity')
+        # Earlier checkpoints could skip replies whose INTERNALDATE followed the
+        # header literal. Replay the eligible date range once, preserving seen IDs.
+        replay = checkpoint.get('headerVersion') != current['headerVersion']
+        start = int(checkpoint.get('uid', 0)) + 1 if same_mailbox and not replay else 1
+        criteria = ['UID', f'{start}:*']
+        if (replay or not same_mailbox) and since is not None:
+            # IMAP SINCE has day precision. Include a timezone margin, then apply
+            # the exact per-contact timestamp in Mailboxes.accept_headers.
+            criteria += ['SINCE', imaplib.Time2Internaldate(max(0, since - 86400)).split()[0].strip('"')]
+        status, data = client.uid('search', None, *criteria)
         if status != 'OK':
             raise ValueError('邮箱增量查询失败。')
-        ids = [item for item in data[0].split() if int(item) >= start][:200]
+        ids = sorted(set(item for item in (data[0] or b'').split() if int(item) >= start), key=int)[:200]
         records = []
         for uid in ids:
             status, parts = client.uid('fetch', uid, '(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES DATE)] INTERNALDATE)')
             if status != 'OK':
                 raise ValueError('邮箱邮件头读取失败。')
             part = next((item for item in parts if isinstance(item, tuple)), None)
-            if part:
-                header = message_from_bytes(part[1])
-                received = imaplib.Internaldate2tuple(part[0])
-                records.append({'id': f'{current["validity"]}:{uid.decode()}', 'from': sender_address(header.get('From')),
-                                'references': f'{header.get("In-Reply-To", "")} {header.get("References", "")}',
-                                'version': header.get('Message-ID') or f'{current["validity"]}:{uid.decode()}',
-                                'received': time.mktime(received) if received else 0, 'chatUrl': PROVIDERS[provider]['web']})
+            metadata = b' '.join(item[0] if isinstance(item, tuple) else item
+                                 for item in parts if isinstance(item, (tuple, bytes)))
+            received = imaplib.Internaldate2tuple(metadata)
+            if part is None or received is None:
+                raise ValueError('邮箱邮件头或接收时间读取失败，同步进度已保留。')
+            header = message_from_bytes(part[1])
+            records.append({'id': f'{current["validity"]}:{uid.decode()}', 'from': sender_address(header.get('From')),
+                            'references': f'{header.get("In-Reply-To", "")} {header.get("References", "")}',
+                            'version': header.get('Message-ID') or f'{current["validity"]}:{uid.decode()}',
+                            'received': time.mktime(received), 'chatUrl': PROVIDERS[provider]['web']})
             current['uid'] = int(uid)
         if not ids:
             current['uid'] = max(int(checkpoint.get('uid', 0)), current['uid']) if current['validity'] == checkpoint.get('validity') else current['uid']

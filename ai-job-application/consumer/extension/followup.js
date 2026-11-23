@@ -1,5 +1,6 @@
 import { readShixisengFollowup } from './followup-shixiseng.js';
 import { readBossApplications } from './chat-platform.js';
+import { localUserScope } from './protocol.js';
 
 export const followupPlatforms = {
   boss: { name: 'BOSS直聘', home: 'https://www.zhipin.com/web/geek/job', chat: 'https://www.zhipin.com/web/geek/chat', match: 'https://www.zhipin.com/*' },
@@ -17,9 +18,9 @@ export async function readBossReplies() {
     const response = await fetch('/wapi/zprelation/friend/geekFilterByLabel?labelId=0', {
       credentials: 'include', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000),
     });
-    if (!response.ok) throw new Error(`BOSS 回复同步失败（HTTP ${response.status}）。`);
+    if (!response.ok) throw new Error('暂时无法同步 BOSS 回复，请打开 BOSS 查看登录或验证提示后重试。');
     const data = await response.json();
-    if (data.code !== 0) throw new Error(data.message || 'BOSS 回复接口暂不可用，请查看平台提示。');
+    if (data.code !== 0) throw new Error('暂时无法同步 BOSS 回复，请打开 BOSS 查看登录或验证提示后重试。');
     if (!Array.isArray(data.zpData?.friends)) throw new Error('BOSS 回复列表格式尚未完成核验。');
     if (accountId !== String(globalThis._PAGE?.userId || globalThis._PAGE?.uid || ''))
       throw new Error('BOSS 账号已变化，请重新连接。');
@@ -40,10 +41,6 @@ export function createFollowup(chrome) {
   const pending = new Map();
   const writes = new Map();
   const keyFor = (owner, platform) => `followup:v1:${owner}:${platform}`;
-  const ownerFor = (sender, input) => {
-    if (typeof input?.userId !== 'string' || !/^[\w-]{1,100}$/.test(input.userId)) throw new Error('工作台用户身份无效。');
-    return `${new URL(sender.url).origin}:${input.userId}:${Boolean(sender.tab.incognito)}`;
-  };
   async function load(key) { return (await chrome.storage.local.get(key))[key]; }
   async function save(key, value) { await chrome.storage.local.set({ [key]: value }); }
   function update(key, change) {
@@ -147,7 +144,7 @@ export function createFollowup(chrome) {
     } finally { pending.delete(key); }
   }
   async function handle(command, sender, input) {
-    const owner = ownerFor(sender, input);
+    const owner = localUserScope(sender, input?.userId);
     const config = followupPlatforms[input.platform];
     if (!config) throw new Error('不支持的跟进平台。');
     const key = keyFor(owner, input.platform);
@@ -183,5 +180,26 @@ export function createFollowup(chrome) {
     await Promise.allSettled(Object.entries(values).filter(([key, binding]) => key.startsWith('followup:v1:') && binding.enabled && binding.state !== 'needs-login' && ['boss', 'shixiseng'].includes(binding.platform))
       .map(([key, binding]) => sync(key, binding, true)));
   }
-  return { handle, tick, busy: () => pending.size > 0 };
+  async function appliedJobs(sender, userId, live) {
+    const owner = localUserScope(sender, userId);
+    const binding = await load(keyFor(owner, 'boss'));
+    const savedKey = 'applied-jobs:v1:' + owner;
+    if (!live && (binding?.enabled === false || binding?.state === 'needs-login')) return { jobIds: [] };
+    const followed = binding?.state === 'connected' ? binding.snapshot : undefined;
+    function merge(saved) {
+      const newest = [live, followed, saved].filter(Boolean).sort((a, b) => b.syncedAt.localeCompare(a.syncedAt))[0];
+      if (!newest) return { jobIds: [] };
+      const accountId = newest.accountId;
+      const ids = new Set(saved?.accountId === accountId ? saved.jobIds : []);
+      for (const snapshot of [followed, live]) {
+        if (snapshot?.accountId !== accountId) continue;
+        for (const row of snapshot.records) {
+          if (row.status === 'applied' && row.evidence === 'boss-deliver-list' && typeof row.jobId === 'string' && /^[\w-]{1,100}$/.test(row.jobId)) ids.add(row.jobId);
+        }
+      }
+      return { accountId, jobIds: [...ids], syncedAt: newest.syncedAt };
+    }
+    return live ? await update(savedKey, merge) : merge(await load(savedKey));
+  }
+  return { handle, tick, appliedJobs, busy: () => pending.size > 0 };
 }

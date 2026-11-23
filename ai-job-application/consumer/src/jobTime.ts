@@ -22,3 +22,12 @@ export function compareJobTimeDescending(a: { published_at?: string; updated_at?
   if (!Number.isFinite(left) || !Number.isFinite(right)) return Number.isFinite(left) ? -1 : Number.isFinite(right) ? 1 : 0
   return right - left
 }
+
+// Platforms also publish date-only values. Their normalized Shanghai midnight
+// covers the whole local day when comparing it to a previous search timestamp.
+export function postingBefore(job: { published_at?: string; updated_at?: string }, since: number) {
+  const time = Date.parse(job.updated_at || job.published_at || '')
+  if (!Number.isFinite(time)) return undefined
+  const latest = (time + 8 * 3600000) % 86400000 === 0 ? time + 86400000 - 1 : time
+  return latest < since
+}

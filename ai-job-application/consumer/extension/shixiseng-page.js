@@ -7,13 +7,13 @@ export function parseShixisengDocument({ html }) {
   };
   const body = doc.body.textContent || '';
   if (/请完成安全验证|访问过于频繁|访问异常|拖动滑块|请进行人机验证/.test(body)) {
-    return { error: '实习僧要求验证或限制访问，已暂停后台读取，请打开实习僧处理后恢复。' };
+    return { error: '实习僧要求验证或限制访问，已暂停后台读取，请打开实习僧处理后恢复。', platformAccess: { state: 'verification_required' } };
   }
   if (/当前职位已下线|该职位已下线|职位已失效/.test(body)) return { error: '该实习僧岗位已下线。' };
   const description = doc.querySelector('.intern-detail-page .content_left .job_detail');
   const header = doc.querySelector('.intern-detail-page .job-header');
   if (!description || !header) return { error: '实习僧未返回完整岗位详情，请检查登录或验证提示后恢复读取。' };
-  if (/登录后查看|登录查看完整/.test(description.textContent)) return { error: '实习僧详情需要登录，请完成登录后恢复读取。' };
+  if (/登录后查看|登录查看完整/.test(description.textContent)) return { error: '请先登录实习僧，完成后返回这里恢复读取。', platformAccess: { state: 'login_required' } };
   const name = plain(header.querySelector('.new_job_name > span')?.textContent);
   const salary = plain(header.querySelector('.job_money')?.textContent);
   if (!name || !salary) return { error: '实习僧返回的岗位名称或薪资无法读取，已保留已有结果。' };

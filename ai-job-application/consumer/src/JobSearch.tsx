@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
+import { Modal } from 'antd'
 import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Globe2, LoaderCircle, MapPin, RefreshCw, Search, X } from 'lucide-react'
 import { effectiveFilters, initialFilters, sameQuery, salaryConversionDescription, salarySortDescription, getPlatformReader, type Catalogue, type Filters, type ReaderStatus } from './api'
 import { companyCategories } from './companies'
@@ -13,10 +14,14 @@ import { platformNames, platformFullNames, type JobPlatform } from './platforms'
 import { isAgentDevelopmentSearch } from './jobKeywords'
 import { useJobSelection } from './useJobSelection'
 import { JobSearchHeader, JobSearchHeading, JobSourceSelector, type JobSourceMode } from './JobSearchChrome'
+import { industryOptions as industries, jobDirections as roles, jobFilterIssues } from './model'
+import { bossLastRequestPage } from './reader'
+import { cachedQueries } from './jobCache'
+import { useAppliedBossJobs } from './useAppliedBossJobs'
+import { bridge } from './bridge'
+import { greetingOwner, greetingSentEvent } from './greetings'
 
 const commonCities = ['全国', '北京', '上海', '深圳', '广州', '杭州', '成都', '武汉', '南京', '苏州', '西安']
-const industries = ['互联网', '人工智能', '制造业', '金融', '教育培训', '医疗健康', '电子商务', '新能源']
-const roles = ['产品经理', '软件开发', '数据分析', '运营', '设计', '市场', '财务', '人力资源']
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : '操作未完成，请重试。'
 
 function Options({ values, empty = '不限' }: { values: string[]; empty?: string }) {
@@ -55,7 +60,7 @@ export default function JobSearch() {
 }
 
 function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; onModeChange: (mode: JobSourceMode) => void }) {
-  const { request, listJobs, sessionJobs, setReaderEnabled } = getPlatformReader(platform)
+  const { request, listJobs, sessionJobs, setReaderEnabled, dismissVerification } = getPlatformReader(platform)
   const sourceName = platformNames[platform]
   useEffect(() => {
     setReaderEnabled(true)
@@ -65,6 +70,7 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null)
   const [status, setStatus] = useState<ReaderStatus | null>(null)
   const [page, setPage] = useState(1)
+  const [scope, setScope] = useState<'matched' | 'review'>('matched')
   const [loading, setLoading] = useState(true)
   const [connecting, setConnecting] = useState(false)
   const [collecting, setCollecting] = useState(false)
@@ -72,13 +78,21 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
   const [error, setError] = useState('')
   const [queryError, setQueryError] = useState('')
   const [notice, setNotice] = useState('')
+  const [contactCheck, setContactCheck] = useState({ busy: false, message: '' })
   const [maxPages, setMaxPages] = useState('10')
+  const [history, setHistory] = useState<Filters[]>([])
+  useEffect(() => {
+    let current = true
+    if (!collecting) void cachedQueries(platform).then(items => { if (current) setHistory(items) }).catch(() => {})
+    return () => { current = false }
+  }, [collecting, platform, status?.query?.keyword])
   const [refresh, setRefresh] = useState(0)
   const requestVersion = useRef(0)
   const revision = useRef(-1)
   const restoredQuery = useRef(false)
   const selectionScope = JSON.stringify(effectiveFilters({ ...filters, sort: '' }))
   const selection = useJobSelection(selectionScope)
+  const applied = useAppliedBossJobs(platform === 'boss')
 
   const change = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     if (key === 'sort') {
@@ -94,7 +108,7 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
     setCollecting(next.busy)
     if (!restoredQuery.current) {
       restoredQuery.current = true
-      if (next.query) setFilters(previous => ({ ...previous, ...next.query, sort: storedSort(platform) }))
+      if (next.failed_query || next.query) setFilters(previous => ({ ...previous, ...(next.failed_query || next.query), sort: storedSort(platform) }))
     }
     if (next.revision !== revision.current) {
       revision.current = next.revision
@@ -129,7 +143,7 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
     if (!enabled) { setLoading(false); return }
     setLoading(true)
     const timer = setTimeout(() => {
-      listJobs(filters, page).then(result => {
+      listJobs(filters, page, scope, applied).then(result => {
         if (version !== requestVersion.current) return
         setCatalogue(result)
         setQueryError('')
@@ -138,31 +152,40 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
       }).finally(() => { if (version === requestVersion.current) setLoading(false) })
     }, 250)
     return () => { clearTimeout(timer); requestVersion.current++ }
-  }, [filters, page, enabled, refresh])
+  }, [filters, page, scope, enabled, refresh, applied])
 
   const searchCatalogue = (event: FormEvent) => {
     event.preventDefault(); void collect(false)
   }
 
-  const connect = async () => {
+  const verificationAttempt = status?.source_access.verificationAttempt
+  const closeVerification = () => {
+    if (verificationAttempt !== undefined) setStatus(dismissVerification(verificationAttempt))
+  }
+  const connect = async (verification = false) => {
     setConnecting(true); setError(''); setNotice(`正在连接当前浏览器中的 ${sourceName}…`)
     try {
-      const result = await request<{ message: string }>('/browser/start', {})
+      const result = await request<{ message: string }>('/browser/start', { verification })
+      if (verification) closeVerification()
       setNotice(result.message)
       await refreshStatus()
     } catch (problem) { setError(errorMessage(problem)); setNotice('') }
     finally { setConnecting(false) }
   }
 
-  const collect = async (continueSearch = false, refresh = false) => {
-    if (!filters.keyword.trim()) { setError('请先输入要读取的岗位关键词，例如「AI 产品经理」。'); return }
-    if (filters.salary_min && filters.salary_max && Number(filters.salary_min) > Number(filters.salary_max)) { setError('薪资下限不能高于上限。'); return }
+  const collect = async (continueSearch = false, refresh = false, cached?: Filters) => {
+    const selected = cached ? { ...cached, sort: filters.sort } : filters
+    if (!selected.keyword.trim()) { setError('请先输入要读取的岗位关键词，例如「AI 产品经理」。'); return }
+    if (selected.salary_min && selected.salary_max && Number(selected.salary_min) > Number(selected.salary_max)) { setError('薪资下限不能高于上限。'); return }
     setError(''); setNotice(''); setCollecting(true)
     try {
-      const query = effectiveFilters({ ...filters, keyword: filters.keyword.trim() })
+      const query = effectiveFilters({ ...selected, keyword: selected.keyword.trim() })
       setFilters(query)
-      await request('/collect', { ...query, max_pages: Number(maxPages), continue_search: continueSearch, refresh })
-      if (!continueSearch) { selection.cancel(); setPage(1); setCatalogue(null) }
+      await request('/collect', { ...query, max_pages: Number(maxPages), continue_search: continueSearch, refresh, cache_only: Boolean(cached) })
+      if (!continueSearch) {
+        selection.cancel(); setPage(1); setScope('matched')
+        if (scope === 'review') setCatalogue(null)
+      }
       await refreshStatus()
     } catch (problem) {
       setCollecting(false); setError(errorMessage(problem))
@@ -173,6 +196,22 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
     try { await request('/collect/stop', {}); await refreshStatus() }
     catch (problem) { setError(errorMessage(problem)) }
   }
+  const verifyContacts = async () => {
+    setContactCheck({ busy: true, message: '正在核对已沟通岗位…' })
+    try {
+      const jobs = platformJobTargets(sessionJobs()).map(({ jobId, jobUrl }) => ({ jobId, jobUrl }))
+      const result = await bridge<{ checked: number; confirmed: string[]; remaining: number; pause: string }>('VERIFY_BOSS_CONTACTS', {
+        jobs, userId: greetingOwner(),
+      })
+      if (result.confirmed.length) window.dispatchEvent(new Event(greetingSentEvent))
+      const counts = result.checked || result.remaining
+        ? `已核对 ${result.checked} 个，确认 ${result.confirmed.length} 个，${result.remaining} 个仍待核对。`
+        : '当前结果没有待核对的沟通记录。'
+      setContactCheck({ busy: false, message: counts + (result.pause ? ` ${result.pause}` : '') })
+    } catch (problem) {
+      setContactCheck({ busy: false, message: errorMessage(problem) })
+    }
+  }
   const reset = () => { setFilters(previous => ({ ...initialFilters, keyword: previous.keyword, city: previous.city })); setPage(1); setError(''); setQueryError(''); setEnabled(true) }
   const cities = [...new Set([...commonCities, ...(status?.cities || [])])]
   const total = enabled ? catalogue?.total || 0 : 0
@@ -182,20 +221,66 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
   const displayedError = queryError || error
   const invalidSalary = Boolean(filters.salary_min && filters.salary_max && Number(filters.salary_min) > Number(filters.salary_max))
   const activeQuery = status?.query
+  const resultRows = jobs.map(job => {
+    const row = sessionRow(job)
+    if (scope === 'matched' || !activeQuery) return row
+    const reasons = jobFilterIssues(job, activeQuery).map(issue => `${issue.label}${issue.missing ? '待核实' : '不符合'}`)
+    return { ...row, jobType: [row.jobType, ...reasons].join(' · ') }
+  })
   const queryChanged = activeQuery && !sameQuery(activeQuery, filters)
   const canContinue = status?.resumable && !queryChanged
   const resumeLabel = status?.run.stop_reason === 'page_limit' ? '继续读取' : '恢复读取'
   const readFailed = status?.run.stop_reason === 'error'
   const skippedCount = status?.run.skipped_count || 0
-  const detailCounts = status?.detail_counts
-  const detailsPending = detailCounts ? detailCounts.unread + detailCounts.reading + detailCounts.partial + detailCounts.error : 0
+  const access = status?.source_access
+  const accessLabel = ({ unknown: '助手已连接，平台状态待确认', checking: `正在确认 ${sourceName} 可读取状态`, ready: `${sourceName} 本次访问正常`,
+    login_required: `${sourceName} 需要登录`, verification_required: `${sourceName} 访问受限，请查看平台提示`, rate_limited: `${sourceName} 请求受限，已暂停`, unavailable: `${sourceName} 当前读取失败` } as const)[access?.state || 'unknown']
+  const failedQuery = status?.failed_query
+  const failure = status?.run.access_problem
+  const pageCacheError = readFailed && !failure ? status?.cache_error : ''
+  const bossVerification = platform === 'boss' && failure === 'verification_required'
+  const platformActionLabel = bossVerification ? '前往 BOSS 验证' : failure === 'login_required' ? `前往 ${sourceName} 登录` : `查看 ${sourceName} 页面`
+  const resultMessage = (() => {
+    if (collecting) return status?.details_busy ? '正在补全岗位…' : '正在读取岗位…'
+    if (status?.extension_outdated) return '请更新浏览器助手。'
+    if (status?.extension_updating) return '浏览器助手正在更新。'
+    if (readFailed) {
+      if (pageCacheError) return pageCacheError
+      const instructions = failure === 'login_required' ? `请登录 ${sourceName} 后恢复读取。`
+        : failure === 'verification_required' ? `请在 ${sourceName} 查看访问提示。`
+        : failure === 'rate_limited' ? '请求较频繁，请稍后恢复读取。'
+        : '读取未完成，可重试。'
+      return failedQuery && activeQuery ? `${instructions}当前显示上次搜索的岗位。` : instructions
+    }
+    if (notice) return notice
+    if (status?.cache_error) return '浏览器缓存暂不可用。'
+    if (queryChanged) return '当前显示上次搜索的岗位。'
+    if (status?.run.user_paused || status?.run.stop_reason === 'cancelled') return '读取已暂停。'
+    if (status?.run.stop_reason === 'page_boundary') return '已达到读取上限。'
+    if (status?.run.stop_reason === 'repeated' || status?.run.stop_reason === 'unconfirmed') return '读取已暂停，可继续读取。'
+    if (status?.detail_counts.error || status?.detail_counts.partial) return '部分岗位详情未读到。'
+    if (status?.run.stop_reason === 'source_end' && (platform !== 'boss' || status.run.confirmed_end)) return '已读到末页。'
+    return ''
+  })()
+  const canRetryQuery = failedQuery && sameQuery(failedQuery, filters)
+  const backgroundBoss = platform === 'boss' && status?.background_read
+  const sourceConnected = status?.background_read ? access?.state === 'ready' : status?.browser_running
+  const connectionLabel = status?.background_read ? accessLabel
+    : status?.browser_running ? '当前浏览器已连接' : status?.extension_installed ? '助手已连接' : '等待浏览器助手'
 
   return <div className={styles.page}>
     <JobSearchHeader />
+    <Modal title="请前往 BOSS 完成安全验证" centered width={420}
+      open={bossVerification && readFailed && !collecting && verificationAttempt !== undefined}
+      okText="前往 BOSS 验证" cancelText="稍后处理" confirmLoading={connecting}
+      onCancel={closeVerification} onOk={() => { void connect(true) }}>
+      <p>岗位读取已暂停。请在 BOSS 按页面提示完成验证，再回到这里点击“{failedQuery ? '恢复本次搜索' : '恢复读取'}”。</p>
+      {error && <p role="alert">{error} <a href="https://www.zhipin.com/web/geek/job" target="_blank" rel="noopener noreferrer">打开 BOSS 官网</a></p>}
+    </Modal>
     <main className={styles.main}>
       <JobSearchHeading>
         <div className={styles.connection}>
-          <span className={styles.connectionStatus}><span className={status?.browser_running || status?.background_read ? styles.connectedDot : styles.idleDot} />{status?.background_read ? '后台读取已就绪' : status?.browser_running ? '当前浏览器已连接' : status?.extension_installed ? '助手已连接' : '等待浏览器助手'}</span>
+          <span className={styles.connectionStatus} aria-live="polite"><span className={sourceConnected ? styles.connectedDot : styles.idleDot} />{connectionLabel}</span>
           <button type="button" className={styles.secondaryButton} onClick={() => { void connect() }} disabled={connecting || collecting}>
             {connecting ? <LoaderCircle size={16} className={styles.spin} /> : <Globe2 size={16} />}{connecting ? '正在打开' : status?.browser_running || status?.background_read ? `打开 ${sourceName}` : `连接 ${sourceName}`}
           </button>
@@ -245,48 +330,54 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
       <section className={styles.results} aria-labelledby="job-results-heading" aria-busy={loading}>
         <div className={styles.resultsToolbar}>
           <div className={styles.resultsLead}>
-            <JobBatchAction key={selectionScope} action="greet" disabled={!enabled || total === 0}
+            <JobBatchAction key={selectionScope} action="greet" disabled={!enabled || total === 0 || scope === 'review'}
               selecting={selection.active} selectedCount={selection.selectedRows.length} onStart={selection.start} onCancel={selection.cancel}
+              onSelectPage={!loading && scope === 'matched' && resultRows.length > 0 ? () => selection.toggle(resultRows, true) : undefined}
               selection={() => ({ type: 'platform_jobs', jobs: platformJobTargets(sessionJobs().filter(job => selection.selectedKeys.has(`${platform}:${job.id}`))) })} />
-            <div className={styles.resultTitle}><h2 id="job-results-heading">岗位列表</h2><span aria-live="polite">找到 {total} 个岗位{status?.run.raw_count ? ` · ${sourceName} 返回 ${status.run.raw_count} 条` : ''}{status?.run.pages_read ? ` · 已读取 ${status.run.pages_read} 页` : ''}</span></div>
+            <div className={styles.resultTitle}><h2 id="job-results-heading">岗位列表</h2><span aria-live="polite">{total} 个岗位</span>
+              {status?.run.list_checked_at && <span>上次检查 <time dateTime={status.run.list_checked_at}>{new Date(status.run.list_checked_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</time></span>}
+            </div>
           </div>
           <div className={styles.resultActions}>
+            {platform === 'boss' && total > 0 && <button type="button" className={styles.readButton}
+              disabled={contactCheck.busy || collecting} onClick={() => { void verifyContacts() }}>核对已沟通</button>}
+            {history.length > 0 && <label className={styles.readCount}>历史搜索<select aria-label="历史搜索" value="" disabled={collecting} onChange={event => {
+              const cached = history[Number(event.target.value)]
+              if (cached) void collect(false, false, cached)
+            }}><option value="" disabled>选择记录</option>{history.map((query, i) => <option key={JSON.stringify(query)} value={i}>{[query.keyword, query.city, query.education, query.job_type, query.industry, query.company_type, query.experience, query.graduate_year, query.salary_min && `最低${query.salary_min}元/${query.salary_unit}`, query.salary_max && `最高${query.salary_max}元/${query.salary_unit}`].filter(Boolean).join(' · ')}</option>)}</select></label>}
             <select aria-label="岗位排序" value={filters.sort} onChange={event => change('sort', event.target.value)}><option value="salary_desc">薪资从高到低</option><option value="newest">最新岗位优先</option><option value="source">{sourceName} 返回顺序</option><option value="company">按公司排列</option></select>
-            <label className={styles.readCount}>每轮最多<select aria-label="读取页数" disabled={collecting} value={maxPages} onChange={event => setMaxPages(event.target.value)}>{['1', '3', '5', '10', '20', '50'].map(value => <option key={value} value={value}>{value} 页</option>)}</select></label>
+            <label className={styles.readCount}>读取范围<select aria-label="读取页数" disabled={collecting} value={maxPages} onChange={event => setMaxPages(event.target.value)}>{['1', '3', '5', '10', '20', '50'].map(value => <option key={value} value={value}>{value} 页</option>)}{platform === 'boss' && <option value={bossLastRequestPage}>读到末页</option>}</select></label>
             {collecting ? <button type="button" className={styles.readButton} onClick={() => { void stop() }}><X size={15} />停止读取</button>
+              : canRetryQuery ? <button type="button" className={styles.readButton} disabled={connecting || !enabled} onClick={() => { void collect(false, true) }}><RefreshCw size={15} />恢复本次搜索</button>
               : canContinue ? <button type="button" className={styles.readButton} disabled={connecting || !enabled} onClick={() => { void collect(true) }}><RefreshCw size={15} />{resumeLabel}</button> : null}
             {!collecting && <button type="button" className={styles.readButton} disabled={connecting || !enabled || !filters.keyword.trim()} onClick={() => { void collect(false, true) }}><RefreshCw size={15} />读取最新</button>}
+            {(scope === 'review' || Boolean(status?.candidates && status.candidates.uncertain + status.candidates.excluded > 0)) &&
+              <button type="button" className={styles.readButton} onClick={() => {
+                selection.cancel(); setPage(1); setScope(scope === 'matched' ? 'review' : 'matched')
+              }}>{scope === 'matched' ? '查看未匹配岗位' : '返回匹配岗位'}</button>}
           </div>
         </div>
 
-        {filters.sort === 'newest' && <p className={styles.detailStatus}>按平台披露的发布或更新时间从新到旧排列，未披露时间的岗位排在最后。</p>}
-
         <details className={styles.resultGuide}><summary><CircleHelp size={16} aria-hidden="true" />排序与岗位信息说明<ChevronDown size={16} aria-hidden="true" /></summary>
           {filters.sort === 'salary_desc' && <p>{salarySortDescription}</p>}
+          {filters.sort === 'newest' && <p>按平台披露的发布或更新时间从新到旧排列，未披露时间的岗位排在最后。</p>}
           <p>岗位详情会自动补全。未获取到的岗位信息统一显示“未知”。</p>
         </details>
-        {status?.extension_outdated && <p className={styles.notice}>当前助手版本暂不兼容，请由维护人员同步版本。你无需操作浏览器扩展管理页。</p>}
-        {status?.extension_updating && <p className={styles.notice}>浏览器助手正在更新，完成后会自动重连，已读取的岗位会保留。</p>}
-        {status?.detail_message && <p className={styles.detailStatus} role="status">{status.detail_message}</p>}
-        {!activeQuery && status?.run.message && <p className={styles.detailStatus} role="status">{status.run.message}</p>}
-        {status?.cache_error && <p className={styles.error} role="alert">{status.cache_error}</p>}
-        {detailCounts && detailCounts.complete + detailsPending > 0 && <p className={styles.detailStatus}>详情已读取 {detailCounts.complete} 个，待补全 {detailsPending} 个</p>}
+        {contactCheck.message && <div className={styles.resultFeedback} role="status">{contactCheck.message}</div>}
         {displayedError && <div className={styles.error} role="alert"><span>{displayedError}</span>{invalidSalary
           ? <button type="button" onClick={() => { change('salary_min', ''); change('salary_max', ''); setQueryError('') }}>清除薪资条件</button>
           : <button type="button" onClick={() => { setQueryError(''); void connect() }}>重试连接</button>}</div>}
-        {notice && !displayedError && <p className={styles.notice} role="status">{notice}</p>}
-        {activeQuery && <div className={styles.searchSummary}>
-          <p>本次搜索：<strong>{activeQuery.keyword}</strong> · {[activeQuery.city, activeQuery.education, activeQuery.industry, activeQuery.company_type, activeQuery.job_type, activeQuery.graduate_year && `${activeQuery.graduate_year}届`, activeQuery.experience].filter(Boolean).join(' · ')}{queryChanged && <span> · 条件已修改，点击“搜索岗位”获取新结果</span>}</p>
-          <p role="status">{status?.run.message}</p>
-          {readFailed && <button type="button" className={styles.readButton} disabled={connecting} onClick={() => { void connect() }}>查看 {sourceName} 页面</button>}
-          {skippedCount > 0 && <p role="status">有 {skippedCount} 条数据缺少有效岗位链接，已跳过；其余有效岗位正常展示，本次结果可能不完整。</p>}
+        {!displayedError && resultMessage && <div className={styles.resultFeedback}>
+          <span role="status">{resultMessage}</span>
+          {!collecting && readFailed && !pageCacheError && (!failure || failure === 'login_required' || failure === 'verification_required') &&
+            <button type="button" className={styles.readButton} disabled={connecting} onClick={() => { void connect(bossVerification) }}>{platformActionLabel}</button>}
         </div>}
 
-        {jobs.length > 0 ? <JobResults jobs={jobs.map(sessionRow)} sort={filters.sort}
-          selection={selection.active ? { selectedKeys: selection.selectedKeys, onChange: selection.toggle } : undefined} /> : <div className={styles.empty}>
+        {resultRows.length > 0 ? <JobResults jobs={resultRows} sort={filters.sort} applied={applied}
+          selection={scope === 'matched' && selection.active ? { selectedKeys: selection.selectedKeys, onChange: selection.toggle } : undefined} /> : <div className={styles.empty}>
           {loading || collecting ? <LoaderCircle size={30} className={styles.spin} /> : <Search size={30} strokeWidth={1.4} />}
           <h3>{loading || collecting ? '正在查询岗位' : !enabled ? '请选择招聘来源' : invalidSalary ? '请调整薪资范围' : displayedError ? '暂时无法加载岗位' : readFailed ? '本次岗位读取未完成' : skippedCount ? '暂未获得可展示的岗位' : activeQuery ? '没有符合条件的岗位' : '从一个岗位关键词开始'}</h3>
-          <p>{loading || collecting ? '岗位按页显示，读取过程中也可以查看。' : !enabled ? `选择 ${platformFullNames[platform]}后搜索岗位。` : invalidSalary ? '最低薪资需要小于或等于最高薪资。' : displayedError ? '请恢复连接后重试。' : readFailed ? '读取遇到问题，请查看上方提示后重新搜索。' : skippedCount ? '部分数据缺少有效岗位链接，暂时无法确认是否有更多匹配岗位。' : activeQuery ? '可调整关键词、城市或筛选条件后重新搜索。' : `连接并登录 ${sourceName}，输入关键词后点击「搜索岗位」，实时获取平台结果。`}</p>
+          {!readFailed && <p>{loading || collecting ? '结果会逐页显示。' : !enabled ? `选择 ${platformFullNames[platform]}后搜索岗位。` : invalidSalary ? '最低薪资需要小于或等于最高薪资。' : displayedError ? '请恢复连接后重试。' : activeQuery ? '可调整关键词或筛选条件。' : backgroundBoss ? '输入关键词搜索岗位。' : `连接并登录 ${sourceName} 后搜索岗位。`}</p>}
           {!loading && !collecting && selectedCount > 0 && !displayedError && !readFailed && !skippedCount && <button type="button" className={styles.secondaryButton} onClick={reset}>清除筛选条件</button>}
         </div>}
 

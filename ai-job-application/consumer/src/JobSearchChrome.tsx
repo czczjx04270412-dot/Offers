@@ -17,7 +17,8 @@ export function JobSearchHeader() {
     <Link to="/" className={styles.brand} aria-label="返回 KNOWVIA 首页"><img src="/imgs/knowvia-logo.png" alt="KNOWVIA" /></Link>
     <button type="button" className={styles.menuButton} aria-label={menuOpen ? '收起导航' : '展开导航'} aria-expanded={menuOpen} aria-controls="job-navigation" onClick={() => setMenuOpen(value => !value)}>{menuOpen ? <X size={16} /> : <Menu size={16} />}</button>
     <nav id="job-navigation" className={`${styles.navigation} ${menuOpen ? styles.navigationOpen : ''}`} aria-label="主要功能">
-      <Link to="/resume">AI简历优化</Link><Link to="/interview-assistant">AI辅助面试</Link><Link to="/interview">AI模拟面试</Link><Link to="/applications" aria-current="page">AI网申投递</Link><Link to="/workspace">我的工作台</Link>
+      <Link to="/resume">AI简历优化</Link><Link to="/interview-assistant">AI辅助面试</Link><Link to="/interview">AI模拟面试</Link><Link to="/applications" aria-current="page">AI网申投递</Link><Link to="/agent-learning">Agent学习</Link>
+        <Link to="/workspace">我的工作台</Link>
     </nav>
     <Link to="/" className={styles.homeLink}>返回首页</Link>
   </header>

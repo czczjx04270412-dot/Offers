@@ -372,10 +372,10 @@ class TestSettings:
     def testAPIKey不泄露(self, client):
         """设置API Key后，GET接口不应返回完整密钥。"""
         c, headers, _ = client
-        c.put("/api/settings", json={"ai_api_key": "synthetic-api-key-for-redaction-test"}, headers=headers)
+        c.put("/api/settings", json={"ai_api_key": "sk-1234567890abcdefghijklmnop"}, headers=headers)
         resp = c.get("/api/settings", headers=headers)
         settings = resp.json()["settings"]
-        assert "synthetic-api-key-for-redaction-test" not in json.dumps(settings)
+        assert "sk-1234567890abcdefghijklmnop" not in json.dumps(settings)
         assert settings.get("ai_key_configured") == "true"
 
     def test自动投递配置(self, client):

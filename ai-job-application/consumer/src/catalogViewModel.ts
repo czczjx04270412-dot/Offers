@@ -1,5 +1,5 @@
 import type { CatalogJobDetail, CatalogJobSummary, CatalogSearchQuery } from '../../catalog/contracts/search'
-import { initialFilters, matchesJob, type Job } from './model'
+import { industryOptions, industryValues, initialFilters, matchesJob, type Job } from './model'
 import { classifyCompany } from './companies'
 import { platformFullNames, platformNames, platformJobLink } from './platforms'
 import { agentDevelopmentEvidence } from './jobKeywords'
@@ -14,21 +14,27 @@ export const catalogCities = [
 export const degreeLabels = { none: '学历不限', secondary: '高中 / 中专', associate: '大专', bachelor: '本科', master: '硕士', doctorate: '博士', unknown: '未知' }
 export const employmentLabels = { internship: '实习', full_time: '全职', part_time: '兼职', unknown: '未知' }
 export const channelLabels = { campus: '校招', social: '社招', unknown: '未知' }
+export const catalogIndustries = [...industryOptions, '软件与信息技术', '游戏研发与发行', '机器人与智能制造',
+  '电子与半导体', '半导体/AI计算', '消费电子', '工业制造', '医药与生命科学', '医药', '汽车新能源',
+  '广告与电商营销', '专业服务与咨询', '建筑、地产与工程', '日化与消费品', '能源与环境服务',
+  '气象服务', '公共服务', '农业科研', '能源科研', '教育', '教育科研', '卫生']
 const explicitEducation = /初中及以下|高中|中专|中技|大专|本科|硕士|博士/
 const explicitGraduation = /(?:20\d{2}|\d{2})(?:届|年)/
 export interface CatalogFilters {
   q: string
   city: string
+  industry: string
   degree: NonNullable<CatalogSearchQuery['degree']> | ''
   employmentType: NonNullable<CatalogSearchQuery['employmentType']> | ''
   recruitmentChannel: NonNullable<CatalogSearchQuery['recruitmentChannel']> | ''
 }
-export const emptyCatalogFilters: CatalogFilters = { q: '', city: '', degree: '', employmentType: '', recruitmentChannel: '' }
+export const emptyCatalogFilters: CatalogFilters = { q: '', city: '', industry: '', degree: '', employmentType: '', recruitmentChannel: '' }
 const sessionDegrees: Partial<Record<CatalogFilters['degree'], string>> = { associate: '大专', bachelor: '本科', master: '硕士', doctorate: '博士' }
 export function catalogQuery(filters: CatalogFilters, page: number, source: 'enterprise' | 'announcement' | 'all' = 'enterprise'): CatalogSearchQuery {
   return {
     ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
     ...(filters.city ? { city: filters.city } : {}),
+    ...(filters.industry ? { industry: industryValues(filters.industry).join(',') } : {}),
     ...(filters.degree ? { degree: filters.degree } : {}),
     ...(filters.employmentType ? { employmentType: filters.employmentType } : {}),
     ...(filters.recruitmentChannel ? { recruitmentChannel: filters.recruitmentChannel } : {}),
@@ -47,6 +53,7 @@ export function matchesSessionJob(job: Job, filters: CatalogFilters): boolean {
   if (query && !`${job.title} ${job.company} ${job.description}`.toLocaleLowerCase().includes(query)) return false
   const city = catalogCities.find(([code]) => code === filters.city)?.[1]
   if (filters.city && (!city || !job.city.includes(city))) return false
+  if (filters.industry && !industryValues(filters.industry).includes(job.industry)) return false
   if (filters.degree === 'unknown' && job.education) return false
   if (filters.degree === 'none' && !/^(?:学历)?不限$/.test(job.education)) return false
   if (filters.degree === 'secondary' && !/高中|中专|中技/.test(job.education)) return false

@@ -38,5 +38,12 @@ export async function readShixisengFollowup() {
         replyVersion: '', hasNewReply: false, chatUrl: '' };
     });
     return { accountId, records: [...new Map(records.map(row => [row.id, row])).values()], syncedAt: new Date().toISOString(), complete };
-  } catch (error) { return { error: error.message || '实习僧投递同步失败。', requiresLogin: [401, 403].includes(error.code || error.response?.status) }; }
+  } catch (error) {
+    const status = Number(error.response?.status ?? error.code);
+    const instructions = { 401: '请登录实习僧后同步投递。',
+      403: '实习僧暂时限制了访问，请打开平台查看登录或验证提示后重试。',
+      429: '实习僧提示请求较频繁，请稍后再同步投递。' };
+    return { error: Number.isInteger(status) ? instructions[status] || '实习僧投递同步暂不可用，请检查网络或平台提示后重试。'
+      : error.message || '实习僧投递同步失败。', requiresLogin: status === 401 };
+  }
 }

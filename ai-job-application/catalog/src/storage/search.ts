@@ -27,7 +27,12 @@ export function searchWhere(query: CatalogSearchQuery, policy: PublicationPolicy
   if (query.employmentType !== undefined) where.employmentType = query.employmentType;
   if (query.recruitmentChannel !== undefined) where.recruitmentChannel = query.recruitmentChannel;
   if (query.sourceId !== undefined) where.sourceId = query.sourceId;
-  if (query.sourceKind !== undefined) where.AND = [{ source: { is: { kind: query.sourceKind } } }];
+  const conditions: Prisma.JobWhereInput[] = [];
+  if (query.sourceKind !== undefined) conditions.push({ source: { is: { kind: query.sourceKind } } });
+  if (query.industry !== undefined) conditions.push({ OR: query.industry.split(',').map(industry => ({
+    reviewedMetadata: { path: ['industry'], equals: industry },
+  })) });
+  if (conditions.length) where.AND = conditions;
   if (query.q !== undefined) {
     const contains = literalSubstring(query.q);
     where.OR = ['title', 'company', 'responsibilities', 'requirements'].map(field => ({ [field]: { contains, mode: 'insensitive' } }));

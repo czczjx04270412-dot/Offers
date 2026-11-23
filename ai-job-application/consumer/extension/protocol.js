@@ -1,4 +1,9 @@
 export const ORIGINS = new Set(['http://127.0.0.1:5186', 'http://localhost:5186', 'http://127.0.0.1:5197']);
+
+export function localUserScope(sender, userId) {
+  if (typeof userId !== 'string' || !/^[\w-]{1,100}$/.test(userId)) throw new Error('工作台用户身份无效。');
+  return `${new URL(sender.url).origin}:${userId}:${Boolean(sender.tab.incognito)}`;
+}
 export function authorizedSender(sender, extensionId) {
   try {
     return sender.id === extensionId && Number.isInteger(sender.tab?.id) && sender.frameId === 0

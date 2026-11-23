@@ -1,4 +1,5 @@
 import { chromium, expect, test } from '@playwright/test'
+import { expectCompletedDetails, expectReaderLog } from './read-job-diagnostics'
 import { cp, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -117,7 +118,7 @@ test('实际扩展无平台标签页搜索翻页、补详情、携带登录Cooki
     context.on('page', tab => { created.push(tab.url()) })
     await page.route('**/api/catalog/v1/jobs**', route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }))
     await page.goto('http://127.0.0.1:5197/applications?source=shixiseng')
-    await expect(page.getByText('后台读取已就绪', { exact: true })).toBeVisible()
+    await expect(page.getByText('助手已连接，平台状态待确认', { exact: true })).toBeVisible()
     expect(await page.getByRole('img', { name: '实习僧标志' }).evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
     await page.getByLabel('岗位或公司关键词').fill('agent开发')
     await page.getByRole('combobox', { name: '工作城市', exact: true }).selectOption('深圳')
@@ -126,7 +127,7 @@ test('实际扩展无平台标签页搜索翻页、补详情、携带登录Cooki
     await page.getByLabel('读取页数').selectOption('3')
     await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
     await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3, { timeout: 60_000 })
-    await expect(page.getByText('全部 3 个岗位详情已自动读取', { exact: false })).toBeVisible({ timeout: 30_000 })
+    await expectCompletedDetails(page, 3, 30_000, 'shixiseng')
     expect(queries.map(url => url.searchParams.get('page'))).toEqual(['1', '2'])
     expect(queries[0].searchParams.get('degree')).toBe('本科')
     expect(queries[0].searchParams.get('keyword')).toBe('Agent')
@@ -134,14 +135,14 @@ test('实际扩展无平台标签页搜索翻页、补详情、携带登录Cooki
     expect(created).toEqual([])
     await expect(page.getByRole('table')).toContainText('Agent开发实习1')
     await expect(page.getByRole('table')).toContainText('2027-06-30')
-    await expect(page.getByText('详情已读取 3 个，待补全 0 个', { exact: true })).toBeVisible()
     await expect(page.getByRole('table').getByRole('link', { name: '前往 实习僧' }).first()).toHaveAttribute('href', /^https:\/\/www\.shixiseng\.com\/intern\/inn_fixture0\d\?pcm=pc_SearchList$/)
     await page.reload()
     await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)
+    await expectReaderLog(page, { event: 'cache_restored', details: { complete: 3, unread: 0 } }, undefined, 'shixiseng')
     expect(queries).toHaveLength(2)
     denied = true
     await page.getByRole('button', { name: '读取最新', exact: true }).click()
-    await expect(page.getByText('实习僧未返回有效搜索结果', { exact: false })).toBeVisible()
+    await expectReaderLog(page, { event: 'failed', stage: 'list', page: 1 }, undefined, 'shixiseng')
     expect(queries).toHaveLength(3)
     expect(details).toBe(3)
     await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(3)

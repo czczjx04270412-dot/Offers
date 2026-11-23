@@ -1,8 +1,9 @@
 import { parseLiepinDocument } from './liepin-page.js';
 import { parseJobDocument } from './documents.js';
+import { httpReadFailure, platformReadFailure, platformReadError } from './platform-access.js';
+import { liepinConnectionTab, liepinSessionRequest } from './liepin-connection.js';
 
 const origin = 'https://www.liepin.com';
-const apiOrigin = 'https://api-c.liepin.com';
 let filterOptions;
 
 export function liepinParameters(input, detail = false) {
@@ -27,11 +28,11 @@ export function liepinParameters(input, detail = false) {
 export function liepinData(response) {
   if (response?.flag === 1 && response.data && typeof response.data === 'object') return response.data;
   const code = typeof response?.code === 'number' || typeof response?.code === 'string' ? String(response.code) : '';
+  const diagnostic = code && Number.isSafeInteger(Number(code)) ? { businessCode: Number(code) } : {};
   if (['-1401', '-1701', '5002'].includes(code)) {
-    throw new Error('猎聘尚未登录或登录已失效，请打开猎聘完成登录后恢复后台读取。');
+    throw platformReadError(platformReadFailure('猎聘', { state: 'login_required', ...diagnostic }));
   }
-  const suffix = /^-?[a-z0-9]{1,30}$/i.test(code) ? `（业务码 ${code}）` : '';
-  throw new Error(`猎聘未返回有效岗位数据${suffix}，后台读取已暂停，请查看平台登录或验证提示后恢复。`);
+  throw platformReadError(platformReadFailure('猎聘', { state: 'unavailable', ...diagnostic }));
 }
 
 export function liepinSearchForm(params, options) {
@@ -86,57 +87,37 @@ export function liepinJobs(data, params) {
   return { jobs, hasMore: jobs.length > 0 && currentPage + 1 < totalPage };
 }
 
-async function liepinRequest(endpoint, body, json) {
-  let response;
-  try {
-    response = await fetch(`${apiOrigin}/api/com.liepin.searchfront4c.${endpoint}`, {
-      method: 'POST', credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
-      headers: {
-        'Content-Type': json ? 'application/json;charset=UTF-8' : 'application/x-www-form-urlencoded',
-        'X-Client-Type': 'web', 'X-Fscp-Version': '1.1',
-        'X-Fscp-Std-Info': JSON.stringify({ client_id: '40108' }), 'X-Requested-With': 'XMLHttpRequest',
-      },
-      body: json ? JSON.stringify({ data: body }) : new URLSearchParams(body).toString(),
-    });
-  } catch { throw new Error('猎聘后台请求超时、跳转或连接中断，请查看网络或平台提示后恢复读取。'); }
-  if (!response.ok) throw new Error(`猎聘后台请求未成功（HTTP ${response.status}），已暂停读取，请查看平台提示后恢复。`);
-  let data;
-  try { data = await response.json(); }
-  catch { throw new Error('猎聘未返回有效数据，请查看平台登录或验证提示后恢复读取。'); }
-  return liepinData(data);
+async function liepinRequest(sender, kind, body) {
+  const response = await liepinSessionRequest(sender, { kind, body });
+  if (response.status !== 200) throw platformReadError(httpReadFailure('猎聘', response.status));
+  return liepinData(response.body);
 }
 
 export async function handleLiepin(message, sender) {
   if (message.command === 'PING') return { browser_running: false, background_read: true, search_ready: true, rendered_metadata: false };
   if (message.command === 'OPEN_LIEPIN') {
-    const tabs = await chrome.tabs.query({ url: `${origin}/*`, windowId: sender.tab.windowId });
-    const existing = tabs.find(tab => Boolean(tab.incognito) === Boolean(sender.tab.incognito));
-    if (existing) await chrome.tabs.update(existing.id, { active: true });
-    else await chrome.tabs.create({ url: `${origin}/zhaopin/`, active: true, windowId: sender.tab.windowId, openerTabId: sender.tab.id });
+    await liepinConnectionTab(sender, true);
     return { message: '请在猎聘完成登录。登录后可关闭平台标签页，返回官网后台搜索。' };
   }
   if (message.command === 'FETCH_DETAIL') {
     const params = liepinParameters(message.payload, true);
-    let response;
-    try {
-      response = await fetch(params.url, { credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
-    } catch { throw new Error('猎聘详情请求超时、跳转或连接中断，请查看平台提示后恢复读取。'); }
-    if (!response.ok) throw new Error(`猎聘详情未能读取（HTTP ${response.status}），已暂停，请查看平台提示后恢复。`);
-    const data = await parseJobDocument(sender.tab.id, parseLiepinDocument, { html: await response.text(), url: params.url });
-    if (data.error) throw new Error(data.error);
+    const response = await liepinSessionRequest(sender, { kind: 'detail', url: params.url });
+    if (response.status !== 200) throw platformReadError(httpReadFailure('猎聘', response.status, '岗位详情'));
+    const data = await parseJobDocument(sender.tab.id, parseLiepinDocument, { html: response.body, url: params.url });
+    if (data.error) throw Object.assign(new Error(data.error), data.platformAccess ? { platformAccess: data.platformAccess } : {});
     return data;
   }
   if (!['PREPARE', 'FETCH_PAGE'].includes(message.command)) throw new Error('不支持此猎聘操作。');
   const params = liepinParameters(message.payload);
   if (message.command === 'PREPARE') { filterOptions = undefined; return { ready: true }; }
   if (!filterOptions && (params.city !== '全国' || params.degree || ['实习', '校招'].includes(params.job_type))) {
-    filterOptions = await liepinRequest('pc-search-job-cond-init', { selectedDqCode: '410' }, false);
+    filterOptions = await liepinRequest(sender, 'conditions', { selectedDqCode: '410' });
   }
   const mainSearchPcConditionForm = liepinSearchForm(params, filterOptions);
-  const data = await liepinRequest('pc-search-job', {
+  const data = await liepinRequest(sender, 'search', {
     mainSearchPcConditionForm,
     passThroughForm: { scene: params.page === 1 ? 'init' : 'page', skId: '', fkId: '',
       ckId: crypto.randomUUID().replace(/-/g, ''), suggest: null },
-  }, true);
+  });
   return liepinJobs(data, params);
 }

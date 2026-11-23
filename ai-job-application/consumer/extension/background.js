@@ -1,13 +1,14 @@
 import { createFollowup } from './followup.js';
 import { authorizedSender, ORIGINS } from './protocol.js';
 import { handleBossRead } from './boss.js';
-import { BOSS, bossTabs, searchTab } from './connection.js';
+import { BOSS, bossTabs, searchTab, selectSearchTab } from './connection.js';
 import { readBossApplications } from './chat-platform.js';
 import { createUpdater } from './updates.js';
-import { createJobNavigation, jobDestination } from './navigation.js';
+import { createJobNavigation, destinationState, jobDestination } from './navigation.js';
 import { handleLiepin } from './liepin.js';
 import { handleShixiseng } from './shixiseng.js';
 import { createOfficialAutofill } from './autofill.js';
+import { createGreetingSender } from './greetings.js';
 
 const inFlight = new Set();
 const busyUntil = new Map();
@@ -23,11 +24,13 @@ const navigation = createJobNavigation(chrome, { settle: async owner => {
   }
 } });
 const officialAutofill = createOfficialAutofill(chrome);
+const greetings = createGreetingSender(chrome);
 const followup = createFollowup(chrome);
 chrome.alarms.create('knowvia-followup', { periodInMinutes: 2 });
-const updater = createUpdater(chrome.runtime, () => !followup.busy() && !officialAutofill.busy() && !inFlight.size && !openingJobs.size && !navigation.pending() && ![...busyUntil.values()].some(time => time > Date.now()));
+const updater = createUpdater(chrome.runtime, () => !greetings.busy() && !followup.busy() && !officialAutofill.busy() && !inFlight.size && !openingJobs.size && !navigation.pending() && ![...busyUntil.values()].some(time => time > Date.now()));
 chrome.tabs.onRemoved.addListener(id => { navigation.forget(id); pausedReaders.delete(id); busyUntil.delete(id); });
 chrome.tabs.onRemoved.addListener(id => { void officialAutofill.forget(id).catch(() => {}); });
+chrome.tabs.onRemoved.addListener(id => { void greetings.forget(id).catch(() => {}); });
 chrome.tabs.onUpdated.addListener((id, change) => {
   if (change.status === 'loading') void officialAutofill.interruptOwner(id).catch(() => {});
   if (change.status === 'complete' || change.url) void officialAutofill.tick().catch(() => {});
@@ -53,12 +56,25 @@ async function ready(tabId) {
   throw new Error('BOSS 页面尚未加载完成，请在该标签页检查后重试。');
 }
 async function readApplications(message, sender) {
+  const { forResults, userId, force, cachedOnly } = message.payload || {};
+  const localResults = async (live, accountId = live?.accountId) =>
+    greetings.resultJobs(sender, userId, await followup.appliedJobs(sender, userId, live), accountId);
+  if (forResults === true && cachedOnly === true) return localResults();
   const tabs = await bossTabs(sender);
   const tab = tabs.find(item => item.windowId === sender.tab.windowId && item.status === 'complete') || tabs[0];
+  if (!tab && forResults === true) return localResults();
   if (!tab) throw new Error('请连接 BOSS 并完成登录后同步。');
-  await ready(tab.id);
-  const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: readBossApplications, args: [{ force: message.payload?.force === true }] });
-  const result = results[0]?.result;
+  let result;
+  try {
+    const loaded = await ready(tab.id);
+    if (forResults === true && destinationState(loaded, '') === 'verification') return localResults();
+    const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: readBossApplications, args: [{ force: force === true }] });
+    result = results[0]?.result;
+  } catch (error) {
+    if (forResults === true) return localResults();
+    throw error;
+  }
+  if (forResults === true) return result?.error ? localResults(undefined, result.accountId) : localResults(result);
   if (!result || result.error) throw new Error(result?.error || 'BOSS 未返回投递记录。');
   return result;
 }
@@ -81,15 +97,20 @@ async function handle(message, sender) {
   if (message.command === 'PING') {
     return { installed: true, browser_running: (await bossTabs(sender)).length > 0,
       version: chrome.runtime.getManifest().version, updating: await updater.check(), rendered_metadata: false, background_read: true,
-      search_ready: true, followup: true, application_history: true, job_navigation: true, official_autofill: true, official_autofill_systems: ['moka', 'feishu', 'beisen'], platforms: ['boss', 'liepin', 'shixiseng'] };
+      search_ready: true, greetings: true, greeting_concurrency: greetings.concurrency, greeting_batch_capacity: greetings.concurrency,
+      greeting_retry: true, followup: true, application_history: true, job_navigation: true, official_autofill: true, official_autofill_systems: ['moka', 'feishu', 'beisen'], platforms: ['boss', 'liepin', 'shixiseng'] };
   }
   if (message.command === 'READ_BOSS_APPLICATIONS') return readApplications(message, sender);
   if (message.command === 'OPEN_BOSS') {
     const tabs = await bossTabs(sender);
-    const tab = await searchTab(sender) || tabs.find(item => item.windowId === sender.tab.windowId) || tabs[0];
+    const verification = message.payload?.verification === true;
+    const nearby = tabs.filter(item => item.windowId === sender.tab.windowId);
+    const tab = verification
+      ? nearby.find(item => destinationState(item, '') === 'verification') || selectSearchTab(nearby, sender.tab)
+      : await searchTab(sender) || nearby[0] || tabs[0];
     if (tab) await chrome.tabs.update(tab.id, { active: true });
     else await chrome.tabs.create({ url: `${BOSS}/web/geek/job`, active: true, windowId: sender.tab.windowId, openerTabId: sender.tab.id });
-    return { message: '已在当前浏览器打开 BOSS。完成登录后返回官网搜索即可。' };
+    return { message: verification ? '请在 BOSS 完成验证，再返回恢复读取。' : '已在当前浏览器打开 BOSS。完成登录后返回官网搜索即可。' };
   }
   return handleBossRead(message, sender);
 }
@@ -106,12 +127,42 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
   const key = sender.tab.id;
+  if (message.command === 'VERIFY_BOSS_CONTACTS') {
+    if (openingJobs.size || inFlight.size || (busyUntil.get(readerTabId) || 0) > Date.now()) {
+      reply({ ok: false, error: '请等岗位读取结束后再核对。' });
+      return false;
+    }
+    greetings.verifyContacts(sender, message.payload)
+      .then(data => reply({ ok: true, data }), error => reply({ ok: false, error: error.message || '无法核对 BOSS 沟通状态。' }))
+      .finally(() => updater.flush());
+    return true;
+  }
+  if (message.command === 'FINISH_GREETING_BATCH') {
+    greetings.finish(sender, message.payload)
+      .then(() => reply({ ok: true, data: {} }), error => reply({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message.command === 'FOCUS_GREETING') {
+    greetings.focus(sender, message.payload)
+      .then(data => reply({ ok: true, data }), error => reply({ ok: false, error: error.message || '无法打开原岗位核对页。' }));
+    return true;
+  }
+  if (message.command === 'SEND_GREETING') {
+    if (openingJobs.size || inFlight.size || (busyUntil.get(readerTabId) || 0) > Date.now()) {
+      reply({ ok: true, data: { state: 'queued' } });
+      return false;
+    }
+    greetings.send(sender, message.payload)
+      .then(data => reply({ ok: true, data }), () => reply({ ok: false, error: '浏览器助手未能确认发送结果。' }))
+      .finally(() => updater.flush());
+    return true;
+  }
   if (['OPEN_JOB', 'JOB_OPEN_STATUS', 'FOCUS_JOB'].includes(message.command)) {
     const run = async () => {
       if (message.command === 'JOB_OPEN_STATUS') return navigation.status(sender, message.payload);
       if (message.command === 'FOCUS_JOB') return navigation.focus(sender, message.payload);
       jobDestination(message.payload);
-      if (openingJobs.size) throw new Error('正在打开岗位，请稍候。');
+      if (openingJobs.size || greetings.busy()) throw new Error('正在打开岗位或发送招呼，请稍候。');
       if (readerTabId !== key && (inFlight.has(readerTabId) || (busyUntil.get(readerTabId) || 0) > Date.now()))
         throw new Error('另一个 Knowvia 页面正在读取岗位，请先停止该任务或等待完成。');
       openingJobs.add(key); pausedReaders.add(key); busyUntil.delete(key);
@@ -131,7 +182,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply({ ok: false, error: '另一个 Knowvia 页面正在读取岗位，请先停止该任务或等待完成。' });
     return false;
   }
-  if (exclusive && inFlight.size) { reply({ ok: false, error: '上一次平台操作尚未结束，请稍后重试。' }); return false; }
+  if (exclusive && (inFlight.size || greetings.busy())) { reply({ ok: false, error: '上一次平台操作尚未结束，请稍后重试。' }); return false; }
   if (exclusive) {
     if (message.command === 'PREPARE') pausedReaders.delete(key);
     inFlight.add(key);
@@ -142,7 +193,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   }
   const operation = handle(message, sender);
   operation.then(data => reply({ ok: true, data }))
-    .catch(error => reply({ ok: false, error: error.message || '扩展操作失败，请重新连接。' }))
+    .catch(error => reply({ ok: false, error: error.message || '扩展操作失败，请重新连接。',
+      ...(error.platformAccess ? { platformAccess: error.platformAccess } : {}) }))
     .finally(() => {
       if (exclusive) inFlight.delete(key);
       updater.flush();
