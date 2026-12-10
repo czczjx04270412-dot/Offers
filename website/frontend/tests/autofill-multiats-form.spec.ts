@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { fillOfficialApplication } from '../../../ai-job-application/consumer/extension/autofill-form.js'
 import { matchesOfficialDestination } from '../../../ai-job-application/consumer/extension/autofill-contract.js'
+import { installApplicationObserver } from '../../../ai-job-application/consumer/extension/application-observer.js'
+import { applicationPageInteraction } from '../../../ai-job-application/consumer/extension/application-interaction.js'
 
 const profile = { name: '合成小橙', phone: '13800138000', email: 'synthetic@example.test', age: '', birthDate: '',
   education: [{ id: 'first', school: '合成大学', major: '金融科技', degree: '本科', startDate: '2023-09', endDate: '2027-06' }] }
@@ -22,6 +24,96 @@ async function open(page: Page, system: System) {
   await page.goto(targets[system].url)
   await page.locator('.unknown').evaluateAll(nodes => nodes.forEach(node => node.remove()))
 }
+
+test('旧版飞书申请表按实际标签填写并回读，不把空的可选工作经历列为缺失', async ({ page }) => {
+  const text = (label: string, key: string) => '<div class="atsx-form-item"><div class="atsx-form-item-label"><label class="atsx-form-item-required" for="' +
+    key + '">' + label + '</label></div><input id="' + key + '"></div>'
+  const body = '<form class="atsx-form"><div class="createFormSection-container"><div class="resumeEditForm-basicInfoSection">' +
+    text('姓名', 'name') + text('邮箱', 'email') + '<div class="atsx-form-item"><div class="atsx-form-item-label"><label>手机号码</label></div>' +
+    '<div class="phoneNumber__fixture">+86 13800138000</div></div></div><div class="resumeEditForm-career createFormSection-placeholder"></div></div></form>'
+  await page.route(targets.feishu.url, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body }))
+  await page.goto(targets.feishu.url)
+  const input = request('feishu')
+  input.profile.education = []
+  expect((await page.evaluate(fillOfficialApplication, { ...input, inspectOnly: true })).state).toBe('inspection')
+  expect((await page.evaluate(fillOfficialApplication, input)).state).toBe('filled')
+  await expect(page.locator('#name')).toHaveValue(profile.name)
+  await expect(page.locator('#email')).toHaveValue(profile.email)
+})
+
+test('北森详情页的职位搜索框不遮蔽原生投递入口，带用户参数的同岗位表单可以续填', async ({ page }) => {
+  const target = targets.beisen
+  const detail = target.origin + '/intern/detail?jobAdId=' + target.jobId
+  const body = '<input placeholder="搜索职位关键词"><div class="STDeliverBtn-fixture"><div class="phoenix-button__wraper">立即投递</div></div>'
+  await page.route(detail, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body }))
+  await page.goto(detail)
+  const params = { taskId: 'test', jobId: target.jobId, address: detail }
+  await page.evaluate(installApplicationObserver, params)
+  await page.locator('.phoenix-button__wraper').evaluate(el => el.addEventListener('click', () => el.setAttribute('data-clicked', 'true')))
+  expect(await page.evaluate(applicationPageInteraction, { ...params, phase: 'inspect' })).toMatchObject({ editableFields: 0, hasApplicationEntry: true })
+  expect(await page.evaluate(applicationPageInteraction, { ...params, phase: 'entry' })).toBe(true)
+  await expect(page.locator('.phoenix-button__wraper')).toHaveAttribute('data-clicked', 'true')
+  expect(matchesOfficialDestination(target.url + '&userId=12345', target)).toBe(true)
+  for (const extra of ['&userId=abc', '&userId=1&userId=2', '&redirect=elsewhere', '&jobAdId=2']) {
+    expect(matchesOfficialDestination(target.url + extra, target)).toBe(false)
+  }
+})
+
+test('飞书普通输入连续填写，最后一个字段延迟回弹仍报告无效', async ({ page }) => {
+  await open(page, 'feishu')
+  await page.locator('section').nth(1).evaluate(node => node.remove())
+  const input = request('feishu')
+  input.profile.education = []
+  const email = page.locator('[data-form-field-name="email"] input')
+  await email.evaluate(node => node.addEventListener('change', () => {
+    setTimeout(() => { (node as HTMLInputElement).value = '' }, 190)
+  }))
+  const now = new Date('2026-01-01T12:00:00Z')
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(new Date(now.getTime() + 1000))
+  const fill = page.evaluate(fillOfficialApplication, input)
+  await expect(page.locator('[data-form-field-name="name"] input')).toHaveValue(input.profile.name)
+  // A field-by-field settling delay would leave the second and third inputs empty.
+  await page.clock.runFor(20)
+  await expect(email).toHaveValue(input.profile.email, { timeout: 2000 })
+  await page.clock.resume()
+  const result = await fill
+  expect(result.state).toBe('needs_attention')
+  expect(result.fields).toContainEqual(expect.objectContaining({ field: 'email', status: 'invalid', technical: 'field_readback' }))
+})
+
+test('飞书重绘期间临时重复的区块在写入稳定后重新定位', async ({ page }) => {
+  await open(page, 'feishu')
+  await page.locator('[data-form-field-name="name"] input').evaluate(node => node.addEventListener('change', () => {
+    queueMicrotask(() => {
+      const section = node.closest('section')!
+      const copy = section.cloneNode(true) as HTMLElement
+      section.after(copy)
+      setTimeout(() => copy.remove(), 45)
+    })
+  }, { once: true }))
+  const result = await page.evaluate(fillOfficialApplication, request('feishu'))
+  expect(result.state).toBe('filled')
+  expect(result.fields).toHaveLength(8)
+})
+
+test('飞书填写期间的真人编辑会中止剩余写入并保留输入', async ({ page }) => {
+  await open(page, 'feishu')
+  const input = request('feishu')
+  const binding = { taskId: input.taskId, jobId: input.target.jobId, address: input.target.url }
+  const snapshot = await page.evaluate(installApplicationObserver, binding)
+  const now = new Date('2026-01-01T12:00:00Z')
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(new Date(now.getTime() + 1000))
+  const fill = page.evaluate(fillOfficialApplication, { ...input, ...snapshot, jobId: binding.jobId })
+  await expect(page.locator('.ud__select__dropdown')).toBeVisible({ timeout: 3000 })
+  const name = page.locator('[data-form-field-name="name"] input')
+  await name.fill('人工修改的姓名')
+  await page.clock.resume()
+  expect((await fill).state).toBe('page_changed')
+  await expect(name).toHaveValue('人工修改的姓名')
+  await expect(page.locator('.throne-biz-date-range-picker-input input').first()).toHaveValue('')
+})
 
 test('飞书字段容器自身校验失败会阻止成功回执', async ({ page }) => {
   await open(page, 'feishu')
@@ -171,6 +263,19 @@ for (const system of ['feishu', 'beisen'] as const) {
     expect(await page.locator(system === 'feishu' ? '.ud__select__selector__selectItem' : '.phoenix-select__tagItem').allTextContents()).toEqual(system === 'feishu' ? [''] : [])
   })
 }
+
+test('官网表单内出现安全验证时等待人工验证并保留字段原值', async ({ page }) => {
+  await open(page, 'feishu')
+  await page.evaluate(() => {
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'alertdialog')
+    dialog.innerHTML = '<h2>安全验证</h2><input autocomplete="one-time-code" placeholder="请输入验证码">'
+    document.body.append(dialog)
+  })
+  expect((await page.evaluate(fillOfficialApplication, request('feishu'))).state).toBe('waiting_login')
+  await expect(page.getByPlaceholder('请输入验证码')).toHaveValue('')
+  await expect(page.locator('[data-form-field-name="name"] input')).toHaveValue('')
+})
 
 test('飞书年月使用Enter提交且可重复回读，年月与日精度不会补全或截断', async ({ page }) => {
   await open(page, 'feishu')

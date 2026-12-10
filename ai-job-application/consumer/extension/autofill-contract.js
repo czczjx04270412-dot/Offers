@@ -1,6 +1,5 @@
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const ID = /^[\w-]{1,100}$/;
-export const AUTOFILL_TTL = 20 * 60 * 1000;
 const FEISHU_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.jobs\.feishu\.cn$/;
 const BEISEN_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.zhiye\.com$/;
 const unsupported = () => new Error('该官网暂未适配自动填写，当前支持 Moka、飞书招聘和北森的企业招聘页。');
@@ -60,7 +59,9 @@ export function matchesOfficialDestination(address, target) {
     if (target.system === 'beisen') return !url.hash && url.searchParams.get('fromPage') === 'job'
       && url.searchParams.get('jobAdId')?.toLowerCase() === target.jobId
       && url.searchParams.getAll('fromPage').length === 1 && url.searchParams.getAll('jobAdId').length === 1
-      && [...url.searchParams.keys()].every(key => ['fromPage', 'jobAdId'].includes(key));
+      && url.searchParams.getAll('userId').length <= 1
+      && (!url.searchParams.has('userId') || /^\d{1,20}$/.test(url.searchParams.get('userId')))
+      && [...url.searchParams.keys()].every(key => ['fromPage', 'jobAdId', 'userId'].includes(key));
     return false;
   } catch { return false; }
 }
@@ -87,6 +88,7 @@ export function isOfficialLogin(address, target) {
 export function isOfficialJobEntry(address, target) {
   try {
     if (matchesOfficialDestination(address, target)) return false;
+    if (target.system === 'beisen' && !/^\/(intern|campus|social)\/detail\/?$/.test(new URL(address).pathname)) return false;
     const entry = officialDestination(address);
     return entry.origin === target.origin && entry.pathname === target.pathname && entry.jobId === target.jobId;
   } catch { return false; }
@@ -112,8 +114,26 @@ export function autofillRequest(input) {
   }));
   if (new Set(clean.education.map(row => row.id)).size !== clean.education.length || clean.education.some(row => !row.id))
     throw new Error('教育经历标识重复，请返回简历编辑器检查。');
+  Object.assign(clean, experienceFacts(profile));
   const jobs = input.jobs.map(job => ({ jobId: text(job.jobId), title: text(job.title), company: text(job.company), jobUrl: text(job.jobUrl, 6000) }));
   if (new Set(jobs.map(job => job.jobId)).size !== jobs.length) throw new Error('所选岗位重复。');
   return { operationId: input.operationId, ownerId: input.ownerId, resumeId: input.resumeId,
     revision: input.revision, profile: clean, jobs };
+}
+export function experienceFacts(profile) {
+  const clean = {};
+  if (profile.experiences !== undefined) {
+    if (!Array.isArray(profile.experiences) || profile.experiences.length > 100) throw new Error('简历经历格式无效。');
+    clean.experiences = profile.experiences.map(row => {
+      if (!row || !['internship', 'work', 'project'].includes(row.kind)) throw new Error('简历经历类型无效。');
+      return { kind: row.kind, name: text(row.name, 500), role: text(row.role, 500), startDate: text(row.startDate), endDate: text(row.endDate),
+        description: text(row.description, 50000), link: text(row.link, 3000) };
+    });
+  }
+  if (profile.experienceMatches !== undefined) {
+    if (!Array.isArray(profile.experienceMatches) || profile.experienceMatches.length > 500) throw new Error('经历核对记录无效。');
+    clean.experienceMatches = profile.experienceMatches.map(({ jobId, siteName, sourceName }) =>
+      ({ jobId: text(jobId), siteName: text(siteName, 200), sourceName: text(sourceName, 500) }));
+  }
+  return clean;
 }

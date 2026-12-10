@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Modal } from 'antd'
+import JobBatchDialog from './JobBatchDialog'
 import {
   requestJobAction,
-  type JobActionRequest,
   type JobActionSelection,
 } from './jobActions'
 import styles from './JobSearch.module.less'
@@ -16,7 +15,6 @@ import {
 } from './greetings'
 
 export default function JobBatchAction({
-  action,
   selection,
   disabled,
   selecting,
@@ -25,7 +23,6 @@ export default function JobBatchAction({
   onCancel,
   onSelectPage,
 }: {
-  action: JobActionRequest['action']
   selection: () => JobActionSelection
   disabled: boolean
   selecting: boolean
@@ -75,7 +72,7 @@ export default function JobBatchAction({
         {
           version: 1,
           operationId: crypto.randomUUID(),
-          action,
+          action: 'greet',
           selection: selection(),
           greetingTemplateId: settings.activeTemplateId,
         },
@@ -90,12 +87,7 @@ export default function JobBatchAction({
         setMessage('')
         return
       }
-      setMessage(
-        result.status === 'blocked'
-          ? result.message
-          : '任务已创建，可在工作台查看进度。',
-      )
-      if (result.status !== 'blocked') onCancel()
+      setMessage(result.message)
     } catch {
       setMessage('暂时无法发起操作，请稍后重试。')
     } finally {
@@ -116,7 +108,7 @@ export default function JobBatchAction({
             void submit()
           }}
         >
-          {action === 'greet' ? '一键打招呼' : '一键投递'}
+          一键打招呼
         </button>
         {selecting && (
           <>
@@ -143,7 +135,7 @@ export default function JobBatchAction({
         )}
       </div>
       {message && <p role="status">{message}</p>}
-      {selecting && action === 'greet' && (
+      {selecting && (
         <label>
           本次招呼模板
           <select
@@ -174,36 +166,17 @@ export default function JobBatchAction({
           </select>
         </label>
       )}
-      <Modal
-        title="BOSS 一键打招呼"
-        open={action === 'greet' && (submitting || !!greetings)}
-        footer={null}
-        width={760}
-        maskClosable={!greetings}
-        keyboard={!greetings}
-        closable={!greetings}
-        onCancel={() => {
-          preparation.current?.abort()
-          setGreetings(null)
-        }}
-      >
-        {submitting && (
-          <div>
-            <p role="status">正在准备招呼内容…</p>
-            <button type="button" onClick={() => preparation.current?.abort()}>
-              取消准备
-            </button>
-          </div>
-        )}
-        {greetings && (
-          <GreetingBatchPanel
-            key={greetings.targets[0].operationId}
-            batch={greetings}
-            onSendStart={onCancel}
-            onClose={() => setGreetings(null)}
-          />
-        )}
-      </Modal>
+      {!greetings && submitting && (
+        <JobBatchDialog title="BOSS 一键打招呼" open jobs={[]} listName="本次招呼岗位"
+          onDismiss={() => preparation.current?.abort()}
+          actions={<button type="button" onClick={() => preparation.current?.abort()}>取消准备</button>}>
+          <p role="status">正在准备招呼内容…</p>
+        </JobBatchDialog>
+      )}
+      {greetings && (
+        <GreetingBatchPanel key={greetings.targets[0].operationId} batch={greetings}
+          onSendStart={onCancel} onClose={() => setGreetings(null)} />
+      )}
     </div>
   )
 }

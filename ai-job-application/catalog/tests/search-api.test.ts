@@ -55,6 +55,26 @@ test('unknown, duplicate, malformed and excessive query values fail with fixed e
   } finally { await api.close(); }
 });
 
+test('personalized ordering accepts public job IDs without caching or changing the list filters', async () => {
+  let calls = 0;
+  const api = createApi({ store: { ...emptyStore(), search: async (query, order) => {
+    calls++;
+    assert.equal(query.sourceKind, 'enterprise');
+    assert.deepEqual(order, { appliedJobIds: [id], unappliedBrowserCount: 2 });
+    return { items: [], total: 1, unappliedTotal: 0, page: query.page, pageSize: query.pageSize };
+  } } });
+  try {
+    const url = '/api/catalog/v1/jobs/search?sourceKind=enterprise';
+    const response = await api.inject({ method: 'POST', url, payload: { appliedJobIds: [id, id], unappliedBrowserCount: 2 } });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.equal(response.json().unappliedTotal, 0);
+    const invalid = await api.inject({ method: 'POST', url, payload: { appliedJobIds: ['invalid-id'], unappliedBrowserCount: 2 } });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(calls, 1);
+  } finally { await api.close(); }
+});
+
 test('industry alternatives pass strict parsing with the existing filters', async () => {
   let seen: CatalogSearchQuery | undefined;
   const api = createApi({ store: { ...emptyStore(), search: async query => {

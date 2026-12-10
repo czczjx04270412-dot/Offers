@@ -9,7 +9,9 @@
   "workspaces": [
     "website/frontend",
     "ai-resume-optimization",
-    "ai-job-application/catalog"
+    "ai-job-application/catalog",
+    "agent-learning",
+    "packages/official-workflow-runtime"
   ],
   "overrides": {
     "@crawlee/core@3.18.2": {

@@ -12,6 +12,7 @@ import OfficialAutofillAction from './OfficialAutofillAction'
 import { selectedApplicationTargets } from './jobActions'
 import { useJobSelection } from './useJobSelection'
 import { useAppliedBossJobs } from './useAppliedBossJobs'
+import { useAppliedCatalogJobs } from './useAppliedCatalogJobs'
 
 function LabelOptions({ labels }: { labels: Record<string, string> }) {
   return <><option value="">不限</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</>
@@ -35,7 +36,19 @@ export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude
   const previousMode = useRef(mode)
   const liveJobs = useMemo(() => mode === 'all' ? allSessionJobs().filter(job => matchesSessionJob(job, selection.filters)) : [], [mode, selection, cacheReady])
   const bossCount = liveJobs.filter(job => !job.platform || job.platform === 'boss').length
-  const applied = useAppliedBossJobs(bossCount > 0)
+  const appliedBoss = useAppliedBossJobs(bossCount > 0)
+  const [appliedCatalogIds, confirmApplication] = useAppliedCatalogJobs(mode !== 'announcement')
+  const applied = useMemo(() => new Set([...appliedBoss, ...appliedCatalogIds.map(id => 'catalog:' + id)]), [appliedBoss, appliedCatalogIds])
+  const [unappliedLive, appliedLive] = useMemo(() => {
+    const unapplied: typeof liveJobs = []
+    const completed: typeof liveJobs = []
+    for (const job of liveJobs) {
+      const target = appliedBoss.has((job.platform || 'boss') + ':' + job.id) ? completed : unapplied
+      target.push(job)
+    }
+    return [unapplied, completed]
+  }, [liveJobs, appliedBoss])
+  const unappliedBrowserCount = appliedCatalogIds.length ? unappliedLive.length : 0
   const liepinCount = liveJobs.filter(job => job.platform === 'liepin').length
   const shixisengCount = liveJobs.filter(job => job.platform === 'shixiseng').length
   const sourceKind = mode === 'catalog' ? 'enterprise' : mode
@@ -48,7 +61,8 @@ export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude
     }
     const controller = new AbortController()
     setLoading(true); setResult(null); setDatabaseRows([]); setError('')
-    searchCatalog(catalogQuery(selection.filters, selection.page, sourceKind), controller.signal).then(async next => {
+    const order = appliedCatalogIds.length ? { appliedJobIds: appliedCatalogIds, unappliedBrowserCount } : undefined
+    searchCatalog(catalogQuery(selection.filters, selection.page, sourceKind), controller.signal, order).then(async next => {
       const details = await getCatalogPageDetails(next.items, controller.signal)
       if (!controller.signal.aborted) {
         setDatabaseRows(next.items.map(job => catalogRow(job, details.get(job.id))))
@@ -57,7 +71,7 @@ export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude
     }).catch(problem => { if (!controller.signal.aborted) setError(catalogErrorMessage(problem)) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [selection, sourceKind])
+  }, [selection, sourceKind, appliedCatalogIds, unappliedBrowserCount])
   const apply = (filters: CatalogFilters) => {
     setSelection(previous => ({ filters: { ...filters, q: filters.q.trim() }, page: 1, attempt: previous.attempt + 1 }))
   }
@@ -69,17 +83,18 @@ export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude
   const reset = () => { setDraft({ ...emptyCatalogFilters }); apply({ ...emptyCatalogFilters }) }
   const total = (result?.total || 0) + liveJobs.length
   const pages = Math.min(10_000, Math.ceil(total / catalogPageSize))
-  // Database records occupy the first segment. Append session-only records on
-  // the last database page, then continue them without re-reading source sites.
   const pageStart = (selection.page - 1) * catalogPageSize
-  const liveOffset = Math.max(0, pageStart - (result?.total || 0))
-  const liveSlots = pageStart + databaseRows.length >= (result?.total || 0) ? catalogPageSize - databaseRows.length : 0
-  const orderedJobs = useMemo(() => {
-    if (!applied.size) return liveJobs
-    const isApplied = (job: typeof liveJobs[number]) => applied.has(`${job.platform || 'boss'}:${job.id}`)
-    return [...liveJobs].sort((a, b) => Number(isApplied(a)) - Number(isApplied(b)))
-  }, [liveJobs, applied])
-  const rows = [...databaseRows, ...orderedJobs.slice(liveOffset, liveOffset + liveSlots).map(sessionRow)]
+  const unappliedTotal = result?.unappliedTotal ?? result?.total ?? 0
+  const databaseSplit = Math.max(0, unappliedTotal - pageStart)
+  const liveRows = (jobs: typeof liveJobs, start: number) => jobs.slice(
+    Math.max(0, pageStart - start), Math.max(0, pageStart + catalogPageSize - start),
+  ).map(sessionRow)
+  const rows = [
+    ...databaseRows.slice(0, databaseSplit),
+    ...liveRows(unappliedLive, unappliedTotal),
+    ...databaseRows.slice(databaseSplit),
+    ...liveRows(appliedLive, (result?.total || 0) + unappliedLive.length),
+  ]
   const summary = [selection.filters.q ? `关键词「${selection.filters.q}」` : '全部关键词',
     catalogCities.find(([code]) => code === selection.filters.city)?.[1],
     selection.filters.industry,
@@ -117,7 +132,7 @@ export default function CatalogJobSearch({ mode, onModeChange }: { mode: Exclude
       <section className={styles.results} aria-labelledby="job-results-heading" aria-busy={loading}>
         <div className={styles.resultsToolbar}><div className={styles.resultsLead}>
           {mode !== 'announcement' && <OfficialAutofillAction disabled={loading || !cacheReady || Boolean(error) || total === 0}
-            selectedCount={batchSelection.selectedRows.length} onCancel={batchSelection.cancel}
+            selectedCount={batchSelection.selectedRows.length} onCancel={batchSelection.cancel} onApplied={confirmApplication}
             selection={() => ({ type: 'selected_jobs', jobs: selectedApplicationTargets(batchSelection.selectedRows) })} />}
           <div className={styles.resultTitle}><h2 id="job-results-heading">岗位列表</h2><span aria-live="polite">{loading ? '正在查询已收录岗位…' : error ? '本次查询未完成' : result ? mode === 'all' ? `找到 ${total} 个岗位 · 数据库 ${result.total} 个 · 本次 BOSS 读取 ${bossCount} 个${liepinCount ? ` · 本次猎聘读取 ${liepinCount} 个` : ''}${shixisengCount ? ` · 本次实习僧读取 ${shixisengCount} 个` : ''}` : `当前已收录岗位中找到 ${result.total} 个岗位` : ''}</span></div>
         </div></div>

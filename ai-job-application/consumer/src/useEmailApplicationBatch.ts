@@ -23,7 +23,11 @@ function applicationKey(application: EmailApplication) {
 }
 
 // One configuration and attachment serve every selected official email channel.
-export function useEmailApplicationBatch(resumeKey: string, enabled: boolean) {
+export function useEmailApplicationBatch(
+  resumeKey: string,
+  enabled: boolean,
+  onSent: (ownerId: string, jobId: string) => void,
+) {
   const [bindings, setBindings] = useState<MailBinding[]>([])
   const [bindingId, setBindingId] = useState('')
   const [attachment, setAttachment] = useState<File | null>(null)
@@ -33,6 +37,7 @@ export function useEmailApplicationBatch(resumeKey: string, enabled: boolean) {
   const ledger = useRef<EmailBatchItem[]>([])
   const history = useRef(new Map<string, EmailBatchItem>())
   const sending = useRef(false)
+  const stopped = useRef(false)
   const mounted = useRef(true)
   const previousKey = useRef(resumeKey)
   const currentKey = useRef(resumeKey)
@@ -110,6 +115,7 @@ export function useEmailApplicationBatch(resumeKey: string, enabled: boolean) {
   async function send(applications: EmailApplication[], retry = false) {
     if (!applications.length || sending.current) return
     sending.current = true
+    stopped.current = false
     setBusy(true)
     setMessage('')
     const runKey = currentKey.current
@@ -130,7 +136,7 @@ export function useEmailApplicationBatch(resumeKey: string, enabled: boolean) {
       publish(batch)
       for (const item of batch) {
         if (item.receipt) continue
-        if (!mounted.current || currentKey.current !== runKey) break
+        if (stopped.current || !mounted.current || currentKey.current !== runKey) break
         assertEmailResumeCurrent(item.application)
         item.receipt = {
           operationId: item.application.operationId,
@@ -143,6 +149,8 @@ export function useEmailApplicationBatch(resumeKey: string, enabled: boolean) {
           bindingId,
           file,
         )
+        if (item.receipt.state === 'sent')
+          onSent(item.application.ownerId, item.application.job.jobId)
         if (currentKey.current !== runKey) break
         publish([...batch])
       }
@@ -173,6 +181,8 @@ export function useEmailApplicationBatch(resumeKey: string, enabled: boolean) {
           continue
         assertEmailResumeCurrent(item.application)
         item.receipt = await getEmailReceipt(item.application.operationId)
+        if (item.receipt.state === 'sent')
+          onSent(item.application.ownerId, item.application.job.jobId)
         if (currentKey.current !== runKey) return
         publish([...ledger.current])
       }
@@ -198,6 +208,7 @@ export function useEmailApplicationBatch(resumeKey: string, enabled: boolean) {
     busy,
     validate,
     send,
+    stop: () => { stopped.current = true },
     query,
     refreshBindings,
   }

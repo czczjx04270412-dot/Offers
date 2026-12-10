@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply } from 'fastify';
 import { isCatalogJobId, type CatalogErrorCode, type CatalogErrorResponse } from '../../contracts/index.ts';
 import type { CatalogSearchStore } from '../storage/search.ts';
-import { assertNoQuery, InvalidCatalogRequest, parseSearchQuery } from './query.ts';
+import { assertNoQuery, InvalidCatalogRequest, parseSearchOrder, parseSearchQuery } from './query.ts';
 
 const messages: Record<CatalogErrorCode, string> = {
   INVALID_REQUEST: 'The catalog request is invalid.', JOB_NOT_FOUND: 'The job is not available.',
@@ -17,7 +17,7 @@ export function createApi(options: { store?: CatalogSearchStore; disconnect?: ()
   });
   api.setErrorHandler((error, _request, reply) => {
     const code = error !== null && typeof error === 'object' && 'code' in error ? error.code : undefined;
-    const invalid = error instanceof InvalidCatalogRequest || code === 'FST_ERR_BAD_URL';
+    const invalid = error instanceof InvalidCatalogRequest || typeof code === 'string' && (code === 'FST_ERR_BAD_URL' || code.startsWith('FST_ERR_CTP_'));
     return reply.code(invalid ? 400 : 503).send(failure(invalid ? 'INVALID_REQUEST' : 'CATALOG_UNAVAILABLE'));
   });
   api.setNotFoundHandler((_request, reply) => reply.code(404).send(failure('ROUTE_NOT_FOUND')));
@@ -33,6 +33,10 @@ export function createApi(options: { store?: CatalogSearchStore; disconnect?: ()
   api.get('/api/catalog/v1/jobs', async request => {
     const query = parseSearchQuery(request.raw.url ?? '');
     return store().search(query);
+  });
+  api.post('/api/catalog/v1/jobs/search', { bodyLimit: 420_000 }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return store().search(parseSearchQuery(request.raw.url ?? ''), parseSearchOrder(request.body));
   });
   api.get('/api/catalog/v1/sources', async request => { assertNoQuery(request.raw.url ?? ''); return store().sources(); });
   api.get<{ Params: { id: string } }>('/api/catalog/v1/jobs/:id', async (request, reply) => {

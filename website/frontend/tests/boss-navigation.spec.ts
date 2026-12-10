@@ -46,7 +46,7 @@ test('前往BOSS：验证、回首页、原标签页重试与成功状态，保�
         expect(route.request().method()).toBe('POST')
         const params = new URLSearchParams(route.request().postData() || '')
         listVisits++
-        if (holdList && params.get('page') === '2') await new Promise<void>(resolve => { releaseList = resolve })
+        if (holdList && params.get('page') === '1') await new Promise<void>(resolve => { releaseList = resolve })
         return route.fulfill({ json: { code: 0, zpData: { hasMore: holdList, jobList: [{
           encryptJobId: 'navigation-fixture', jobName: '合成实习岗位', brandName: '合成企业', jobType: 4,
           jobDegree: '本科', graduateYear: 2027, applicationDeadline: '2027-06-30', securityId: 'synthetic-security', lid: 'synthetic-lid',
@@ -62,7 +62,10 @@ test('前往BOSS：验证、回首页、原标签页重试与成功状态，保�
         ? '<p>合成 BOSS 职位搜索页面</p>' : '<p>正在加载</p>' })
     })
     const boss = await context.newPage(); await boss.goto('https://www.zhipin.com/web/geek/job')
-    const page = await context.newPage(); await page.goto('http://127.0.0.1:5197/applications?source=boss')
+    const page = await context.newPage()
+    // List pacing has its own tests. Keep the pending navigation fixture deterministic.
+    await page.addInitScript(() => { Math.random = () => 0.05 })
+    await page.goto('http://127.0.0.1:5197/applications?source=boss')
     await expect(page.getByText('助手已连接，平台状态待确认', { exact: true })).toBeVisible()
     expect((await message(page, 'PING')).data.job_navigation).toBe(true)
     await page.getByLabel('岗位或公司关键词').fill('合成实习岗位')

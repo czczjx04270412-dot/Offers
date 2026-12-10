@@ -21,6 +21,7 @@ from mailbox_events import MailboxEvents
 from mailbox_idle import watch_imap
 
 MAILBOX_POLL_SECONDS = 15
+CATALOG_JOB_ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 
 
 def now():
@@ -64,6 +65,8 @@ class Mailboxes:
                     company TEXT NOT NULL, title TEXT NOT NULL, resume TEXT NOT NULL,
                     created TEXT NOT NULL, message_id TEXT NOT NULL, state TEXT NOT NULL,
                     reply_version TEXT NOT NULL DEFAULT '', seen_version TEXT NOT NULL DEFAULT '', chat_url TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS mailbox_catalog_jobs (
+                    operation_id TEXT PRIMARY KEY, job_id TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS mailbox_contacts (
                     owner TEXT NOT NULL, binding TEXT NOT NULL, address TEXT NOT NULL, since REAL NOT NULL,
                     enabled INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(owner,binding,address));
@@ -204,10 +207,16 @@ class Mailboxes:
                     del self.sending[binding_id]
 
     def _send(self, owner, payload):
-        from application_mail import prepare_message, checked_text
+        from application_mail import prepare_message, checked_text, verified_employer_email
         binding = self.binding(owner, payload.get('bindingId'))
         recipient = checked_text(payload.get('recipient'), 254).casefold()
+        if 'officialJobUrl' in payload:
+            channel = verified_employer_email(payload['officialJobUrl'])
+            if recipient != channel['recipient'].casefold():
+                raise ValueError('收件邮箱与官网岗位不匹配。')
         operation = str(uuid.UUID(payload.get('operationId', '')))
+        job_id = payload.get('jobId')
+        catalog_job_id = job_id if isinstance(job_id, str) and CATALOG_JOB_ID.fullmatch(job_id) else None
         company = checked_text(payload.get('company'), 200)
         title = checked_text(payload.get('title'), 200)
         # Existing job-application callers can supply their current resume revision.
@@ -230,10 +239,14 @@ class Mailboxes:
                     raise ValueError('发送标识已存在，请重新准备邮件。')
                 db.execute("INSERT INTO mailbox_jobs VALUES (?,?,?,?,?,?,?,?,?,?,'','','')", (operation, owner, binding['id'], recipient, company, title,
                            payload['attachment']['filename'] + ' · ' + hashlib.sha256(base64.b64decode(payload['attachment']['base64'])).hexdigest()[:8], now(), str(prepared[2]['Message-ID']), 'pending'))
+                if catalog_job_id:
+                    db.execute('INSERT INTO mailbox_catalog_jobs (operation_id,job_id) VALUES (?,?)', (operation, catalog_job_id))
         transport = (lambda message: gmail_send(secret, message)) if binding['provider'] == 'gmail' else None
         result = self.delivery.send({}, prepared=prepared, transport=transport)
         with self.lock, self.delivery.connect() as db:
             db.execute('UPDATE mailbox_jobs SET state=?,chat_url=? WHERE id=? AND owner=?', (result['state'], PROVIDERS[binding['provider']]['web'], operation, owner))
+            if existing and catalog_job_id:
+                db.execute('INSERT OR IGNORE INTO mailbox_catalog_jobs (operation_id,job_id) VALUES (?,?)', (operation, catalog_job_id))
             if result['state'] == 'sent':
                 db.execute('INSERT OR IGNORE INTO mailbox_contacts VALUES (?,?,?,?,1)', (owner, binding['id'], recipient, time.time()))
         self.events.publish(owner)
@@ -246,6 +259,15 @@ class Mailboxes:
             if not db.execute('SELECT 1 FROM mailbox_jobs WHERE owner=? AND id=?', (owner, operation)).fetchone():
                 raise LookupError('当前账号没有该投递记录。')
         return self.delivery.receipt(operation)
+
+    def applied_jobs(self, owner):
+        with self.delivery.connect() as db:
+            rows = db.execute("""SELECT DISTINCT catalog.job_id FROM mailbox_jobs j
+                                JOIN mailbox_catalog_jobs catalog ON catalog.operation_id=j.id
+                                JOIN receipts r ON r.operation_id=j.id
+                                WHERE j.owner=? AND r.state='sent'
+                                ORDER BY catalog.job_id""", (owner,)).fetchall()
+        return {'jobIds': [row[0] for row in rows]}
 
     def accept_headers(self, owner, binding, messages, checkpoint):
         with self.lock, self.delivery.connect() as db:
@@ -440,6 +462,8 @@ class Mailboxes:
                 result = self.receipt(owner, payload.get('operationId'))
             elif action == '/followup' and method == 'GET':
                 result = self.followup(owner)
+            elif action == '/applied-jobs' and method == 'GET':
+                result = self.applied_jobs(owner)
             elif action == '/sync' and method == 'POST':
                 bindings = [self.binding(owner, payload['bindingId'])] if payload.get('bindingId') else self.list(owner)
                 for binding in bindings:

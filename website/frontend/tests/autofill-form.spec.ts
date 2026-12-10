@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { build } from 'esbuild'
-import { fillMokaApplication } from '../../../ai-job-application/consumer/extension/autofill-form.js'
+import { fillMokaApplication, fillOfficialApplication } from '../../../ai-job-application/consumer/extension/autofill-form.js'
 
 const jobId = '3c5fff11-24b7-40c8-b9fa-9252bca9f88e'
 const target = { origin: 'https://app.mokahr.com', pathname: '/campus_apply/synthetic/123', jobId,
@@ -9,6 +9,74 @@ const target = { origin: 'https://app.mokahr.com', pathname: '/campus_apply/synt
 const profile = { name: '合成小橙', phone: '13800138000', email: 'synthetic@example.test', age: '', birthDate: '',
   education: [{ id: 'first', school: '合成大学', major: '金融科技', degree: '本科', startDate: '2023-09', endDate: '2027-06' }] }
 const request = () => ({ taskId: 'synthetic-task', target, profile: structuredClone(profile) })
+
+test('飞书在同一岗位使用已确认的实习对应关系并填写展开的项目', async ({ page }) => {
+  const template = await readFile(new URL('./fixtures/feishu-application.html', import.meta.url), 'utf8')
+  const field = (label: string, key: string, control: string) => '<div class="ud-formily-item" data-form-field-name="' + key +
+    '"><div class="ud-formily-item-label-content"><label>' + label + '</label></div>' + control + '</div>'
+  const section = (title: string, fields: string[]) => '<section class="applyFormModuleWrapper__example"><h2 class="applyFormModuleWrapper-text">' +
+    title + '</h2><div class="apply-form-array-card__example">' + fields.join('') + '</div></section>'
+  const dates = field('起止时间', 'start_end_time', '<div class="throne-biz-date-range-picker-input"><input></div>'.repeat(2))
+  const internship = section('实习经历', [field('公司名称','company','<input value="示例公司全称">'),
+    field('职位名称','position','<input value="产品经理">'), dates, field('描述','description','<textarea></textarea>')])
+  const project = section('项目经历', [field('项目名称','project_name','<input>'), field('项目角色','role','<input>'),
+    dates, field('项目链接','url','<input type="url">'), field('描述','description','<textarea></textarea>')])
+  const url = 'https://synthetic.jobs.feishu.cn/campus/resume/12345/apply'
+  await page.route('https://synthetic.jobs.feishu.cn/**', route =>
+    route.fulfill({ contentType: 'text/html; charset=utf-8', body: template.replace('</main>', internship + project + '</main>') }))
+  await page.goto(url)
+  const record = { kind: 'internship', name: '示例项目组', role: '产品实习生', startDate: '2025.02', endDate: '2025.06', description: '梳理需求并验证设计', link: '' }
+  const data = { taskId: 't', jobId: 'second', target: { system: 'feishu', site: 'campus', origin: new URL(url).origin,
+    pathname: new URL(url).pathname, jobId: '12345' }, profile: { ...profile, experiences: [record,
+      { ...record, kind: 'project', name: '示例项目', role: '负责人', endDate: '至今', link: 'https://example.test/project' }],
+      experienceMatches: [{ jobId: 'first', siteName: '示例公司全称', sourceName: record.name }] } }
+  const form = page.locator('section').filter({ has: page.getByRole('heading', { name: '实习经历' }) })
+  const projectForm = page.locator('section').filter({ has: page.getByRole('heading', { name: '项目经历' }) })
+  const projectRange = projectForm.locator('[data-form-field-name="start_end_time"]')
+  const end = projectRange.locator('input').last()
+  await projectRange.evaluate(wrapper => {
+    const [start, end] = wrapper.querySelectorAll('input')
+    start.value = '2025-02'
+    wrapper.classList.add('ud-formily-item-error')
+    const hint = wrapper.appendChild(document.createElement('span'))
+    hint.textContent = '请填写完整时间'
+    end.parentElement!.addEventListener('click', () => {
+      const panel = document.body.appendChild(document.createElement('div'))
+      panel.className = 'throne-biz-date-range-picker-panel'
+      const option = panel.appendChild(document.createElement('div'))
+      option.className = 'throne-biz-date-range-picker-cell'
+      option.textContent = '至今'
+      option.onclick = () => {
+        end.value = '至今'
+        hint.hidden = true
+        wrapper.classList.remove('ud-formily-item-error')
+        panel.remove()
+      }
+    })
+  })
+  const first = await page.evaluate(fillOfficialApplication, data)
+  expect(first.fields).toContainEqual(expect.objectContaining({ field: 'project.0.endDate', status: 'filled' }))
+  await expect(projectRange.getByText('请填写完整时间')).toBeHidden()
+  await expect(form.locator('.throne-biz-date-range-picker-input input').first()).toHaveValue('')
+  await expect(projectForm.locator('[data-form-field-name="project_name"] input')).toHaveValue('示例项目')
+  await expect(projectForm.locator('textarea')).toHaveValue(record.description)
+  data.jobId = 'first'
+  const result = await page.evaluate(fillOfficialApplication, data)
+  await expect(form.locator('.throne-biz-date-range-picker-input input').first()).toHaveValue('2025-02')
+  await expect(form.locator('.throne-biz-date-range-picker-input input').last()).toHaveValue('2025-06')
+  await expect(form.locator('textarea')).toHaveValue(record.description)
+  await expect(form.locator('[data-form-field-name="company"] input')).toHaveValue('示例公司全称')
+  await expect(form.locator('[data-form-field-name="position"] input')).toHaveValue('产品经理')
+  expect(result.fields).toContainEqual(expect.objectContaining({ field: 'internship.0.startDate', status: 'filled' }))
+  expect(result.fields).toContainEqual(expect.objectContaining({ field: 'project.0.endDate', status: 'existing' }))
+  expect(result.fields.filter(field => field.field.startsWith('project.')).every(field => ['filled', 'existing'].includes(field.status))).toBe(true)
+  await expect(end).toHaveValue('至今')
+  await end.fill('2025-09')
+  const conflict = await page.evaluate(fillOfficialApplication, data)
+  expect(conflict.fields).toContainEqual(expect.objectContaining({ field: 'project.0.endDate', status: 'conflict' }))
+  await expect(end).toHaveValue('2025-09')
+  expect(await page.evaluate(() => Boolean((window as any).fixtureSubmitted))).toBe(false)
+})
 async function open(page: Page) {
   await page.goto('about:blank')
   const fixture = await readFile(new URL('./fixtures/moka-application.html', import.meta.url), 'utf8')

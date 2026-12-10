@@ -1,6 +1,6 @@
 import { classifyCompany } from './companies';
 import { isJobPlatform, platformJobLink, type JobPlatform } from './platforms';
-import { agentDevelopmentEvidence, isAgentDevelopmentSearch } from './jobKeywords';
+import { agentDevelopmentEvidence, bossAgentDevelopmentMatch, isAgentDevelopmentSearch } from './jobKeywords';
 import { normalizeJobTime } from './jobTime';
 
 export interface Filters {
@@ -177,8 +177,16 @@ export function jobFilterIssues(job: Job, filters: Filters): JobFilterIssue[] {
   filters = effectiveFilters(filters);
   const issues: JobFilterIssue[] = [];
   // Sources can match mentions in qualifications. Agent development needs actual duties.
-  if (job.platform && job.platform !== 'boss' && isAgentDevelopmentSearch(filters.keyword) && !agentDevelopmentEvidence(job, filters.keyword))
+  const boss = !job.platform || job.platform === 'boss';
+  if (boss && isAgentDevelopmentSearch(filters.keyword)) {
+    const match = bossAgentDevelopmentMatch(job);
+    if (match.state !== 'matched') {
+      const awaitingDetail = job.detail_state !== 'complete';
+      issues.push({ field: 'keyword', label: '岗位职责', missing: match.state === 'unconfirmed' && (awaitingDetail || !job.description.trim()) });
+    }
+  } else if (!boss && isAgentDevelopmentSearch(filters.keyword) && !agentDevelopmentEvidence(job, filters.keyword)) {
     issues.push({ field: 'keyword', label: '岗位职责', missing: !job.description });
+  }
   if (filters.education && job.education.replace(/^(统招|全日制)/, '').replace(/及以上$/, '') !== filters.education)
     issues.push({ field: 'education', label: '学历', missing: !job.education });
   if (filters.industry && !industryValues(filters.industry).includes(job.industry))

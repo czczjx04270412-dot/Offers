@@ -1,4 +1,5 @@
 import { autofillProfiles } from './autofillProfiles'
+import { getPlatformReader } from './api'
 import { bridge } from './bridge'
 import type { PlatformJobTarget } from './jobActions'
 import { platformJobId, platformJobLink } from './platforms'
@@ -28,14 +29,15 @@ export interface GreetingBatch extends GreetingIdentity {
   targets: GreetingTarget[]
   template: string
   templateName: string
-  autoSend: boolean
 }
 export interface GreetingReceipt {
   state: 'sent' | 'already_contacted' | 'failed' | 'unknown' | 'needs_review' | 'template_not_sent'
   message: string
+  contactConfirmed?: true
+  diagnostic?: string
   pause?: boolean
   reviewTabId?: number
-  reason?: 'login' | 'verification' | 'home' | 'other_job'
+  reason?: 'login' | 'verification' | 'home' | 'other_job' | 'job_closed'
 }
 type GreetingDispatch = GreetingReceipt | { state: 'queued' }
 export const greetingSentEvent = 'knowvia-boss-greeting-sent'
@@ -180,7 +182,6 @@ export async function prepareGreetings(
     targets: jobs.map(job => ({ job, operationId: crypto.randomUUID() })),
     template: text,
     templateName: template.name,
-    autoSend: template.method === 'template' && settings.autoSend,
   }
 }
 export async function greetingConcurrency() {
@@ -204,7 +205,12 @@ export async function sendGreeting(
   if (stopped()) return
   try {
     const receipt = await bridge<GreetingDispatch>('SEND_GREETING', { ...target, userId: batch.ownerId, text, reviewTabId, batchId, retryUnsent })
-    if (receipt.state === 'sent' || receipt.state === 'already_contacted') {
+    if (receipt.state === 'failed' && receipt.reason === 'job_closed') {
+      const saved = await getPlatformReader('boss').markClosedJob('/job_detail/' + target.job.jobId + '.html')
+      return { ...receipt, message: receipt.message + (saved ? ' 已从岗位列表移除。' : ' 已从当前列表移除，关闭状态未能写入缓存。') }
+    }
+    if (receipt.state === 'sent' || receipt.state === 'already_contacted'
+      || (receipt.state !== 'queued' && receipt.contactConfirmed === true)) {
       window.dispatchEvent(new CustomEvent<GreetingSentDetail>(greetingSentEvent, {
         detail: { ownerId: batch.ownerId, jobId: target.job.jobId },
       }))

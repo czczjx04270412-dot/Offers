@@ -58,6 +58,12 @@ export interface CatalogSearchResult {
   total: number;
   page: number;
   pageSize: number;
+  unappliedTotal?: number;
+}
+export interface CatalogSearchOrder {
+  appliedJobIds: string[];
+  /** Browser results can occupy part of a page between unapplied and applied catalog jobs. */
+  unappliedBrowserCount: number;
 }
 export interface CatalogSourcesResult { items: CatalogSource[] }
 export type CatalogErrorCode = 'INVALID_REQUEST' | 'JOB_NOT_FOUND' | 'ROUTE_NOT_FOUND' | 'CATALOG_UNAVAILABLE';

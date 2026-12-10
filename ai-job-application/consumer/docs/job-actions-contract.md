@@ -27,6 +27,14 @@ BOSS 招呼已接入模板准备、AI 草稿和浏览器助手发送。企业官
 
 接入服务时应验证来源与岗位身份、模板或简历的归属，并对 operationId 实现幂等。需要由服务端重新查询官网岗位的有效申请地址。
 
+## BOSS 回复独立收录（0.13.27）
+
+投递跟进合并两类独立证据：正式投递来自 `geekDeliverList`；HR 回复来自 `geekFilterByLabel` 的 `zpData.friendList` 与 `getGeekFriendList.json` 的 `zpData.result[].lastMessageInfo`。后一个接口虽然使用 POST，但只读取联系人与消息元数据，不发送消息或标记平台已读。对联系人按每批 100 个顺序读取，核对登录账号、联系人 UID 与实际消息发送方，不按联系人更新时间或未读数量推断回复。实现依据为 [BOSS 官方聊天客户端 v5580](https://static.zhipin.com/fe-zhipin-geek/web/chat-new/v5580/static/js/app.7be55fb7.js) 的请求及字段映射。
+
+HR 最新消息可独立建立跟进，不要求存在投递记录。自己的最新消息不新增回复记录；此前已核实的 HR 回复会继续保留。首次同步发现的 HR 回复显示“有新回复”，查看确认绑定联系人与消息版本，旧版本确认不消除后续新回复。回复随后关联正式投递时保留查看状态，同岗位的不同 HR 分别保留。新回复排在已投递历史记录之前。
+
+投递与回复在普通 BOSS 页面并行读取，一项失败不会阻止另一项显示；账号变化或明确登录失效时停止合并并清除这次快照。仅保存企业、岗位、回复编号及查看状态，不回传消息预览正文。后台检查继续沿用现有监控周期，不增加聊天窗口或自动回复。首次连接时，若会话最新一条已是本人发言，当前消息摘要不能证明更早的 HR 回复；此类未核实历史不会伪装成已收录回复。
+
 ## 浏览器缓存
 
 各平台最新一次查询的岗位、已核实详情、筛选条件和读取页码保存在当前网站来源的 IndexedDB `knowvia-job-search` 中。BOSS 沿用 latest 键，猎聘使用 latest:liepin 键。各查询另存对应的 :query: 历史键。加载时清理已移除平台的缓存和排序偏好。打开页面时恢复查询，读取中的状态转为暂停，用户可继续查看或恢复读取。全部来源页面也会展示恢复的平台结果。
@@ -35,9 +43,9 @@ BOSS 招呼已接入模板准备、AI 草稿和浏览器助手发送。企业官
 
 ## 已接入的招呼设置与首次发送
 
-工作台 `/workspace/greetings` 管理固定模板、AI 生成、所选简历、生成字数及自动发送。固定模板支持 `{company}` 和 `{job_title}`。设置保存在当前浏览器的 `knowvia-greeting-settings:<Knowvia用户ID>`，默认预览确认。
+工作台 `/workspace/greetings` 管理固定模板、AI 生成、所选简历和生成字数。固定模板支持 `{company}` 和 `{job_title}`。设置保存在当前浏览器的 `knowvia-greeting-settings:<Knowvia用户ID>`。
 
-BOSS 岗位勾选后，`requestJobAction` 返回 `greeting_ready`，包含所选岗位和一个可编辑的共享模板。发送前替换每个岗位的模板变量。手动模式与 AI 模板一次确认即可开始处理整批，固定模板的自动模式按用户设置启动。准备失败时保留选择，生成和发送前核对 Knowvia 账号与所选简历版本。
+BOSS 岗位勾选后，`requestJobAction` 返回 `greeting_ready`，包含所选岗位和一个可编辑的共享模板。固定模板和 AI 模板都在用户点击“确认发送招呼”后才开始处理本批岗位。发送前替换每个岗位的模板变量。准备失败时保留选择，生成和发送前核对 Knowvia 账号与所选简历版本。
 
 AI 草稿通过 `POST /api/resume/greeting` 调用已有简历服务的 DeepSeek 配置。模板生成请求包含 requestId、sourceSnapshotHash、resumeDocument、mode="template"、wordCount、templateName，并携带旧入口兼容所需的 company、title、jobDescription。返回与请求编号和简历快照绑定的 text。密钥保留在服务端，输出长度与结构由服务端和客户端核对。
 
@@ -57,7 +65,7 @@ AI 草稿通过 `POST /api/resume/greeting` 调用已有简历服务的 DeepSeek
 
 ## 命名模板与可编辑预览
 
-招呼设置使用 version=3，保存 templates、activeTemplateId 和 autoSend。每份模板持有 id、name、method、template、resumeId、wordCount 和可选的 generatedFrom 简历来源。旧单套和 version=2 设置保留命名、简历绑定、自定义模板与自动发送选项。旧默认文案更新为“您好，我对贵公司的{job_title}岗位很感兴趣，希望有机会进一步沟通。”，补充要求和旧岗位草稿从当前模型移除。
+招呼设置使用 version=3，保存 templates 和 activeTemplateId。每份模板持有 id、name、method、template、resumeId、wordCount 和可选的 generatedFrom 简历来源。读取旧设置时迁移命名、简历绑定和自定义模板，忽略旧 autoSend 字段。旧默认文案更新为“您好，我对贵公司的{job_title}岗位很感兴趣，希望有机会进一步沟通。”，补充要求和旧岗位草稿从当前模型移除。
 
 工作台支持新建、重命名模板和按文件名重新导入简历。上传复用 readResume 和原件归档，新增简历记录后绑定当前模板。简历名称通过已有 reducer 更新，保存操作等待简历队列完成。明确保存的绑定简历在本机 IndexedDB 中保留，按用户隔离并通过单一事务校验版本。编辑器自动保存继续使用页面内存，临时编辑内容沿用原有刷新行为。
 

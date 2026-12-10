@@ -8,6 +8,7 @@ import {
   type GreetingReceipt,
 } from './greetings'
 import styles from './GreetingBatchPanel.module.less'
+import JobBatchDialog, { type BatchJobState } from './JobBatchDialog'
 
 const statusLabels = {
   sent: '模板已发送',
@@ -27,10 +28,14 @@ interface GreetingProgress {
   unsentAttempts: number
 }
 
+function needsConversationReview(receipt: GreetingReceipt) {
+  return receipt.state === 'template_not_sent' && (receipt.diagnostic === 'conversation_unconfirmed' || receipt.diagnostic === 'multiple_chat_targets')
+}
+
 function canSend(progress: GreetingProgress | undefined, attemptLimit = maxAttempts) {
   if (!progress) return true
   const { receipt, unsentAttempts } = progress
-  return unsentAttempts < attemptLimit && (receipt.state === 'template_not_sent'
+  return !needsConversationReview(receipt) && unsentAttempts < attemptLimit && (receipt.state === 'template_not_sent'
     || receipt.state === 'needs_review' || (receipt.state === 'failed' && receipt.pause))
 }
 
@@ -57,7 +62,6 @@ export default function GreetingBatchPanel({
   }))
   const invalid = queue.some(({ text }) => !text || text.length > 500)
   const receipts = Object.values(progress).map(item => item.receipt)
-  const processed = receipts.filter(item => item.state !== 'needs_review' && !(item.state === 'failed' && item.pause)).length
   const onlyUnsent = queue.every(({ target }) => progress[target.operationId]?.receipt.state === 'template_not_sent')
 
   async function send() {
@@ -130,66 +134,58 @@ export default function GreetingBatchPanel({
   }
   useEffect(() => {
     mounted.current = true
-    const initial = new AbortController()
-    if (batch.autoSend) queueMicrotask(() => {
-      if (!initial.signal.aborted) void send()
-    })
     return () => {
-      initial.abort()
       mounted.current = false
       stopped.current = true
     }
   }, [])
 
+  const jobs = batch.targets.map(({ job, operationId }) => {
+    const receipt = progress[operationId]?.receipt
+    const state = receipt?.state
+    const label = receipt?.reason === 'verification' ? '待平台验证'
+      : receipt?.reason === 'login' ? '待登录'
+        : receipt?.reason === 'job_closed' ? '职位已关闭'
+          : receipt?.contactConfirmed && state === 'template_not_sent' ? '已投递 · 模板未发送'
+            : receipt?.contactConfirmed && state === 'unknown' ? '已投递 · 模板待核对' : state && statusLabels[state]
+    const active = inFlight.includes(operationId)
+    const applied = Boolean(receipt?.contactConfirmed || state === 'sent' || state === 'already_contacted')
+    const attention = state === 'unknown' || state === 'needs_review'
+      || (state === 'template_not_sent' && !canSend(progress[operationId]))
+    const commonState: BatchJobState = active ? 'running' : !state ? 'queued'
+      : receipt?.pause || attention || state === 'template_not_sent' ? 'attention'
+        : applied ? 'applied' : state === 'failed' ? 'failed' : 'attention'
+    return {
+      id: operationId, title: job.title, company: job.company, state: commonState,
+      applied, attention: attention || Boolean(receipt?.pause),
+      processed: Boolean(receipt && state !== 'needs_review' && !(state === 'failed' && receipt.pause)),
+      label: active ? '发送中' : label || '待发送', message: receipt?.message,
+      details: <>
+        {receipt?.reviewTabId !== undefined ? (
+          <button className={styles.reviewLink} type="button" disabled={inFlight.includes(operationId)}
+            onClick={() => void bridge('FOCUS_GREETING', { operationId, jobId: job.jobId, reviewTabId: receipt.reviewTabId })
+              .catch(error => setNotice(error instanceof Error ? error.message : '无法打开原岗位核对页。'))}>
+            前往 BOSS 核对
+          </button>
+        ) : (state === 'failed' || state === 'unknown' || state === 'template_not_sent') && (
+          <a href={job.jobUrl} target="_blank" rel="noopener noreferrer">前往 BOSS 核对</a>
+        )}
+        {(state === 'template_not_sent' || state === 'unknown') && (
+          <button className={styles.copyTemplate} type="button" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(renderGreeting(template, job))
+              setNotice('已复制「' + job.title + '」的招呼模板。请先核对会话，缺少这条模板时再粘贴发送。')
+            } catch { setNotice('浏览器未允许复制，请检查剪贴板权限后重试。') }
+          }}>复制本岗位模板</button>
+        )}
+      </>,
+    }
+  })
+
   return (
-    <section className={styles.panel} aria-label="招呼发送预览">
-      <div className={styles.summary}>
-        <strong>已选 {batch.targets.length} 个岗位</strong>
-        {started && <span>模板已发送 {receipts.filter(item => item.state === 'sent').length} 个 · 已处理 {processed} / {batch.targets.length}</span>}
-      </div>
-      <ul aria-label="本次招呼岗位">
-        {batch.targets.map(({ job, operationId }) => {
-          const receipt = progress[operationId]?.receipt
-          const state = receipt?.state
-          const label = receipt?.reason === 'verification' ? '待平台验证'
-            : receipt?.reason === 'login' ? '待登录' : state && statusLabels[state]
-          return (
-            <li key={operationId}>
-              <div className={styles.jobRow}>
-                <strong>{job.company} · {job.title}</strong>
-                {started && <span className={styles.jobStatus} data-state={state}>{inFlight.includes(operationId) ? '发送中' : label || '待发送'}</span>}
-              </div>
-              {receipt && <p role="status">{receipt.message}</p>}
-              {receipt?.reviewTabId !== undefined ? (
-                <button className={styles.reviewLink} type="button" disabled={inFlight.includes(operationId)}
-                  onClick={() => void bridge('FOCUS_GREETING', { operationId, jobId: job.jobId, reviewTabId: receipt.reviewTabId })
-                    .catch(error => setNotice(error instanceof Error ? error.message : '无法打开原岗位核对页。'))}>
-                  前往 BOSS 核对
-                </button>
-              ) : (state === 'failed' || state === 'unknown' || state === 'template_not_sent') && (
-                <a href={job.jobUrl} target="_blank" rel="noopener noreferrer">前往 BOSS 核对</a>
-              )}
-              {(state === 'template_not_sent' || state === 'unknown') && (
-                <button className={styles.copyTemplate} type="button" onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(renderGreeting(template, job))
-                    setNotice('已复制「' + job.title + '」的招呼模板。请先核对会话，缺少这条模板时再粘贴发送。')
-                  } catch { setNotice('浏览器未允许复制，请检查剪贴板权限后重试。') }
-                }}>复制本岗位模板</button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      <label>
-        招呼内容
-        <textarea rows={4} maxLength={500} value={template} disabled={sending || started}
-          onChange={event => setTemplate(event.target.value)} />
-      </label>
-      <p>使用模板 · {batch.templateName}{/\{company\}|\{job_title\}/.test(template) && ' · 发送时填入各岗位的公司或职位'}</p>
-      {invalid && <p role="alert">请填写招呼内容，替换公司和职位后每条最多 500 字。</p>}
-      {notice && <p role="status">{notice}</p>}
-      <div className={styles.actions}>
+    <JobBatchDialog title="BOSS 一键打招呼" open jobs={jobs} listName="本次招呼岗位" regionName="招呼发送预览"
+      showProgress={started} extraSummary={<> · 自定义模板已发送 {receipts.filter(item => item.state === 'sent').length} 个</>}
+      notice={notice} actions={<>
         {!!queue.length && (
           <button type="button" disabled={sending || invalid} onClick={() => void send()}>
             {sending || !started ? '确认发送招呼' : onlyUnsent ? '补发未发送模板' : '继续发送剩余岗位'}
@@ -202,7 +198,14 @@ export default function GreetingBatchPanel({
         }}>
           {sending ? '停止后续发送' : '关闭预览'}
         </button>
-      </div>
-    </section>
+      </>}>
+      <label>
+        招呼内容
+        <textarea rows={4} maxLength={500} value={template} disabled={sending || started}
+          onChange={event => setTemplate(event.target.value)} />
+      </label>
+      <p>使用模板 · {batch.templateName}{/\{company\}|\{job_title\}/.test(template) && ' · 发送时填入各岗位的公司或职位'}</p>
+      {invalid && <p role="alert">请填写招呼内容，替换公司和职位后每条最多 500 字。</p>}
+    </JobBatchDialog>
   )
 }

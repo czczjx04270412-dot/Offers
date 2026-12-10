@@ -33,7 +33,7 @@ async function installReader(page: Page, appliedPagination = false) {
       }
       if (appliedPagination && m.command === 'SEND_GREETING') {
         sessionStorage.setItem('synthetic-greeting-sent', '1')
-        data = { state: 'sent', message: '合成发送成功' }
+        data = { state: 'template_not_sent', contactConfirmed: true, message: '合成默认招呼已发送，模板尚未发送。' }
       }
       if (appliedPagination && m.command === 'READ_BOSS_APPLICATIONS' && (win.failAppliedRead
         || (!m.payload.cachedOnly && sessionStorage.getItem('synthetic-greeting-sent')))) error = '合成投递记录读取失败'
@@ -137,7 +137,7 @@ test('仅确认投递的岗位常驻灰底且保留绿色岗位链接，移动�
   await expect(page.getByRole('article').filter({hasText:'缓存甲旧岗位'}).getByRole('link',{name:'已投递'})).toHaveAttribute('href',/cache-a-old\.html/)
 })
 
-test('正式投递和已发送招呼在所有排序下都排到最后页，成功回执即时更新', async ({ page }) => {
+test('确认默认招呼后即使模板未发送也显示已投递，并在所有排序下移到末页', async ({ page }) => {
   await installReader(page, true)
   await page.goto('/applications?source=boss')
   await search(page, '档案岗位')
@@ -150,7 +150,8 @@ test('正式投递和已发送招呼在所有排序下都排到最后页，成�
     const draft = { ownerId: greetingOwner(), resumeId: '', revision: '' }
     const target = { operationId: crypto.randomUUID(), job: { jobId: 'archive-1' } }
     const receipt = await sendGreeting(draft, target, '合成招呼', () => false, crypto.randomUUID())
-    if (receipt?.state !== 'sent') throw new Error('Missing synthetic sent receipt')
+    if (receipt?.state !== 'template_not_sent' || !receipt.contactConfirmed)
+      throw new Error('Missing confirmed contact with unsent template')
     window.dispatchEvent(new Event('focus'))
   }, `/@fs/${path.resolve(import.meta.dirname, '../../..').replaceAll('\\', '/')}/ai-job-application/consumer/src/greetings.ts`)
   await expect(table).not.toContainText('档案岗位 #01')

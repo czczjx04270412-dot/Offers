@@ -1,11 +1,11 @@
-import type { CatalogJobDetail, CatalogJobSummary, CatalogSearchQuery, CatalogSearchResult, CatalogSourcesResult, Job } from '../../contracts/index.ts';
+import type { CatalogJobDetail, CatalogJobSummary, CatalogSearchOrder, CatalogSearchQuery, CatalogSearchResult, CatalogSourcesResult, Job } from '../../contracts/index.ts';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.ts';
 import { storedJob } from './jobs.ts';
 import { sourceIdentity, type PublicationPolicy } from './publication-policy.ts';
 import { publicJobSummary } from './public-job.ts';
 
 export interface CatalogSearchStore {
-  search(query: CatalogSearchQuery): Promise<CatalogSearchResult>;
+  search(query: CatalogSearchQuery, order?: CatalogSearchOrder): Promise<CatalogSearchResult>;
   detail(id: string): Promise<CatalogJobDetail | null>;
   sources(): Promise<CatalogSourcesResult>;
 }
@@ -60,13 +60,31 @@ export function createCatalogSearch(client: PrismaClient, policy: PublicationPol
     } catch { throw new CatalogQueryError(); }
   }
   return {
-    search: query => read(async tx => {
+    search: (query, order) => read(async tx => {
       const where = searchWhere(query, policy);
-      // Both statements use the same predicate and PostgreSQL repeatable-read snapshot.
       const total = await tx.job.count({ where });
-      const rows = await tx.job.findMany({ where, orderBy: [{ firstSeenAt: 'desc' }, { id: 'asc' }],
-        skip: (query.page - 1) * query.pageSize, take: query.pageSize });
-      const items = rows.map(row => { const record = storedJob(row); return summary(record.id, record.job, policy); });
+      const start = (query.page - 1) * query.pageSize;
+      const page = (filter: Prisma.JobWhereInput, offset: number, take: number) =>
+        tx.job.findMany({ where: filter, orderBy: [{ firstSeenAt: 'desc' }, { id: 'asc' }], skip: offset, take });
+      const summarize = (row: Awaited<ReturnType<typeof page>>[number]) => {
+        const record = storedJob(row);
+        return summary(record.id, record.job, policy);
+      };
+      if (order) {
+        const unapplied = { ...where, id: { notIn: order.appliedJobIds } };
+        const unappliedTotal = await tx.job.count({ where: unapplied });
+        // The combined list inserts unapplied browser jobs before the applied catalog segment.
+        const browserBefore = (index: number) => Math.min(order.unappliedBrowserCount, Math.max(0, index - unappliedTotal));
+        const skip = start - browserBefore(start);
+        const take = query.pageSize - (browserBefore(start + query.pageSize) - browserBefore(start));
+        const first = take > 0 && skip < unappliedTotal ? await page(unapplied, skip, Math.min(take, unappliedTotal - skip)) : [];
+        const remaining = take - first.length;
+        const appliedOffset = Math.max(0, skip - unappliedTotal);
+        const last = remaining > 0 && appliedOffset < total - unappliedTotal
+          ? await page({ ...where, id: { in: order.appliedJobIds } }, appliedOffset, remaining) : [];
+        return { items: [...first, ...last].map(summarize), total, unappliedTotal, page: query.page, pageSize: query.pageSize };
+      }
+      const items = (await page(where, start, query.pageSize)).map(summarize);
       return { items, total, page: query.page, pageSize: query.pageSize };
     }),
     detail: id => read(async tx => {

@@ -1,41 +1,15 @@
 import { readShixisengFollowup } from './followup-shixiseng.js';
 import { readBossApplications } from './chat-platform.js';
 import { localUserScope } from './protocol.js';
+import { readBossReplies } from './boss-replies.js';
+import { projectBossFollowup } from './followup-boss.js';
+export { readBossReplies } from './boss-replies.js';
 
 export const followupPlatforms = {
   boss: { name: 'BOSS直聘', home: 'https://www.zhipin.com/web/geek/job', chat: 'https://www.zhipin.com/web/geek/chat', match: 'https://www.zhipin.com/*' },
   liepin: { name: '猎聘', home: 'https://www.liepin.com/', chat: 'https://www.liepin.com/', match: 'https://www.liepin.com/*' },
   shixiseng: { name: '实习僧', home: 'https://resume.shixiseng.com/my/delivered', chat: '', match: ['https://www.shixiseng.com/*', 'https://resume.shixiseng.com/*'] },
 };
-
-// Runs in the platform document. Uses the same read-only friend-list source as
-// the upstream project. It does not load a chat window or retrieve message bodies.
-export async function readBossReplies() {
-  try {
-    const accountId = String(globalThis._PAGE?.userId || globalThis._PAGE?.uid || '');
-    if (location.origin !== 'https://www.zhipin.com' || !/^[\w-]{1,100}$/.test(accountId))
-      throw new Error('请先登录 BOSS 并完成平台验证。');
-    const response = await fetch('/wapi/zprelation/friend/geekFilterByLabel?labelId=0', {
-      credentials: 'include', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) throw new Error('暂时无法同步 BOSS 回复，请打开 BOSS 查看登录或验证提示后重试。');
-    const data = await response.json();
-    if (data.code !== 0) throw new Error('暂时无法同步 BOSS 回复，请打开 BOSS 查看登录或验证提示后重试。');
-    if (!Array.isArray(data.zpData?.friends)) throw new Error('BOSS 回复列表格式尚未完成核验。');
-    if (accountId !== String(globalThis._PAGE?.userId || globalThis._PAGE?.uid || ''))
-      throw new Error('BOSS 账号已变化，请重新连接。');
-    const replies = data.zpData.friends.filter(row => row && !row.groupId && !row.tipType && row.friendId > 1000).map(row => ({
-      id: String(row.uniqueId || row.encryptBossId || ''),
-      jobId: typeof row.encryptJobId === 'string' ? row.encryptJobId : '',
-      company: typeof row.brandName === 'string' ? row.brandName : '',
-      title: typeof row.jobName === 'string' ? row.jobName : '',
-      version: row.lastMsgId || row.lastTS ? String(row.lastMsgId || row.lastTS) : '',
-      unread: row.lastIsSelf === false && Number(row.unreadCount) > 0,
-      lastIsHr: row.lastIsSelf === false,
-    })).filter(row => row.id && row.version);
-    return { accountId, replies };
-  } catch (error) { return { error: error.message || 'BOSS 回复读取失败。' }; }
-}
 
 export function createFollowup(chrome) {
   const pending = new Map();
@@ -91,50 +65,14 @@ export function createFollowup(chrome) {
       }
       if (binding.platform !== 'boss')
         return { ...binding, tabId: tab.id, state: 'unsupported', error: `${config.name}投递与回复数据源待核验，暂未开始自动读取。` };
-      const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: readBossApplications, args: [{ force }] });
-      const applications = results[0]?.result;
-      if (!applications || applications.error) return { ...binding, snapshot: undefined, state: applications?.requiresLogin ? 'needs-login' : 'error', error: applications?.error || '平台未返回投递记录。' };
-      const prior = binding.snapshot?.accountId === applications.accountId ? binding.snapshot : null;
-      const previous = new Map((prior?.records || []).map(row => [row.id, row]));
-      const records = applications.records.map(row => ({ ...row, id: row.jobId, platform: 'boss', chatUrl: config.chat, chatLabel: '打开平台消息页', replyVersion: '', hasNewReply: false }));
-      for (const old of prior?.records || []) {
-        if (old.status === 'applied' && !records.some(row => row.id === old.id)) records.push(old);
-      }
-      let replyError = '';
-      try {
-        const replyResults = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: readBossReplies });
-        const result = replyResults[0]?.result;
-        if (!result || result.error) throw new Error(result?.error || '回复标记未返回。');
-        if (result.accountId !== applications.accountId) return { ...binding, snapshot: undefined, state: 'needs-login', error: 'BOSS 账号已变化，请重新连接。' };
-        for (const reply of result.replies) {
-          // Associate only by the platform's job identity, never by a company-name guess.
-          let record = reply.jobId ? records.find(row => row.jobId === reply.jobId) : null;
-          if (!record) {
-            record = { id: `reply-${reply.id}`, platform: 'boss', company: reply.company || '平台未提供企业名称', title: reply.title || '平台未提供岗位', appliedAt: '', resumeName: '', status: 'reply', evidence: 'boss-friend-list', url: '', chatUrl: config.chat, chatLabel: '打开平台消息页', replyVersion: '', hasNewReply: false };
-            records.push(record);
-          }
-          record.replyVersion = reply.version;
-          const old = previous.get(record.id);
-          record.hasNewReply = reply.lastIsHr && (reply.unread || Boolean(old?.replyVersion && old.replyVersion !== reply.version));
-        }
-      } catch (error) { replyError = error.message; }
-      if (replyError) {
-        for (const old of prior?.records || []) if (!records.some(row => row.id === old.id)) records.push(old);
-      }
-      return update(key, latest => {
-        const seen = latest?.snapshot?.accountId === applications.accountId ? latest.seen || {} : {};
-        for (const record of records) {
-          if (seen[record.id] === record.replyVersion) record.hasNewReply = false;
-          if (replyError && previous.has(record.id)) {
-            const old = previous.get(record.id);
-            record.replyVersion = old.replyVersion;
-            record.hasNewReply = old.hasNewReply && seen[record.id] !== old.replyVersion;
-          }
-        }
-        const snapshot = { accountId: applications.accountId, records, syncedAt: applications.syncedAt, complete: applications.complete };
-        const enabled = latest?.enabled !== false && binding.enabled !== false;
-        return { ...binding, enabled, tabId: tab.id, state: enabled ? 'connected' : 'disconnected', snapshot, seen, error: replyError };
-      });
+      const read = async (func, args = []) => {
+        try {
+          const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func, args });
+          return results[0]?.result;
+        } catch (error) { return { error: error.message || 'BOSS 页面连接中断，请重试同步。' }; }
+      };
+      const [applications, messages] = await Promise.all([read(readBossApplications, [{ force }]), read(readBossReplies)]);
+      return update(key, latest => projectBossFollowup({ ...binding, ...latest, tabId: tab.id }, applications, messages));
     })();
     pending.set(key, operation);
     try {
@@ -165,7 +103,7 @@ export function createFollowup(chrome) {
         if (input.accountId !== current?.snapshot?.accountId) throw new Error('平台账号已变化，请重新同步。');
         const record = current.snapshot.records.find(row => row.id === input.recordId);
         if (record?.replyVersion === input.replyVersion) {
-          current.seen = { ...current.seen, [record.id]: record.replyVersion };
+          current.seen = { ...current.seen, [record.replyId || record.id]: record.replyVersion };
           record.hasNewReply = false;
         }
         return current;

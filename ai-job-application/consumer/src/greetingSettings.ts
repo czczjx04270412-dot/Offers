@@ -25,7 +25,6 @@ export const defaultGreetingSettings: GreetingSettings = {
     wordCount: greetingWordCountRange.min,
   })),
   activeTemplateId: 'agent-development',
-  autoSend: false,
 }
 const key = (ownerId: string) => `knowvia-greeting-settings:${ownerId}`
 export function greetingTextLength(text: string): number {
@@ -72,7 +71,6 @@ export function validateGreetingSettings(value: GreetingSettings) {
     !value ||
     value.version !== 3 ||
     !Array.isArray(value.templates) ||
-    typeof value.autoSend !== 'boolean' ||
     new Set(value.templates.map((item) => item.id)).size !==
       value.templates.length
   ) {
@@ -88,8 +86,9 @@ export function readGreetingSettings(ownerId: string): GreetingSettings {
   if (!raw) return structuredClone(defaultGreetingSettings)
   const value = JSON.parse(raw)
   if (value.version === 3) {
-    const migrated = {
-      ...value,
+    const migrated: GreetingSettings = {
+      version: 3,
+      activeTemplateId: value.activeTemplateId,
       templates: value.templates.map((item: GreetingTemplate) => {
         // Earlier settings accepted 50–500 in ten-character steps.
         const previous = item.wordCount
@@ -148,7 +147,6 @@ export function readGreetingSettings(ownerId: string): GreetingSettings {
     templates,
     activeTemplateId:
       value.version === 2 ? value.activeTemplateId : 'legacy-template',
-    autoSend: value.autoSend,
   }
   validateGreetingSettings(migrated)
   return migrated

@@ -1,0 +1,38 @@
+{
+  "version": 6,
+  "state": "running",
+  "jobs": [
+    {
+      "jobId": "demo-verification",
+      "state": "waiting_login",
+      "details": {
+        "step": "check_login",
+        "pauseReason": "verification_required",
+        "nextAction": "verify"
+      }
+    },
+    {
+      "jobId": "demo-technical",
+      "state": "needs_attention",
+      "details": {
+        "step": "review_form",
+        "pauseReason": "technical_blocker",
+        "attempts": ["auxiliary_attempted"],
+        "nextAction": "open_website",
+        "blocker": {
+          "field": "education.0.school",
+          "reason": "field_readback",
+          "outcome": "still_blocked"
+        }
+      }
+    },
+    {
+      "jobId": "demo-receipt",
+      "state": "submitted",
+      "details": {
+        "step": "complete",
+        "receipt": "confirmed"
+      }
+    }
+  ]
+}

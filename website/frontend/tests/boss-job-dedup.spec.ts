@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function setup(page: Page) {
   await page.addInitScript(() => {
-    const state = { detailIds: [] as string[], writtenIds: [] as string[], fail: '', abortWriteId: '', holdDetail: false }
+    const state = { detailIds: [] as string[], writtenIds: [] as string[], fail: '', closed: '', abortWriteId: '', holdDetail: false }
     Object.assign(window, { dedupTest: state })
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (value, key) {
@@ -30,7 +30,8 @@ async function setup(page: Page) {
         state.detailIds.push(id)
         if (state.holdDetail) await new Promise(resolve => window.addEventListener('releaseDetail', resolve, { once: true }))
         if (id === state.fail) error = '合成详情读取失败'
-        data = { postDescription: '岗位 ' + id + ' 的已读正文', graduateYear: 2027, applicationDeadline: '2027-06-30' }
+        data = id === state.closed ? { jobClosed: true }
+          : { postDescription: '负责开发 Agent 的工具调用模块。岗位 ' + id, graduateYear: 2027, applicationDeadline: '2027-06-30' }
       }
       window.postMessage({ channel: 'knowvia-jobs-response', version: 1, id: req.id, ok: !error, error, data }, location.origin)
     })
@@ -38,11 +39,10 @@ async function setup(page: Page) {
   await page.goto('/applications?source=boss')
 }
 
-async function search(page: Page, word: string) {
+async function search(page: Page, word: string, expected = word === 'Agent开发' ? 1 : 2) {
   await page.getByLabel('岗位或公司关键词').fill(word)
   await page.evaluate(() => { Math.random = () => 0 })
   await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
-  const expected = word === 'Agent开发' ? 1 : 2
   await expect(page.locator('tbody tr')).toHaveCount(expected)
   await expect.poll(() => page.evaluate(keyword => {
     const log = JSON.parse(localStorage.getItem('knowvia-job-reader-log') || '[]')
@@ -60,6 +60,19 @@ test('跨关键词和日期，同公司已收录 A 只复用，新编号 B 只�
   await search(page, '后端开发')
   expect(await activity(page)).toMatchObject({ detailIds: ['b'], writtenIds: ['/job_detail/b.html'] })
   await expect(page.getByRole('link', { name: '开发岗 a' })).toHaveAttribute('href', /securityId=/)
+})
+
+test('详情成功确认关闭后移除岗位，继续补全其它岗位并跨关键词保留关闭结论', async ({ page }) => {
+  await setup(page)
+  await page.evaluate(() => { (window as any).dedupTest.closed = 'a' })
+  await search(page, '后端开发', 1)
+  await expect(page.getByText('已确认 1 个职位关闭，已从岗位列表移除。')).toBeVisible()
+  await expect(page.getByRole('link', { name: '开发岗 b' })).toBeVisible()
+  expect(await activity(page)).toMatchObject({ detailIds: ['a', 'b'], writtenIds: ['/job_detail/b.html'] })
+  await page.reload()
+  await search(page, '服务端开发', 1)
+  await expect(page.getByRole('link', { name: '开发岗 a' })).toHaveCount(0)
+  expect((await activity(page)).detailIds).toEqual([])
 })
 
 test('失败岗位仍可处理，已成功的同公司岗位跳过；旧查询缓存可补建编号索引', async ({ page }) => {

@@ -276,6 +276,7 @@ test('四类折叠跟进、绿色提醒、点击跳转消除及刷新重入', as
   await group.locator('summary').click()
   await expect(group.getByRole('table')).toContainText('产品简历.pdf')
   await expect(group.getByRole('table')).toContainText('历史合成企业')
+  await expect(group.locator('tbody tr').first().getByRole('cell').first()).toHaveText('合成企业')
   await page.route('https://www.zhipin.com/**', (route) =>
     route.fulfill({ body: '合成聊天目的页' }),
   )
@@ -669,10 +670,10 @@ test('新邮箱回复在已打开的两处页面自动显示，静默刷新不�
       await expect(sidebarDot).toBeVisible()
       const navigation = page.getByRole('navigation', { name: '工作台分区' })
       await navigation
-        .getByRole('link', { name: '简历优化记录', exact: true })
+        .getByRole('link', { name: '投递简历模板', exact: true })
         .click()
       await expect(
-        page.getByRole('heading', { name: '简历优化记录', exact: true }),
+        page.getByRole('heading', { name: '投递简历模板', exact: true }),
       ).toBeVisible()
       await expect(sidebarDot).toBeVisible()
       await navigation

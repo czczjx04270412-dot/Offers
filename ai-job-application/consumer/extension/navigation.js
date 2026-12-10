@@ -1,3 +1,5 @@
+import { parseBossDocument } from './detail.js';
+
 const BOSS = 'https://www.zhipin.com';
 const JOB_PATH = /^\/job_detail\/[\w-]{1,100}\.html$/;
 export function jobDestination(input) {
@@ -24,16 +26,6 @@ export function destinationState(tab, expectedPath) {
   return 'redirected';
 }
 
-// Executed only in the job tab created for this click. Return status, never page/account data.
-export function inspectJobDestination(expectedPath) {
-  if (location.origin !== 'https://www.zhipin.com' || location.pathname !== expectedPath) return 'loading';
-  const body = document.body?.innerText || '';
-  if (/请完成(?:安全)?验证|安全验证|访问过于频繁|访问环境异常|您的环境存在异常/.test(body)) return 'verification';
-  if (/该职位已关闭|职位已下线|职位不存在|职位已停止招聘|职位已失效/.test(body)) return 'unavailable';
-  const details = document.querySelector('.job-detail-section, .job-sec-text');
-  return details?.textContent?.trim() ? 'ready' : 'loading';
-}
-
 export function createJobNavigation(browser, { settle = async () => {}, now = Date.now, id = () => crypto.randomUUID() } = {}) {
   const tasks = new Map();
   const opening = new Set();
@@ -56,8 +48,10 @@ export function createJobNavigation(browser, { settle = async () => {}, now = Da
     let state = destinationState(tab, task.path);
     if (state === 'loading' && !tab.pendingUrl && tab.status === 'complete' && tab.url?.startsWith(BOSS + task.path)) {
       try {
-        const result = await browser.scripting.executeScript({ target: { tabId: task.tabId }, args: [task.path], func: inspectJobDestination });
-        if (['ready', 'verification', 'unavailable', 'loading'].includes(result[0]?.result)) state = result[0].result;
+        const [probe] = await browser.scripting.executeScript({ target: { tabId: task.tabId }, func: parseBossDocument,
+          args: [{ jobId: task.path.split('/').pop().slice(0, -5), livePath: task.path, navigation: true }] });
+        if (probe?.result?.jobClosed) state = 'unavailable';
+        else if (probe?.result?.state) state = probe.result.state;
       } catch { /* Navigation may still be replacing the document. */ }
     }
     if (state === 'loading' && now() - task.started >= 30000) state = 'timeout';

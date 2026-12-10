@@ -1,0 +1,408 @@
+{
+  "batchId": "official-ai-intern-20261126-supplement",
+  "inputSha256": "8d15063141cf53756eb792bf8f213c93b4fcbafa875b1ff751dc2215092d8c35",
+  "reviewedAt": "2026-11-26T13:58:06.117Z",
+  "sources": [
+    {
+      "sourceId": "official-d9a864fab711aff094b1",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://healthai.zhiye.com",
+      "company": "北京医疗健康大模型有限公司",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-d9a864fab711aff094b1:internship",
+      "allowedHosts": [
+        "healthai.zhiye.com",
+        "www.zhaopin.com"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-00f2424e845ce6723966",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://qcnaaemidt0k.jobs.feishu.cn/index",
+      "company": "观宇芯算",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-00f2424e845ce6723966:internship",
+      "allowedHosts": [
+        "qcnaaemidt0k.jobs.feishu.cn",
+        "www.taibo.cn"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-a362ae1055fee09edc36",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://wisecotech.zhiye.com/intern",
+      "company": "睿智科技（睿智合创）",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-a362ae1055fee09edc36:internship",
+      "allowedHosts": [
+        "m.newseed.cn",
+        "wisecotech.zhiye.com"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-5fad7dbf4cb0193cf4e0",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://www.neuehct.auto/about",
+      "company": "智驾新程（neueHCT）",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-5fad7dbf4cb0193cf4e0:internship",
+      "allowedHosts": [
+        "c4298iusig.jobs.feishu.cn",
+        "vc.pedaily.cn",
+        "www.neuehct.auto"
+      ],
+      "enabled": false
+    }
+  ],
+  "jobs": [
+    {
+      "sourceId": "official-d9a864fab711aff094b1",
+      "sourceJobId": "9b0d18db-86fa-4f14-8da3-315e981c93d8",
+      "company": "北京医疗健康大模型有限公司",
+      "title": "医疗AI产品实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "参与医疗AI产品规划和设计，把行业数据需求转化为功能与产品文档，协调研发、数据、设计和测试；上线后根据使用数据迭代。",
+      "requirements": "计算机、电子信息、统计学或临床医学等专业，硕士及以上优先；熟悉大模型在医疗场景的应用、原型与产品管理工具，能做需求文档、原型和数据分析。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26 打开企业北森官网，动态详情展示实习、北京、2026-09-09发布，具有完整职责、任职条件和“立即投递”入口。\n企业融资阶段：未融资（披露原文：未融资）\n融资依据：智联招聘认证企业卡明确标注该法人为“未融资”。西安电子科技大学就业网的单位资料列其为中国联通全资子公司；此处记录子公司自身公开标签。\n融资来源：https://www.zhaopin.com/jobdetail/CCL1491893140J40860325705.htm\n企业官网：https://healthai.zhiye.com",
+      "sourceUrl": "https://healthai.zhiye.com/intern/detail?jobAdId=9b0d18db-86fa-4f14-8da3-315e981c93d8",
+      "detailUrl": "https://healthai.zhiye.com/intern/detail?jobAdId=9b0d18db-86fa-4f14-8da3-315e981c93d8",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "北京",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastVerifiedAt": "2026-11-26T13:58:06.117Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-supplement",
+        "industry": "医疗AI",
+        "companyType": "未融资",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://healthai.zhiye.com/intern/detail?jobAdId=9b0d18db-86fa-4f14-8da3-315e981c93d8",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26 打开企业北森官网，动态详情展示实习、北京、2026-09-09发布，具有完整职责、任职条件和“立即投递”入口。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://healthai.zhiye.com",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.zhaopin.com/jobdetail/CCL1491893140J40860325705.htm",
+          "locator": "{\"stage\": \"未融资\", \"rawStage\": \"未融资\", \"financeEvidence\": \"智联招聘认证企业卡明确标注该法人为“未融资”。西安电子科技大学就业网的单位资料列其为中国联通全资子公司；此处记录子公司自身公开标签。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-00f2424e845ce6723966",
+      "sourceJobId": "7701191618912979241",
+      "company": "观宇芯算",
+      "title": "大模型应用实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "开发并测试智能体和多模态应用，在遥感与卫星数据场景验证模型表现，参与部署和迭代。",
+      "requirements": "本科或以上在读，具备 Python 基础，了解模型训练或推理工具，遥感和多模态项目经验优先。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 在企业招聘门户的47条在招岗位中核对到该编号、在校要求与北京/上海两地。\n企业融资阶段：天使轮（披露原文：天使轮）\n融资依据：泰伯网企业融资历史标注 2026 年 11 月天使轮，投资界亦记为天使轮。\n融资来源：https://www.taibo.cn/company/122176\n企业官网：https://qcnaaemidt0k.jobs.feishu.cn/index",
+      "sourceUrl": "https://qcnaaemidt0k.jobs.feishu.cn/index/position/7701191618912979241/detail",
+      "detailUrl": "https://qcnaaemidt0k.jobs.feishu.cn/index/position/7701191618912979241/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "北京、上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastVerifiedAt": "2026-11-26T13:58:06.117Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-supplement",
+        "industry": "未披露",
+        "companyType": "天使轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://qcnaaemidt0k.jobs.feishu.cn/index/position/7701191618912979241/detail",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 在企业招聘门户的47条在招岗位中核对到该编号、在校要求与北京/上海两地。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://qcnaaemidt0k.jobs.feishu.cn/index",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.taibo.cn/company/122176",
+          "locator": "{\"stage\": \"天使轮\", \"rawStage\": \"天使轮\", \"financeEvidence\": \"泰伯网企业融资历史标注 2026 年 11 月天使轮，投资界亦记为天使轮。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-a362ae1055fee09edc36",
+      "sourceJobId": "c202fd5e-701b-43d4-9ad1-27942afc0d7c",
+      "company": "睿智科技（睿智合创）",
+      "title": "AI智能体开发工程师(J10433)",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "开发风控问数和辅助建模智能体，接入知识检索与工具，按任务完成率和准确率迭代。",
+      "requirements": "2027届相关专业本科及以上，需会 Python、SQL 和数据处理，了解工具调用和 RAG。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 实际打开企业北森页面，核对了实习性质、工作地、岗位编号和“立即投递”入口。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\n融资来源：https://m.newseed.cn/project/79984\n企业官网：https://wisecotech.zhiye.com/intern",
+      "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=c202fd5e-701b-43d4-9ad1-27942afc0d7c",
+      "detailUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=c202fd5e-701b-43d4-9ad1-27942afc0d7c",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastVerifiedAt": "2026-11-26T13:58:06.117Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-supplement",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=c202fd5e-701b-43d4-9ad1-27942afc0d7c",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 实际打开企业北森页面，核对了实习性质、工作地、岗位编号和“立即投递”入口。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://m.newseed.cn/project/79984",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-5fad7dbf4cb0193cf4e0",
+      "sourceJobId": "7699071848546339099",
+      "company": "智驾新程（neueHCT）",
+      "title": "【FY26】摄像头系统方向・AI 知识库应用实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "访谈摄像头系统工程师，梳理工作痛点，搭建面向团队的AI知识库问答工具。整理检索语料并调优提示词，以准确率、覆盖率和满意度评估并迭代，推动日常使用。",
+      "requirements": "本科及以上在读，计算机、人工智能、电子信息或车辆工程等专业优先；了解大模型问答与检索增强生成，会使用飞书知识库。Python、向量数据库或问答工具实作经验加分。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26，企业飞书招聘站公开职位列表列出本岗。详情接口返回上架状态1、实习类型、工作职责和任职条件。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：投资界在企业融资档案中将2026年1月7日近2亿美元融资列为最新一轮，轮次为A轮。智驾大陆于2026年4月更名智驾新程。\n融资来源：https://vc.pedaily.cn/company/904155.html\n企业官网：https://www.neuehct.auto/about",
+      "sourceUrl": "https://c4298iusig.jobs.feishu.cn/128474/position/7699071848546339099/detail",
+      "detailUrl": "https://c4298iusig.jobs.feishu.cn/128474/position/7699071848546339099/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastVerifiedAt": "2026-11-26T13:58:06.117Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-supplement",
+        "industry": "智能驾驶",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://c4298iusig.jobs.feishu.cn/128474/position/7699071848546339099/detail",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26，企业飞书招聘站公开职位列表列出本岗。详情接口返回上架状态1、实习类型、工作职责和任职条件。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.neuehct.auto/about",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://vc.pedaily.cn/company/904155.html",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"投资界在企业融资档案中将2026年1月7日近2亿美元融资列为最新一轮，轮次为A轮。智驾大陆于2026年4月更名智驾新程。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-5fad7dbf4cb0193cf4e0",
+      "sourceJobId": "7509003634522753321",
+      "company": "智驾新程（neueHCT）",
+      "title": "【FY26】智能驾驶产品实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "调研自动驾驶功能的使用场景、用户需求与同类产品，编写功能及交互需求、验收标准，协同研发测试，结合路测数据与用户体验提出改进。",
+      "requirements": "车辆工程、计算机、自动化或交通等相关专业本科及以上在读，了解L2至L4自动驾驶；会使用原型和办公工具。每周最少4天、实习至少3个月。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26，企业飞书招聘站公开职位列表列出本岗。详情接口返回上架状态1、实习类型、工作职责和任职条件。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：投资界在企业融资档案中将2026年1月7日近2亿美元融资列为最新一轮，轮次为A轮。智驾大陆于2026年4月更名智驾新程。\n融资来源：https://vc.pedaily.cn/company/904155.html\n企业官网：https://www.neuehct.auto/about",
+      "sourceUrl": "https://c4298iusig.jobs.feishu.cn/128474/position/7509003634522753321/detail",
+      "detailUrl": "https://c4298iusig.jobs.feishu.cn/128474/position/7509003634522753321/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastVerifiedAt": "2026-11-26T13:58:06.117Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-supplement",
+        "industry": "智能驾驶",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://c4298iusig.jobs.feishu.cn/128474/position/7509003634522753321/detail",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26，企业飞书招聘站公开职位列表列出本岗。详情接口返回上架状态1、实习类型、工作职责和任职条件。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.neuehct.auto/about",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://vc.pedaily.cn/company/904155.html",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"投资界在企业融资档案中将2026年1月7日近2亿美元融资列为最新一轮，轮次为A轮。智驾大陆于2026年4月更名智驾新程。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-a362ae1055fee09edc36",
+      "sourceJobId": "710f2514-ef01-4116-81de-74d21477bda4",
+      "company": "睿智科技（睿智合创）",
+      "title": "AI应用产品实习生(J10410)",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "设计企业风控产品的智能交互方案，用可运行的原型验证需求，改进工具组件和用户流程。",
+      "requirements": "2027或2028届本科及以上，每周至少3天、连续3个月，需能使用 Python 开发原型。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26 实际打开企业北森页面，核对了实习性质、工作地、岗位编号和“立即投递”入口。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\n融资来源：https://m.newseed.cn/project/79984\n企业官网：https://wisecotech.zhiye.com/intern",
+      "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=710f2514-ef01-4116-81de-74d21477bda4",
+      "detailUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=710f2514-ef01-4116-81de-74d21477bda4",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "北京",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastSeenAt": "2026-11-26T13:58:06.117Z",
+      "lastVerifiedAt": "2026-11-26T13:58:06.117Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-supplement",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=710f2514-ef01-4116-81de-74d21477bda4",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26 实际打开企业北森页面，核对了实习性质、工作地、岗位编号和“立即投递”入口。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://m.newseed.cn/project/79984",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\"}",
+          "observedAt": "2026-11-26T13:58:06.117Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    }
+  ]
+}

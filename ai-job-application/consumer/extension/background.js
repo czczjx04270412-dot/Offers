@@ -27,13 +27,19 @@ const officialAutofill = createOfficialAutofill(chrome);
 const greetings = createGreetingSender(chrome);
 const followup = createFollowup(chrome);
 chrome.alarms.create('knowvia-followup', { periodInMinutes: 2 });
+const officialCapabilities = { official_autofill: true, official_agent_session: true, official_retry: true, official_background_agent: true, official_chat_control: true,
+  official_agent_flow: true, official_agent_navigation: true, official_page_follow: true, official_autofill_systems: ['moka', 'feishu', 'beisen'] };
 const updater = createUpdater(chrome.runtime, () => !greetings.busy() && !followup.busy() && !officialAutofill.busy() && !inFlight.size && !openingJobs.size && !navigation.pending() && ![...busyUntil.values()].some(time => time > Date.now()));
 chrome.tabs.onRemoved.addListener(id => { navigation.forget(id); pausedReaders.delete(id); busyUntil.delete(id); });
 chrome.tabs.onRemoved.addListener(id => { void officialAutofill.forget(id).catch(() => {}); });
 chrome.tabs.onRemoved.addListener(id => { void greetings.forget(id).catch(() => {}); });
-chrome.tabs.onUpdated.addListener((id, change) => {
-  if (change.status === 'loading') void officialAutofill.interruptOwner(id).catch(() => {});
-  if (change.status === 'complete' || change.url) void officialAutofill.tick().catch(() => {});
+chrome.tabs.onActivated.addListener(({ tabId }) => { void officialAutofill.followActivePage(tabId).catch(() => {}); });
+chrome.tabs.onUpdated.addListener((id, change, tab) => {
+  if (change.status === 'loading') void officialAutofill.ownerNavigating(id, change.url || tab?.pendingUrl || tab?.url).catch(() => {});
+  if (change.status === 'complete' || change.url) {
+    if (tab.active) void officialAutofill.followActivePage(id).catch(() => {});
+    void officialAutofill.tick().catch(() => {});
+  }
 });
 chrome.alarms.create('knowvia-official-autofill', { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener(alarm => {
@@ -82,6 +88,8 @@ async function handle(message, sender) {
   if (message.command === 'PING') {
     if (message.payload?.busy) busyUntil.set(sender.tab.id, Date.now() + 45000);
     else busyUntil.delete(sender.tab.id);
+    if (typeof message.payload?.resumeTask === 'string') return { ...officialCapabilities, installed: true,
+      job_navigation: true, canResumeHere: await officialAutofill.canResumeHere(message.payload.resumeTask, sender.tab.id) };
   }
   if (['READ_FOLLOWUP', 'CONNECT_FOLLOWUP', 'DISCONNECT_FOLLOWUP', 'ACK_FOLLOWUP'].includes(message.command)) return followup.handle(message.command, sender, message.payload);
   if (message.command === 'OPEN_SHIXISENG' || message.payload?.platform === 'shixiseng') {
@@ -92,13 +100,13 @@ async function handle(message, sender) {
   if (message.command === 'OPEN_LIEPIN' || message.payload?.platform === 'liepin') {
     const result = await handleLiepin(message, sender);
     return message.command === 'PING' ? { ...result, installed: true, version: chrome.runtime.getManifest().version,
-      updating: await updater.check(), job_navigation: true, official_autofill: true, official_autofill_systems: ['moka', 'feishu', 'beisen'], platforms: ['boss', 'liepin', 'shixiseng'] } : result;
+      updating: await updater.check(), job_navigation: true, ...officialCapabilities, platforms: ['boss', 'liepin', 'shixiseng'] } : result;
   }
   if (message.command === 'PING') {
     return { installed: true, browser_running: (await bossTabs(sender)).length > 0,
       version: chrome.runtime.getManifest().version, updating: await updater.check(), rendered_metadata: false, background_read: true,
       search_ready: true, greetings: true, greeting_concurrency: greetings.concurrency, greeting_batch_capacity: greetings.concurrency,
-      greeting_retry: true, followup: true, application_history: true, job_navigation: true, official_autofill: true, official_autofill_systems: ['moka', 'feishu', 'beisen'], platforms: ['boss', 'liepin', 'shixiseng'] };
+      greeting_retry: true, followup: true, application_history: true, job_navigation: true, ...officialCapabilities, platforms: ['boss', 'liepin', 'shixiseng'] };
   }
   if (message.command === 'READ_BOSS_APPLICATIONS') return readApplications(message, sender);
   if (message.command === 'OPEN_BOSS') {
@@ -116,12 +124,16 @@ async function handle(message, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.channel === 'knowvia-official-observation' && sender.id === chrome.runtime.id && sender.tab && sender.frameId === 0) {
+    officialAutofill.pageChanged(sender, message).then(() => reply(true), () => reply(false));
+    return true;
+  }
   if (!authorizedSender(sender, chrome.runtime.id) || message?.channel !== 'knowvia-jobs-request' || message.version !== 1) return false;
   if (message.payload?.platform !== undefined && !['boss', 'liepin', 'shixiseng'].includes(message.payload.platform)) {
     reply({ ok: false, error: '不支持的招聘平台。' });
     return false;
   }
-  if (['AUTOFILL_START', 'AUTOFILL_STATUS', 'AUTOFILL_CANCEL', 'AUTOFILL_FOCUS'].includes(message.command)) {
+  if (['AUTOFILL_START', 'AUTOFILL_STATUS', 'AUTOFILL_CANCEL', 'AUTOFILL_FOCUS', 'AUTOFILL_APPLIED', 'AUTOFILL_RESPOND'].includes(message.command)) {
     officialAutofill.handle(message.command, sender, message.payload)
       .then(data => reply({ ok: true, data }), error => reply({ ok: false, error: error.message || '官网填写任务失败，请重试。' }));
     return true;

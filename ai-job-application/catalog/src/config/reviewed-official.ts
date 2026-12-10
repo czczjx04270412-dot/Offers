@@ -17,6 +17,12 @@ const approvals = [
     sourceCount: 40, jobCount: 100, kind: 'enterprise', employmentType: 'internship' },
   { id: 'hrss-2026-11-13', file: 'hrss-2026-11-13.json', sha256: 'c41389085576afd70b269d0d691309a197103d68abdf0162ff0c99d71ea32d95',
     sourceCount: 29, jobCount: 500, kind: 'announcement', employmentType: 'full_time' },
+  { id: 'official-ai-intern-20261126', file: 'official-ai-intern-20261126.json', sha256: 'd85340c8da9a2bf56bec4cbd241d04e71e7ef40ae3702c501249d46c10ced2f5',
+    sourceCount: 29, jobCount: 61, kind: 'enterprise', employmentType: 'internship' },
+  { id: 'official-ai-intern-20261126-supplement', file: 'official-ai-intern-20261126-supplement.json', sha256: '83ca2a910e1f7969c6d9fb347c1d7af4e1249c8b55d5b7fad0d39b5d8ffc37b8',
+    sourceCount: 4, jobCount: 6, kind: 'enterprise', employmentType: 'internship' },
+  { id: 'official-ai-intern-20261126-recrawl', file: 'official-ai-intern-20261126-recrawl.json', sha256: 'cbac37bf4db3911575045e1db82a2421d2617f60a33660fabe1d520448524c8f',
+    sourceCount: 12, jobCount: 21, kind: 'enterprise', employmentType: 'internship' },
 ] as const;
 const batches = approvals.map(approval => {
   const raw = readFileSync(new URL(`../../config/reviewed/${approval.file}`, import.meta.url));

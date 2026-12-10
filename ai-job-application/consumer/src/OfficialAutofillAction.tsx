@@ -1,81 +1,53 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { autofillProfiles } from './autofillProfiles'
-import {
-  cancelAutofill,
-  currentAutofillTaskId,
-  getAutofillStatus,
-} from './autofillClient'
-import { bridge } from './bridge'
-import { requestJobAction, type JobActionSelection } from './jobActions'
-import type { AutofillResumeChoice, AutofillTaskStatus } from './autofillTypes'
+import { requestJobAction, type JobActionSelection, type JobActionResponse } from './jobActions'
+import type { AutofillResumeChoice } from './autofillTypes'
+import { resolveApplicationRoute } from './applicationRoutes'
+import { applicationLaunchPath } from './officialApplicationAgent'
 import EmailApplicationPanel from './EmailApplicationPanel'
-import { emailChannel } from './emailApplications'
 import { useEmailApplicationBatch } from './useEmailApplicationBatch'
 import styles from './JobSearch.module.less'
-import autofillStyles from './OfficialAutofillAction.module.less'
 
-function fieldLabel(field: string) {
-  const labels: Record<string, string> = {
-    name: '姓名',
-    phone: '手机号',
-    email: '邮箱',
-    age: '年龄',
-    birthDate: '出生日期',
-    school: '学校',
-    major: '专业',
-    degree: '学历',
-    startDate: '入学时间',
-    endDate: '毕业时间',
-    dates: '就读时间',
-    form: '申请表',
-  }
-  const education = field.match(/^education\.(\d+)(?:\.(.+))?$/)
-  if (education) {
-    const [key, component] = (education[2] || '').split('.')
-    const suffix =
-      component === 'year' ? '年份' : component === 'month' ? '月份' : ''
-    return `教育经历 ${Number(education[1]) + 1}${key ? ` · ${labels[key] || '字段'}${suffix}` : ''}`
-  }
-  return field.startsWith('required.')
-    ? '其他必填项'
-    : labels[field] || '待核验字段'
-}
+type Prepared = Extract<JobActionResponse, { status: 'form_draft' | 'email_ready' | 'manual_ready' }>
 
 export default function OfficialAutofillAction({
   selection,
   disabled,
   selectedCount,
   onCancel,
+  onApplied,
 }: {
   selection: () => JobActionSelection
   disabled: boolean
   selectedCount: number
   onCancel: () => void
+  onApplied: (ownerId: string, jobId: string) => void
 }) {
   const [resumes, setResumes] = useState<AutofillResumeChoice[]>([])
   const [resumeId, setResumeId] = useState('')
+  const [earliestStartDate, setEarliestStartDate] = useState('')
   const [ownerId, setOwnerId] = useState('')
-  const [task, setTask] = useState<AutofillTaskStatus | null>(null)
-  const [taskId, setTaskId] = useState<string | null>(currentAutofillTaskId)
-  const [message, setMessage] = useState('')
+  const navigate = useNavigate()
+  const [prepared, setPrepared] = useState<{ key: string; batch: Prepared } | null>(null)
   const [pending, setPending] = useState(false)
-  const selectedJobs = selectedCount ? selection() : null
-  const hasEmailJobs = Boolean(
-    selectedJobs?.jobs.some((job) => emailChannel(job.jobUrl || '')),
-  )
-  const resumeKey = `${ownerId}:${resumeId}:${resumes.find((item) => item.id === resumeId)?.revision || ''}`
-  const emailBatch = useEmailApplicationBatch(resumeKey, hasEmailJobs)
-  const emailBusy = emailBatch.busy
+  const [message, setMessage] = useState('')
   const submitting = useRef(false)
   const resumeSelect = useRef<HTMLSelectElement>(null)
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const operation = useRef({ key: '', id: '' })
+  const mixedTask = useRef<{ operationId: string; tab: Window } | null>(null)
+  const chosen = selection()
+  const routes = chosen.jobs.map(job => resolveApplicationRoute(job.jobUrl))
+  const hasEmail = routes.some(route => route.method === 'email')
+  const needsDate = routes.some(route => route.method === 'email' && route.requiresEarliestStartDate)
+  const resumeKey = JSON.stringify([ownerId, resumeId, resumes.find(item => item.id === resumeId)?.revision])
+  const key = JSON.stringify([resumeKey, chosen.jobs, earliestStartDate])
+  const currentKey = useRef(key)
+  currentKey.current = key
+  useEffect(() => () => { currentKey.current = '' }, [])
+  const batch = prepared?.key === key ? prepared.batch : null
+  const email = useEmailApplicationBatch(resumeKey, hasEmail, onApplied)
+  const locked = pending || email.busy
   useEffect(() => {
     try {
       const provider = autofillProfiles()
@@ -96,238 +68,102 @@ export default function OfficialAutofillAction({
       setMessage('简历资料尚未就绪，请重新打开页面。')
     }
   }, [])
-  useEffect(() => {
-    if (!taskId) return
-    let disposed = false
-    let timer: ReturnType<typeof setTimeout>
-    async function update() {
-      try {
-        const next = await getAutofillStatus(taskId!)
-        if (disposed) return
-        setTask(next)
-        if (next.state === 'running')
-          timer = setTimeout(() => {
-            void update()
-          }, 1500)
-      } catch (error) {
-        if (!disposed) {
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : '填写进度读取失败，请重新连接浏览器助手。',
-          )
-          setTask(null)
-          setTaskId(null)
-        }
-      }
-    }
-    void update()
-    return () => {
-      disposed = true
-      clearTimeout(timer)
-    }
-  }, [taskId])
-  async function start() {
-    if (submitting.current) return
-    if (!selectedCount) {
-      setMessage('请先勾选要投递的岗位，再选择填写简历。')
-      return
-    }
-    if (!resumeId) {
-      setMessage(
-        resumes.length
-          ? '请选择一份用于填写的简历。'
-          : '请先创建或导入简历，保存后回到这里选择。',
-      )
+
+  async function prepare() {
+    if (submitting.current || email.busy) return
+    setMessage('')
+    if (!selectedCount) { setMessage('请先勾选要投递的岗位。'); return }
+    if (!resumeId && routes.some(route => route.method !== 'manual')) {
+      setMessage(resumes.length ? '请选择一份用于填写的简历。' : '请先在工作台上传投递简历模板。')
       resumeSelect.current?.focus()
       return
     }
+    if (operation.current.key !== key) operation.current = { key, id: crypto.randomUUID() }
+    const previous = mixedTask.current
+    if (previous?.operationId === operation.current.id && !previous.tab.closed) {
+      previous.tab.focus()
+      return
+    }
+    // Open during the catalog click so the current tab can retain its mail
+    // attachment and explicit send button while the official form starts.
+    const mixed = routes.some(route => route.method === 'form') && routes.some(route => route.method !== 'form')
+    let taskTab = mixed ? window.open('about:blank', '_blank') : null
+    if (taskTab) taskTab.opener = null
     submitting.current = true
     setPending(true)
-    setMessage('')
     try {
-      const chosen = selection()
-      if (chosen.jobs.some((job) => emailChannel(job.jobUrl || '')))
-        await emailBatch.validate()
-      const result = await requestJobAction({
-        version: 1,
-        operationId: crypto.randomUUID(),
-        action: 'apply',
-        selection: chosen,
-        resumeVersionId: resumeId,
-      })
-      if (!mounted.current) {
-        if (result.status === 'accepted')
-          await cancelAutofill(result.taskId).catch(() => {})
-        return
-      }
-      if (result.status === 'blocked') setMessage(result.message)
-      else {
-        if (result.status === 'accepted') {
-          setTask(null)
-          setTaskId(result.taskId)
-        } else {
-          setTask(null)
-          setTaskId(null)
-          setMessage(result.message || '')
+      const result = await requestJobAction({ version: 1, action: 'apply', operationId: operation.current.id,
+        selection: chosen, resumeVersionId: resumeId, earliestStartDate })
+      if (currentKey.current !== key) return
+      if (result.status === 'blocked') { setMessage(result.message); return }
+      setMessage(result.message || '')
+      if (result.status === 'form_draft') {
+        if (result.session.ownerId !== ownerId || result.session.resumeId !== resumeId ||
+          result.session.resumeRevision !== resumes.find(item => item.id === resumeId)?.revision)
+          throw new Error('账号或简历版本已变更，请重新选择。')
+        if (!mixed) {
+          navigate(applicationLaunchPath(result.session, window))
+          return
         }
-        await emailBatch.send(result.emails || [])
+        if (taskTab && !taskTab.closed) {
+          taskTab.location.replace(applicationLaunchPath(result.session, taskTab))
+          mixedTask.current = { operationId: result.operationId, tab: taskTab }
+          taskTab = null
+        } else setMessage([result.message, '官网任务标签页未打开。点击「进入官网填写任务」可在当前页启动。'].filter(Boolean).join(' '))
       }
+      setPrepared({ key, batch: result })
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : '暂时无法发起填写，请稍后重试。',
-      )
+      if (currentKey.current === key) setMessage(error instanceof Error ? error.message : '投递准备失败，请重试。')
     } finally {
+      taskTab?.close()
       submitting.current = false
       setPending(false)
     }
   }
-  async function cancel() {
-    if (!taskId) return
-    try {
-      setTask(await cancelAutofill(taskId))
-      setTaskId(null)
-      setMessage('填写已取消。')
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : '取消未确认，请检查浏览器助手。',
-      )
-    }
-  }
-  return (
-    <div className={`${styles.batchAction} ${autofillStyles.panel}`}>
-      <div className={styles.batchControls}>
-        <button
-          type="button"
-          className={styles.batchButton}
-          disabled={
-            disabled || pending || emailBusy || task?.state === 'running'
-          }
-          onClick={() => {
-            void start()
-          }}
-        >
-          一键投递
-        </button>
-        <span className={styles.selectionCount} aria-live="polite">
-          已选 {selectedCount} 个岗位
-        </span>
-        {selectedCount > 0 && (
-          <button
-            type="button"
-            className={styles.cancelSelection}
-            disabled={pending || emailBusy}
-            onClick={onCancel}
-          >
-            清空选择
-          </button>
-        )}
-        <label>
-          填写简历{' '}
-          <select
-            ref={resumeSelect}
-            aria-label="填写简历"
-            value={resumeId}
-            disabled={pending || emailBusy || task?.state === 'running'}
-            onChange={(event) => {
-              setResumeId(event.target.value)
-            }}
-          >
-            <option value="">
-              {resumes.length ? '请选择简历' : '请先保存简历'}
-            </option>
-            {resumes.map((resume) => (
-              <option value={resume.id} key={resume.id}>
-                {resume.title || '未命名简历'}
-              </option>
-            ))}
-          </select>
-        </label>
-        {resumes.length === 0 && (
-          <Link to="/resume" className={styles.cancelSelection}>
-            创建或导入简历
-          </Link>
-        )}
-      </div>
-      <p>
-        勾选企业岗位后点击“一键投递”。邮箱岗位自动生成邮件并批量发送，官网表单支持
-        Moka、飞书招聘和北森，登录后继续填写，最终提交在官网确认。
-      </p>
-      {message && <p role="status">{message}</p>}
-      {(hasEmailJobs || emailBatch.items.length > 0) && (
-        <EmailApplicationPanel
-          key={resumeKey}
-          batch={emailBatch}
-          locked={pending || emailBusy}
-        />
-      )}
-      {task && (
-        <div aria-label="官网填写进度" aria-live="polite">
-          {task.state === 'running' && (
-            <button
-              type="button"
-              className={styles.cancelSelection}
-              onClick={() => {
-                void cancel()
-              }}
-            >
-              停止填写
-            </button>
-          )}
-          <ul>
-            {task.jobs.map((job) => (
-              <li key={job.jobId}>
-                <span>
-                  {job.company} · {job.title} · {job.message}
-                </span>{' '}
-                <button
-                  type="button"
-                  className={styles.cancelSelection}
-                  onClick={() => {
-                    void bridge('AUTOFILL_FOCUS', {
-                      taskId: task.taskId,
-                      jobId: job.jobId,
-                    }).catch(() => setMessage('官网标签页已关闭，请重新发起。'))
-                  }}
-                >
-                  查看官网
-                </button>
-                {job.fields.length > 0 && (
-                  <details>
-                    <summary>
-                      已核验{' '}
-                      {
-                        job.fields.filter((field) =>
-                          ['filled', 'existing'].includes(field.status),
-                        ).length
-                      }{' '}
-                      项，待处理{' '}
-                      {
-                        job.fields.filter(
-                          (field) =>
-                            !['filled', 'existing'].includes(field.status),
-                        ).length
-                      }{' '}
-                      项
-                    </summary>
-                    <ul>
-                      {job.fields.map((field, index) => (
-                        <li key={`${field.field}-${index}`}>
-                          {fieldLabel(field.field)} · {field.message}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+
+  const emails = batch && 'emails' in batch ? batch.emails : []
+  const sent = email.items.filter(item => item.receipt?.state === 'sent').length
+  const failed = email.items.filter(item => item.receipt?.state === 'failed').length
+  const unknown = email.items.filter(item => ['pending', 'unknown'].includes(item.receipt?.state || '')).length
+  return <div className={styles.batchAction}>
+    <div className={styles.batchControls}>
+      <button type="button" className={styles.batchButton} disabled={disabled || locked} onClick={() => void prepare()}>一键投递</button>
+      <span className={styles.selectionCount}>已选 {selectedCount} 个岗位</span>
+      {selectedCount > 0 && <button type="button" className={styles.cancelSelection} disabled={locked} onClick={onCancel}>清空选择</button>}
+      <label>填写简历 <select ref={resumeSelect} aria-label="填写简历" value={resumeId} disabled={locked} onChange={e => setResumeId(e.target.value)}>
+        <option value="">{resumes.length ? '请选择简历模板' : '暂无投递简历模板'}</option>
+        {resumes.map(item => <option key={item.id} value={item.id}>{item.title || '未命名简历'}</option>)}
+      </select></label>
+      <Link to={resumeId ? '/workspace/resumes?template=' + encodeURIComponent(resumeId) : '/workspace/resumes'} target="_blank" rel="noreferrer">
+        {resumeId ? '核对投递模板' : resumes.length ? '管理投递简历模板' : '上传投递简历模板'}
+      </Link>
     </div>
-  )
+    {message && <p role="status">{message}</p>}
+    {hasEmail && <EmailApplicationPanel key={resumeKey} batch={email} locked={locked}
+      earliestStartDate={needsDate ? earliestStartDate : undefined} onEarliestStartDateChange={setEarliestStartDate} />}
+    {(batch || email.message || email.items.length > 0) && <section aria-label="官网填写进度">
+      {batch?.status === 'form_draft' && <Link to={'/agent-learning/chat/' + batch.session.sessionId}
+        onClick={event => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          const opened = mixedTask.current
+          if (opened?.operationId === batch.operationId && !opened.tab.closed) opened.tab.focus()
+          else if (opened?.operationId === batch.operationId) navigate('/agent-learning/chat/' + batch.session.sessionId)
+          else navigate(applicationLaunchPath(batch.session, window))
+        }}>进入官网填写任务（{batch.session.jobs.length} 个岗位）</Link>}
+      {batch?.manualJobs?.map(job => <p key={job.jobId}>{job.company} · {job.title}　{job.reason} {job.href &&
+        <a href={job.href} target="_blank" rel="noreferrer">打开投递入口</a>}</p>)}
+      {emails && emails.length > 0 && <>
+        {emails.map(item => <details key={item.job.jobId}><summary>{item.job.company} · {item.job.title}</summary>
+          <p>{item.channel.recipient} · {item.subject}</p><p>{item.body}</p></details>)}
+        <button type="button" disabled={locked} onClick={() => void email.send(emails)}>确认发送邮件</button>
+      </>}
+      {email.items.length > 0 && <p>邮箱已发送 {sent} 个，失败 {failed} 个，待确认 {unknown} 个。</p>}
+      {email.items.map(item => item.receipt && <p key={item.application.job.jobId}>{item.application.job.company} · {item.receipt.message}</p>)}
+      {email.message && <p role="status">{email.message}</p>}
+      {email.busy && <button type="button" onClick={email.stop}>停止后续发送</button>}
+      {failed > 0 && <button type="button" disabled={locked} onClick={() => void email.send(email.items.map(item => item.application), true)}>重试失败投递</button>}
+      {unknown > 0 && <button type="button" disabled={locked} onClick={() => void email.query()}>查询发送结果</button>}
+    </section>}
+  </div>
 }

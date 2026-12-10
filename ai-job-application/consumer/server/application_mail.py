@@ -43,6 +43,19 @@ def checked_text(value, maximum, multiline=False):
     return value.strip()
 
 
+def verified_employer_email(value):
+    address = checked_text(value, 6000)
+    url = urlsplit(address)
+    if url.scheme != "https" or url.username or url.password or url.port not in (None, 443):
+        raise ValueError("官网邮箱来源无效。")
+    channel = next((item for item in CONFIG["channels"]
+                    if item["origin"] == f"https://{url.hostname}" and item["pathname"] == url.path
+                    and (not item.get("jobUrl") or item["jobUrl"] == address)), None)
+    if not channel:
+        raise ValueError("该岗位的招聘邮箱尚待核对。")
+    return channel
+
+
 def prepare_message(payload, *, recipient=None, provider_override=None):
     operation_id = str(uuid.UUID(payload.get("operationId", "")))
     job = payload.get("job", {})
@@ -52,14 +65,7 @@ def prepare_message(payload, *, recipient=None, provider_override=None):
             raise ValueError("收件邮箱无效。")
         channel = {"id": "workspace-email", "recipient": recipient}
     else:
-        address = checked_text(job.get("jobUrl"), 6000)
-        url = urlsplit(address)
-        if url.scheme != "https" or url.username or url.password or url.port not in (None, 443):
-            raise ValueError("官网邮箱来源无效。")
-        channel = next((item for item in CONFIG["channels"]
-                        if item["origin"] == f"https://{url.hostname}" and item["pathname"] == url.path), None)
-        if not channel:
-            raise ValueError("该岗位的招聘邮箱尚待核对。")
+        channel = verified_employer_email(job.get("jobUrl"))
     uuid.UUID(job.get("jobId", ""))
     checked_text(job.get("title"), 200)
     provider = provider_override or PROVIDERS.get(payload.get("provider"))
