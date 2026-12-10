@@ -4,6 +4,8 @@ import { DeleteOutlined, DownOutlined, EllipsisOutlined, FolderOutlined, PlusOut
 import { useNavigate, useSearchParams } from 'react-router'
 import { addChatProject, deleteChatProject } from '@learning/api/projects'
 import type { IChatProject, IChatSession } from '@learning/types/chat'
+import { newDraftScope, sessionDraftScope } from '@learning/store/modules/chatDrafts'
+import { discardChatDrafts } from '../ChatAttachments/useChatDraft'
 import styles from './index.module.less'
 
 export default function Projects({ projects, sessions, activeSession, onRefresh, onNewChat, renderSession }: {
@@ -30,6 +32,8 @@ export default function Projects({ projects, sessions, activeSession, onRefresh,
     setBusy(true)
     try {
       await deleteChatProject(deleting.id)
+      const projectSessions = sessions.filter(session => session.project_id === deleting.id)
+      discardChatDrafts(newDraftScope(deleting.id), ...projectSessions.map(session => sessionDraftScope(session.uuid)))
       if (searchParams.get('project') === deleting.id || sessions.some(session => session.project_id === deleting.id && session.uuid === activeSession)) navigate('/agent-learning/chat')
       setDeleting(undefined); await onRefresh()
     } catch (error) { message.error(error instanceof Error ? error.message : '项目删除失败，请重试') }

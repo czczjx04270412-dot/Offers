@@ -58,6 +58,18 @@ class MailboxTests(unittest.TestCase):
             self.boxes.send('user-one', payload)
         with self.assertRaises(LookupError):
             self.boxes.receipt('user-two', payload['operationId'])
+    def test_reviewed_official_email_requires_exact_job_url_and_recipient(self):
+        payload = self.payload()
+        url = 'https://acornaware.com/jobs/agentic-product-intern/'
+        with self.assertRaises(ValueError):
+            self.boxes.send('user-one', {**payload, 'officialJobUrl': url})
+        payload['recipient'] = 'hi@acornaware.com'
+        with self.assertRaises(ValueError):
+            self.boxes.send('user-one', {**payload, 'officialJobUrl': url + '?other=1'})
+        self.assertEqual([], SMTP.sent)
+        self.assertEqual('sent', self.boxes.send('user-one', {**payload, 'officialJobUrl': url})['state'])
+        self.assertEqual('hi@acornaware.com', str(SMTP.sent[0]['To']))
+
     def test_header_filter_ack_and_new_reply_rearm(self):
         payload = self.payload()
         self.boxes.send('user-one', payload)
@@ -76,6 +88,25 @@ class MailboxTests(unittest.TestCase):
         self.boxes.accept_headers('user-one', binding, [{**messages[-1], 'id': 'new', 'version': 'new'}], {'uid': 6, 'validity': 'synthetic'})
         self.assertTrue(self.boxes.followup('user-one')['snapshot']['records'][0]['hasNewReply'])
         self.assertEqual([], self.boxes.followup('user-two')['snapshot']['records'])
+    def test_applied_catalog_jobs_are_owner_scoped_and_require_confirmed_receipts(self):
+        legacy = self.payload()
+        self.boxes.send('user-one', legacy)
+        with self.delivery.connect() as db:
+            db.execute('DROP TABLE mailbox_catalog_jobs')
+        boxes = Mailboxes(self.delivery, cipher=self.boxes.cipher)
+        self.assertEqual({'jobIds': []}, boxes.applied_jobs('user-one'))
+        self.assertEqual(1, len(boxes.followup('user-one')['snapshot']['records']))
+
+        confirmed = {**self.payload(), 'jobId': str(uuid.uuid4())}
+        boxes.send('user-one', confirmed)
+        for state in ('failed', 'unknown', 'sending'):
+            pending = {**self.payload(), 'jobId': str(uuid.uuid4())}
+            boxes.send('user-one', pending)
+            with self.delivery.connect() as db:
+                db.execute('UPDATE receipts SET state=? WHERE operation_id=?', (state, pending['operationId']))
+        restored = Mailboxes(self.delivery, cipher=boxes.cipher)
+        self.assertEqual({'jobIds': [confirmed['jobId']]}, restored.applied_jobs('user-one'))
+        self.assertEqual({'jobIds': []}, restored.applied_jobs('user-two'))
     def test_unbind_removes_credentials_and_stops_sync_but_retains_receipt(self):
         self.boxes.send('user-one', self.payload())
         self.boxes.unbind('user-one', self.bound['id'])

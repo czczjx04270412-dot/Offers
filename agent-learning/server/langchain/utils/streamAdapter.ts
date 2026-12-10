@@ -35,17 +35,42 @@ import type { Response } from 'express';
 import type { AgentExecutor } from 'langchain/agents';
 import { parseSearchSources } from '../tools/webSearchTool';
 
+export const turnFailures = {
+  provider: { code: 'provider', retryable: true, message: '模型回复中断，可以重试这条回复。' },
+  empty: { code: 'empty', retryable: true, message: '模型没有返回正文，可以重新生成。' },
+  configuration: { code: 'configuration', retryable: false, message: '模型未接受当前配置，请检查模型、权限和密钥后重试。' },
+  stopped: { code: 'stopped', retryable: false, message: '本次生成已停止，可以继续生成。' },
+} as const;
+
+export type TurnFailure = typeof turnFailures[keyof typeof turnFailures];
+export type TurnStream = { signal: AbortSignal; checkpoint: (content: string, force?: boolean) => void };
+
+export function modelTurnFailure(error: unknown): TurnFailure {
+  // SDK errors can include credentials and request bodies. Only expose a fixed public category.
+  const visited = new Set<object>();
+  while (error && typeof error === 'object' && !visited.has(error)) {
+    visited.add(error);
+    const item = error as { status?: number; statusCode?: number; response?: { status?: number }; cause?: unknown };
+    const status = item.status ?? item.statusCode ?? item.response?.status;
+    if (status && status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status)) return turnFailures.configuration;
+    error = item.cause;
+  }
+  return turnFailures.provider;
+}
+
 /**
  * 流式执行的结果
  */
 export interface StreamResult {
   incomplete?: boolean;
+  failure?: TurnFailure;
   fullContent: string;  // 完整的 AI 回复文本（用于保存到数据库）
   reasoningContent: string;  // 模型原生推理过程（DeepSeek reasoning_content 等）
   sources: Array<{ title: string; url: string }>;  // 搜索来源列表
 }
 
 export interface StreamAgentToSseOptions {
+  turnStream?: TurnStream;
   includeReasoning?: boolean;
   onClientDisconnect?: (result: StreamResult) => void | Promise<void>;
 }
@@ -55,8 +80,10 @@ export interface StreamAgentToSseOptions {
  * 告诉浏览器这是一个 Server-Sent Events 流
  */
 export const setSseHeaders = (res: Response): void => {
+  if (res.headersSent) return;
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.setHeader('Connection', 'keep-alive');
 };
 
@@ -121,8 +148,13 @@ export const streamAgentToSse = async (
   let clientDisconnectHandled = false;
   const streamAbortController = new AbortController();
 
-  res.on('close', () => {
+  const onClose = () => {
     if (res.writableEnded || clientDisconnectHandled) return;
+    if (options.turnStream) {
+      try { options.turnStream.checkpoint(fullContent, true); }
+      catch { console.warn('[chat] disconnect checkpoint could not be saved'); }
+      return;
+    }
 
     clientDisconnected = true;
     clientDisconnectHandled = true;
@@ -135,7 +167,9 @@ export const streamAgentToSse = async (
         console.error('保存客户端断开前的 AI 内容失败:', error);
       });
     }
-  });
+  };
+  res.on('close', onClose);
+  const signal = options.turnStream?.signal ?? streamAbortController.signal;
 
   try {
     /**
@@ -152,12 +186,12 @@ export const streamAgentToSse = async (
      */
     const eventStream = executor.streamEvents(input, {
       version: 'v2',
-      signal: streamAbortController.signal
+      signal
     });
 
     for await (const event of eventStream) {
       // 客户端已断开，停止处理后续事件，节省 token 消耗
-      if (clientDisconnected) break;
+      if (clientDisconnected || signal.aborted) break;
 
       // ==================== 事件 1：模型输出 token ====================
       // 这是最常见的事件，每个 token 触发一次
@@ -183,6 +217,7 @@ export const streamAgentToSse = async (
           : Array.isArray(chunk?.content) ? chunk.content.filter((part: { type: string }) => part.type === 'text').map((part: { text: string }) => part.text).join('') : '';
         if (content) {
           fullContent += content;
+          options.turnStream?.checkpoint(fullContent);
           writeSseEvent(res, { content });
         }
       }
@@ -195,7 +230,9 @@ export const streamAgentToSse = async (
         const toolName = event.name || '';
         const toolInput = event.data?.input;
 
-        if (toolName === 'web_search' && !searchingEventSent) {
+        if (toolName === 'read_application_progress') {
+          writeSseEvent(res, { status: 'reading_application_progress' });
+        } else if (toolName === 'web_search' && !searchingEventSent) {
           // 从 toolInput 中提取搜索关键词
           // toolInput 可能是: string | { query: string } | { input: string } | 其他
           let query = '';
@@ -256,10 +293,10 @@ export const streamAgentToSse = async (
       }
 
       // 发送结束标记
-      endSse(res);
+      if (!options.turnStream) endSse(res);
     }
 
-    return { fullContent, reasoningContent, sources: allSources, ...(clientDisconnected ? { incomplete: true } : {}) };
+    return { fullContent, reasoningContent, sources: allSources, ...(clientDisconnected || signal.aborted ? { incomplete: true } : {}) };
   } catch (error) {
     // 客户端主动断开（用户暂停/关闭页面）导致的 AbortError，属于正常行为
     if (clientDisconnected) {
@@ -267,9 +304,10 @@ export const streamAgentToSse = async (
       return { fullContent, reasoningContent, sources: allSources, incomplete: true };
     }
 
+    if (options.turnStream) return { fullContent, reasoningContent, sources: allSources, incomplete: true, failure: modelTurnFailure(error) };
     // Provider error objects may include request headers and API credentials.
     console.error('学习模型流式输出失败:', error instanceof Error ? error.name : 'UnknownError');
     writeSseError(res, '生成回答时发生错误，请检查模型配置后重试');
     return { fullContent, reasoningContent, sources: allSources, incomplete: true };
-  }
+  } finally { res.off('close', onClose); }
 };

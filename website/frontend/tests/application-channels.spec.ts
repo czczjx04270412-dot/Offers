@@ -1,5 +1,6 @@
+import { useOfficialAgentService } from './helpers/officialAgentService'
 import { expect, test, type Page } from '@playwright/test'
-import { DEFAULT_RESUME_DATA } from '../../../ai-resume-optimization/src/types/resume'
+import { addReviewedTemplate, reviewTemplate } from './helpers/applicationTemplates'
 import {
   officialDestination,
   matchesOfficialDestination,
@@ -8,7 +9,7 @@ import { bridge } from '../../../ai-job-application/consumer/src/bridge'
 
 const eagleId = '566b2d77-35be-4e21-a721-ebca59bce8eb'
 const eagleUrl = `https://app.mokahr.com/campus-recruitment/hypergryph/26326?locale=zh-CN#/job/${eagleId}`
-const resumeId = 'synthetic-email-resume'
+const filename = '邮件投递合成简历.docx'
 const jobs = [
   {
     id: 'c40dc81a-a9e0-4066-ac6c-29d489587294',
@@ -76,25 +77,10 @@ async function open(
   selectedJobs = jobs.slice(0, 2),
   bridgeWorks = true,
 ) {
-  const resume = {
-    ...structuredClone(DEFAULT_RESUME_DATA),
-    id: resumeId,
-    title: '邮件投递合成简历',
-    createdAt: '2026-11-11',
-    updatedAt: '2026-11-11',
-    basic: {
-      ...structuredClone(DEFAULT_RESUME_DATA.basic),
-      name: '合成人员',
-      phone: '13800138000',
-      email: 'synthetic@example.test',
-    },
-  }
-  await page.addInitScript(
-    ({ resume, bridgeWorks }) => {
-      localStorage.setItem(
-        'zhitu_resumes_local-resume-preview',
-        JSON.stringify([resume]),
-      )
+  await page.goto('/workspace/resumes')
+  await addReviewedTemplate(page, filename, { name: '合成人员' })
+  await page.context().addInitScript(
+    bridgeWorks => {
       const win = window as any
       win.mailBridgeCommands = []
       window.addEventListener('message', (event) => {
@@ -106,10 +92,11 @@ async function open(
         })
         const data =
           request.command === 'PING'
-            ? { official_autofill: bridgeWorks }
+            ? { official_autofill: bridgeWorks, official_agent_session: bridgeWorks, official_agent_navigation: bridgeWorks,
+                official_background_agent: bridgeWorks, official_autofill_systems: ['moka'] }
             : {
                 taskId: request.payload.operationId || request.payload.taskId,
-                state: 'finished',
+                state: 'finished', version: 1,
                 jobs: [
                   {
                     jobId: 'a55d2dcc-7b90-46fe-aa70-e1431dcd20d9',
@@ -133,7 +120,7 @@ async function open(
         )
       })
     },
-    { resume, bridgeWorks },
+    bridgeWorks,
   )
   const summaries = selectedJobs.map((job) => ({
     id: job.id,
@@ -157,15 +144,24 @@ async function open(
   }))
   await page.route('**/api/catalog/v1/jobs**', (route) => {
     const url = new URL(route.request().url())
-    if (url.pathname.endsWith('/jobs'))
+    if (url.pathname.endsWith('/jobs') || url.pathname.endsWith('/jobs/search')) {
+      const page = Number(url.searchParams.get('page'))
+      const pageSize = Number(url.searchParams.get('pageSize'))
+      const order = route.request().method() === 'POST' ? route.request().postDataJSON() : undefined
+      const applied = new Set<string>(order?.appliedJobIds)
+      const remaining = summaries.filter(job => !applied.has(job.id))
+      const appliedRows = summaries.filter(job => applied.has(job.id))
+      const ordered = [...remaining, ...appliedRows]
       return route.fulfill({
         json: {
-          items: summaries,
+          items: ordered.slice((page - 1) * pageSize, page * pageSize),
           total: summaries.length,
-          page: 1,
-          pageSize: 20,
+          page,
+          pageSize,
+          ...(order ? { unappliedTotal: remaining.length } : {}),
         },
       })
+    }
     const index = selectedJobs.findIndex((job) => url.pathname.endsWith(job.id))
     return route.fulfill({
       json: {
@@ -226,9 +222,43 @@ async function configure(page: Page, filename = '当前合成简历.pdf') {
   return panel
 }
 
+const progress = (page: Page) => page.getByLabel('官网填写进度')
 async function apply(page: Page) {
   await page.getByRole('button', { name: '一键投递', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '官网一键投递' })).toHaveCount(0)
+  await page.getByRole('button', { name: '确认发送邮件', exact: true }).click()
 }
+
+test('知满 AI 产品实习生按官网主题投递，缺到岗时间时不发邮件', async ({ page }) => {
+  const job = {
+    id: 'da789c38-12cf-4895-9d84-61f9c993420f',
+    title: 'AI 产品实习生',
+    company: '知满科技',
+    url: 'https://zhiman.cn/zh/careers/#:~:text=AI%20%E4%BA%A7%E5%93%81%E5%AE%9E%E4%B9%A0%E7%94%9F',
+  }
+  const sends: unknown[] = []
+  await page.route('**/api/applications/v1/mailbox/send', (route) => {
+    const request = route.request().postDataJSON()
+    sends.push(request)
+    return route.fulfill({
+      json: { operationId: request.operationId, state: 'sent', message: '合成邮件回执。' },
+    })
+  })
+  await open(page, [job])
+  const panel = await configure(page)
+  await page.getByRole('button', { name: '一键投递', exact: true }).click()
+  await expect(page.getByText('请为「知满科技 · AI 产品实习生」填写最早到岗时间。')).toBeVisible()
+  expect(sends).toHaveLength(0)
+  await panel.getByLabel('最早到岗时间').fill('2026-12-07')
+  await apply(page)
+  await expect(progress(page)).toContainText('已发送 1 个')
+  expect(sends).toEqual([expect.objectContaining({
+    recipient: 'careers@zhiman.cn',
+    officialJobUrl: job.url,
+    subject: '【AI 产品实习生】— 上海 — 合成人员 — 2026-12-07',
+    attachment: expect.objectContaining({ filename: '当前合成简历.pdf' }),
+  })])
+})
 
 test('选择官网岗位后一次投递整批邮箱，自动生成各企业邮件并阻止重复发送', async ({
   page,
@@ -248,8 +278,8 @@ test('选择官网岗位后一次投递整批邮箱，自动生成各企业邮�
   const panel = await open(page)
   await configure(page)
   await apply(page)
-  await expect(panel).toContainText('已发送 2 个')
-  expect(await page.evaluate(() => (window as any).mailBridgeCommands)).toEqual(
+  await expect(progress(page)).toContainText('已发送 2 个')
+  expect(await page.evaluate(() => (window as any).mailBridgeCommands.filter((item: { command: string }) => item.command !== 'AUTOFILL_APPLIED'))).toEqual(
     [],
   )
   expect(sends).toHaveLength(2)
@@ -285,10 +315,10 @@ test('选择官网岗位后一次投递整批邮箱，自动生成各企业邮�
   const choices = page.getByRole('table').getByRole('checkbox')
   await choices.nth(2).uncheck()
   await apply(page)
-  await expect(panel).toContainText('已发送 1 个')
+  await expect(progress(page)).toContainText('已发送 1 个')
   await choices.nth(2).check()
   await apply(page)
-  await expect(panel).toContainText('已发送 2 个')
+  await expect(progress(page)).toContainText('已发送 2 个')
   expect(sends).toHaveLength(2)
   await page.screenshot({
     path: testInfo.outputPath('batch-email-desktop.png'),
@@ -300,6 +330,49 @@ test('选择官网岗位后一次投递整批邮箱，自动生成各企业邮�
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+})
+
+test('已确认的官网邮箱岗位跨页置底并在刷新后保留，待确认岗位保持原状', async ({ page }, testInfo) => {
+  const confirmed = new Set<string>()
+  await page.route('**/api/applications/v1/mailbox/applied-jobs', route =>
+    route.fulfill({ json: { jobIds: [...confirmed] } }),
+  )
+  await page.route('**/api/applications/v1/mailbox/send', route => {
+    const { jobId, operationId } = route.request().postDataJSON()
+    const state = jobId === jobs[0].id ? 'sent' : 'unknown'
+    if (state === 'sent') confirmed.add(jobId)
+    return route.fulfill({ json: { operationId, state, message: '合成邮件回执。' } })
+  })
+  const filler = Array.from({ length: 20 }, (_, index) => ({
+    ...jobs[2],
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    title: `普通合成岗位 ${index + 1}`,
+  }))
+  const panel = await open(page, [...jobs.slice(0, 2), ...filler])
+  const table = page.getByRole('table')
+  await table.getByRole('checkbox', { name: '全选本页岗位' }).uncheck()
+  for (const job of jobs.slice(0, 2))
+    await table.getByRole('row').filter({ hasText: job.title }).getByRole('checkbox').check()
+  await configure(page)
+  await apply(page)
+  await expect(progress(page)).toContainText('已发送 1 个，失败 0 个，待确认 1 个')
+  await expect(table.getByRole('row').filter({ hasText: jobs[0].title })).toHaveCount(0)
+  await expect(table.getByRole('row').filter({ hasText: jobs[1].title }).getByRole('link', { name: '已投递' })).toHaveCount(0)
+  await expect(table.getByRole('row').filter({ hasText: jobs[1].title })).toBeVisible()
+  const goToEnd = async () => {
+      await page.getByRole('button', { name: '下一页', exact: true }).click()
+    const row = table.locator('tbody tr').last()
+    await expect(row).toContainText(jobs[0].title)
+    const link = row.getByRole('link', { name: '已投递', exact: true })
+    await expect(row).toHaveCSS('background-color', 'rgb(245, 247, 250)')
+    await expect(link).toHaveCSS('color', 'rgb(22, 113, 67)')
+    await expect(link).toHaveAttribute('href', jobs[0].url)
+  }
+  await goToEnd()
+  await page.reload()
+  await expect(table.getByRole('row').filter({ hasText: jobs[1].title })).toBeVisible()
+  await goToEnd()
+  await page.screenshot({ path: testInfo.outputPath('email-applied-last-page.png'), fullPage: true })
 })
 
 test('整批发送前统一校验附件，缺失或格式错误不会启动投递', async ({ page }) => {
@@ -325,7 +398,7 @@ test('整批发送前统一校验附件，缺失或格式错误不会启动投�
     }),
   )
   await apply(page)
-  await expect(panel).toContainText('applications:api')
+  await expect(progress(page)).toContainText('applications:api')
   await apply(page)
   await expect(
     page.getByRole('button', { name: '一键投递', exact: true }),
@@ -361,14 +434,17 @@ test('单封发送中断仍处理其他岗位，查询原操作后阻止重复�
   const panel = await open(page)
   await configure(page)
   await apply(page)
-  await expect(panel).toContainText('已发送 1 个，失败 0 个，待确认 1 个')
+  await expect(progress(page)).toContainText('已发送 1 个，失败 0 个，待确认 1 个')
+  const pendingRow = page.getByRole('table').getByRole('row').filter({ hasText: jobs[0].title })
+  await expect(pendingRow.getByRole('link', { name: '已投递' })).toHaveCount(0)
   await apply(page)
   await expect(
     page.getByRole('button', { name: '一键投递', exact: true }),
   ).toBeEnabled()
   expect(sends).toBe(2)
-  await panel.getByRole('button', { name: '查询发送结果' }).click()
-  await expect(panel).toContainText('已发送 2 个')
+  await progress(page).getByRole('button', { name: '查询发送结果' }).click()
+  await expect(progress(page)).toContainText('已发送 2 个')
+  await expect(pendingRow.getByRole('link', { name: '已投递' })).toBeVisible()
   expect(sends).toBe(2)
 })
 
@@ -399,9 +475,9 @@ test('批次主入口发送时锁定，重试只处理明确失败的岗位', as
     page.getByRole('button', { name: '一键投递', exact: true }),
   ).toBeDisabled()
   release()
-  await expect(panel).toContainText('已发送 1 个，失败 1 个')
-  await panel.getByRole('button', { name: '重试失败投递' }).click()
-  await expect(panel).toContainText('已发送 2 个')
+  await expect(progress(page)).toContainText('已发送 1 个，失败 1 个')
+  await progress(page).getByRole('button', { name: '重试失败投递' }).click()
+  await expect(progress(page)).toContainText('已发送 2 个')
   expect(requests).toHaveLength(3)
   expect(requests[2].recipient).toBe(requests[1].recipient)
   expect(new Set(requests.map((item) => item.operationId)).size).toBe(3)
@@ -427,23 +503,16 @@ test('批次发送中简历变更时停止剩余邮件，清除旧附件及旧�
   await configure(page)
   await apply(page)
   await expect.poll(() => sends).toBe(1)
-  await page.evaluate(async () => {
-    const store = (await import('/src/shared/store/index.ts')).default
-    store.dispatch({
-      type: 'resume/setActiveResume',
-      payload: 'synthetic-email-resume',
-    })
-    store.dispatch({
-      type: 'resume/updateBasicInfo',
-      payload: { name: '变更后的合成姓名' },
-    })
-  })
+  const review = await page.context().newPage()
+  await review.goto('/workspace/resumes')
+  await reviewTemplate(review, filename, { name: '变更后的合成姓名' })
+  await review.close()
   release()
   await expect(
     page.getByRole('button', { name: '一键投递', exact: true }),
   ).toBeEnabled()
-  await expect(panel.getByRole('article')).toHaveCount(0)
-  await expect(panel).toContainText('简历或账号已变更')
+  await expect(progress(page).getByText('查看自动生成的邮件')).toHaveCount(0)
+  await expect(progress(page)).toContainText('简历或账号已变更')
   await expect(panel.getByLabel('本批简历附件')).toHaveValue('')
   expect(sends).toBe(1)
 })
@@ -461,12 +530,18 @@ for (const bridgeWorks of [true, false]) {
         },
       }),
     )
-    const panel = await open(page, [jobs[0], jobs[2]], bridgeWorks)
+    await useOfficialAgentService(page.context())
+    await open(page, [jobs[0], jobs[2]], bridgeWorks)
     await configure(page)
+    const opening = page.waitForEvent('popup')
     await apply(page)
-    await expect(panel).toContainText('已发送 1 个')
-    const commands = await page.evaluate(
-      () => (window as any).mailBridgeCommands,
+    const task = await opening
+    await expect(progress(page)).toContainText('已发送 1 个')
+    expect(await page.evaluate(() => (window as any).mailBridgeCommands.filter((item: any) => item.command === 'AUTOFILL_START'))).toHaveLength(0)
+    if (bridgeWorks) await expect(progress(task)).toContainText('官网合成任务完成。')
+    else await expect(task.getByRole('alert')).toContainText('重新加载')
+    const commands = await task.evaluate(
+      () => (window as any).mailBridgeCommands.filter((item: { command: string }) => item.command !== 'AUTOFILL_APPLIED'),
     )
     if (bridgeWorks) {
       expect(
@@ -476,9 +551,38 @@ for (const bridgeWorks of [true, false]) {
         commands.find((item: any) => item.command === 'AUTOFILL_START').jobs[0]
           .jobUrl,
       ).toBe(eagleUrl)
-    } else await expect(page.getByText(/官网填写启动失败/)).toBeVisible()
+    } else expect(commands.filter((item: any) => item.command === 'AUTOFILL_START')).toHaveLength(0)
   })
 }
+
+test('官网 Agent 服务暂不可用时仍能核对并确认邮箱岗位', async ({ page }) => {
+  let sends = 0
+  await open(page, [jobs[0], jobs[2]])
+  await page.route('**/api/agent/official-applications', route => route.fulfill({ status: 503, json: { message: '官网任务服务暂不可用。' } }))
+  await page.route('**/api/applications/v1/mailbox/send', route => {
+    sends++
+    return route.fulfill({ json: { operationId: route.request().postDataJSON().operationId, state: 'sent', message: '已发送' } })
+  })
+  await configure(page)
+  await page.getByRole('button', { name: '一键投递', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('官网任务服务暂不可用')
+  expect(sends).toBe(0)
+  await page.getByRole('button', { name: '确认发送邮件' }).click()
+  await expect(progress(page)).toContainText('已发送 1 个')
+  expect(sends).toBe(1)
+})
+
+test('混选时浏览器拦截新标签，保留邮箱草稿并可在当前页启动官网任务', async ({ page }) => {
+  await useOfficialAgentService(page.context())
+  await open(page, [jobs[0], jobs[2]])
+  await page.evaluate(() => { window.open = () => null })
+  await page.getByRole('button', { name: '一键投递', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('官网任务标签页未打开')
+  await expect(page.getByRole('button', { name: '确认发送邮件', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: /进入官网填写任务/ }).click()
+  await expect(progress(page)).toContainText('官网合成任务完成。')
+  expect(await page.evaluate(() => (window as any).mailBridgeCommands.filter((item: any) => item.command === 'AUTOFILL_START'))).toHaveLength(1)
+})
 
 test('本地邮件API代理可连接，同源无效邮件被参数校验拒绝', async ({ page }) => {
   await page.goto('/applications')
@@ -505,7 +609,7 @@ test('同批次岗位重复准备保持发送ID，重复岗位及超出原有批
 }) => {
   await open(page)
   const result = await page.evaluate(
-    async (selectedJobs) => {
+    async ({selectedJobs, resumeId}) => {
       const { requestJobAction } = await import(
         '/@fs/D:/knownai/ai-job-application/consumer/src/jobActions.ts'
       )
@@ -513,7 +617,7 @@ test('同批次岗位重复准备保持发送ID，重复岗位及超出原有批
         version: 1 as const,
         operationId: '11111111-1111-4111-8111-111111111111',
         action: 'apply' as const,
-        resumeVersionId: 'synthetic-email-resume',
+        resumeVersionId: resumeId,
         selection: {
           type: 'selected_jobs' as const,
           jobs: selectedJobs.map((job) => ({
@@ -573,7 +677,7 @@ test('同批次岗位重复准备保持发送ID，重复岗位及超出原有批
         greeting: greeting.status === 'blocked' ? greeting.code : '',
       }
     },
-    jobs.slice(0, 2),
+    { selectedJobs: jobs.slice(0, 2), resumeId: await page.getByLabel('填写简历').inputValue() },
   )
   expect(result.first).toHaveLength(2)
   expect(result.first).toEqual(result.second)

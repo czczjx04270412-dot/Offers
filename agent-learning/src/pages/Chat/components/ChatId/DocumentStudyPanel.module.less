@@ -1,0 +1,92 @@
+.panel {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  width: var(--message-width);
+  margin: 0 0 12px var(--message-left);
+  gap: 10px;
+  color: var(--text-color);
+  font-size: 14px;
+
+  &:empty { display: none; }
+  p { margin: 6px 0; }
+  button {
+    font: inherit;
+    background: var(--bg-color);
+    color: var(--accent-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 6px 12px;
+    cursor: pointer;
+    &:disabled { opacity: 0.55; cursor: default; }
+    &:hover:enabled, &[aria-pressed='true'] { background: var(--active-bg); }
+    &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+  }
+  .start {
+    align-self: flex-end;
+    margin-top: -10px;
+    padding: 3px 8px;
+    border-color: transparent;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+}
+.card {
+  box-sizing: border-box;
+  width: min(37rem, 100%);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 16px 18px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  background: var(--bg-color);
+
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    margin-bottom: 9px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  header span { flex: none; color: var(--accent-color); font-weight: 600; }
+  header strong { font-weight: 400; }
+  .goal { color: var(--text-secondary); font-size: 13px; }
+  label { display: block; font-size: 15px; font-weight: 600; }
+  input {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 10px 0;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px 11px;
+    color: var(--text-color);
+    background: var(--bg-color);
+    font: inherit;
+    font-weight: 400;
+    &:focus { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+  }
+  blockquote { margin: 10px 0; padding: 3px 0 3px 12px; border-left: 2px solid var(--accent-color); color: var(--text-secondary); }
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+
+  button { font-size: 13px; }
+  .submit {
+    margin-left: auto;
+    background: var(--accent-color);
+    color: var(--bg-color);
+    border-color: var(--accent-color);
+    font-weight: 600;
+    &:hover:enabled { background: var(--accent-color); filter: brightness(0.9); }
+  }
+}
+@media (max-width: 480px) {
+  .card { padding: 13px 14px; }
+}

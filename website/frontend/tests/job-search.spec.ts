@@ -123,6 +123,61 @@ test('严格学历要求、行业、招聘类型；不再对标题精确二次�
   expect(matchesJob(job, { ...query, salary_min: '8000', salary_unit: '月' })).toBe(false)
 })
 
+test('BOSS Agent 开发按职责分流，旧缓存恢复时重算匹配且不重爬', async ({ page }) => {
+  const base = { jobType: 4, brandName: '合成企业', securityId: 'fixture', graduateYear: 2027, applicationDeadline: '2027-06-30' }
+  const jobs = [
+    { ...base, encryptJobId: 'engineering', jobName: 'Agent 开发工程师', postDescription: '负责 Agent 模块开发' },
+    { ...base, encryptJobId: 'operations', jobName: 'AI Agent 产品运营实习生' },
+    { ...base, encryptJobId: 'generic', jobName: 'Python 后端开发实习生' },
+    { ...base, encryptJobId: 'tools', jobName: '软件实习生' },
+  ]
+  await page.addInitScript(jobs => {
+    Math.random = () => 0
+    const calls: string[] = []
+    Object.assign(window, { agentSearchCalls: calls })
+    window.addEventListener('message', event => {
+      const r = event.data
+      if (r?.channel !== 'knowvia-jobs-request') return
+      let data: unknown = {}
+      if (r.command === 'PING') data = { installed: true, background_read: true, search_ready: true }
+      if (r.command === 'FETCH_PAGE') { calls.push('list:' + r.payload.keyword); data = { jobs, hasMore: false } }
+      if (r.command === 'FETCH_DETAIL') {
+        calls.push('detail:' + r.payload.jobId)
+        data = { postDescription: r.payload.jobId === 'generic' ? '岗位职责：开发并维护智能体的工具调用接口。' : '岗位职责：开发普通后台。任职要求：会使用 AI Agent 工具。' }
+      }
+      window.postMessage({ channel: 'knowvia-jobs-response', version: 1, id: r.id, ok: true, data }, location.origin)
+    })
+  }, jobs)
+  await page.goto('/applications?source=boss')
+  await page.getByLabel('岗位或公司关键词').fill('Agent开发')
+  await page.getByRole('button', { name: '搜索岗位', exact: true }).click()
+  const table = page.getByRole('table')
+  await expect(table).toContainText('Python 后端开发实习生')
+  await expectReaderLog(page, { event: 'read_finished' })
+  await expect(table.locator('tbody tr')).toHaveCount(2)
+  expect(await page.evaluate(() => (window as any).agentSearchCalls.slice().sort())).toEqual(['detail:generic', 'detail:tools', 'list:Agent开发'])
+
+  // The old reader persisted every platform result as a match, before JD enrichment.
+  await page.evaluate(oldJobs => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('knowvia-job-search', 1)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('searches', 'readwrite'), store = tx.objectStore('searches')
+      const get = store.get('latest')
+      get.onsuccess = () => store.put({ ...get.result, jobs: oldJobs, pending: [], excluded: [], run: { ...get.result.run, found: oldJobs.length } }, 'latest')
+      tx.oncomplete = () => { db.close(); resolve() }
+      tx.onabort = () => reject(tx.error)
+    }
+  }), jobs.map(raw => normalizeJob(raw)!))
+  await page.reload()
+  await expect(table).toContainText('Agent 开发工程师')
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await page.getByRole('button', { name: '查看未匹配岗位' }).click()
+  await expect(table.getByRole('row').filter({ hasText: 'Python 后端开发实习生' })).toContainText('岗位职责待核实')
+  await expect(table.getByRole('row').filter({ hasText: 'AI Agent 产品运营实习生' })).toContainText('岗位职责不符合')
+  expect(await page.evaluate(() => (window as any).agentSearchCalls)).toEqual([])
+})
+
 test('月薪筛选按可比金额保留日薪实习岗位，区间重叠且不改薪资原文', () => {
   const query = { ...initialFilters, job_type: '实习', salary_min: '4000', salary_max: '8000', salary_unit: '月' }
   for (const salary of ['200-300元/天', '300-500元/日', '25-35元/小时', '6-8万/年', '4-8K·13薪', '4000元/月']) {
@@ -145,7 +200,7 @@ test('月薪筛选输入4000至8000后展示日薪实习岗位，筛选控件直
   await expect(page.getByText('当前浏览器已连接')).toBeVisible()
   await expect(page.getByRole('button', { name: '更多筛选', exact: true })).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: '经验要求', exact: true })).toBeVisible()
-  await page.getByLabel('岗位或公司关键词').fill('agent开发实习')
+  await page.getByLabel('岗位或公司关键词').fill('AI产品经理实习')
   await page.getByRole('combobox', { name: '学历要求', exact: true }).selectOption('本科')
   await page.getByLabel('最低薪资').fill('4000')
   await page.getByLabel('最高薪资').fill('8000')
@@ -409,7 +464,7 @@ test('搜索自动补全详情，无需额外点击，未提供字段明确标�
 test('旧助手误报未连接时，搜索自动重连而不要求用户更新或再次点连接', async ({ page }) => {
   await mockExtension(page, 'legacy')
   await page.goto('/applications?source=boss')
-  await page.getByLabel('岗位或公司关键词').fill('agent开发实习')
+  await page.getByLabel('岗位或公司关键词').fill('AI产品经理实习')
   await page.getByRole('combobox', { name: '学历要求', exact: true }).selectOption('本科')
   await page.getByLabel('读取页数', { exact: true }).selectOption('1')
   await page.getByRole('button', { name: '搜索岗位', exact: true }).click()

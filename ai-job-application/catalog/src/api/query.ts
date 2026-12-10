@@ -1,4 +1,4 @@
-import type { CatalogSearchQuery } from '../../contracts/index.ts';
+import { isCatalogJobId, type CatalogSearchOrder, type CatalogSearchQuery } from '../../contracts/index.ts';
 
 export class InvalidCatalogRequest extends Error {
   constructor() { super('INVALID_REQUEST'); this.name = 'InvalidCatalogRequest'; }
@@ -52,4 +52,16 @@ export function parseSearchQuery(url: string): CatalogSearchQuery {
 }
 export function assertNoQuery(url: string): void {
   if (parameters(url).size) throw new InvalidCatalogRequest();
+}
+
+export function parseSearchOrder(body: unknown): CatalogSearchOrder {
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+    || Object.keys(body).some(key => key !== 'appliedJobIds' && key !== 'unappliedBrowserCount')) throw new InvalidCatalogRequest();
+  const { appliedJobIds, unappliedBrowserCount } = body as Partial<CatalogSearchOrder>;
+  if (!Array.isArray(appliedJobIds) || !appliedJobIds.length || appliedJobIds.length > 10_000
+    || !appliedJobIds.every(id => typeof id === 'string' && isCatalogJobId(id))
+    || typeof unappliedBrowserCount !== 'number' || !Number.isSafeInteger(unappliedBrowserCount)
+    || unappliedBrowserCount < 0)
+    throw new InvalidCatalogRequest();
+  return { appliedJobIds: [...new Set(appliedJobIds)], unappliedBrowserCount };
 }

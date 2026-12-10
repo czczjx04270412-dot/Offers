@@ -16,5 +16,4 @@ export interface GreetingSettings {
   version: 3
   templates: GreetingTemplate[]
   activeTemplateId: string
-  autoSend: boolean
 }

@@ -1,25 +1,23 @@
 import { Link } from 'react-router'
 import type { EmailApplicationBatch } from './useEmailApplicationBatch'
-import styles from './OfficialAutofillAction.module.less'
+import styles from './EmailApplicationPanel.module.less'
 
 export default function EmailApplicationPanel({
   batch,
   locked,
+  earliestStartDate,
+  onEarliestStartDateChange,
 }: {
   batch: EmailApplicationBatch
   locked: boolean
+  earliestStartDate?: string
+  onEarliestStartDateChange: (value: string) => void
 }) {
-  const { bindings, bindingId, setBindingId, setAttachment, items, message } =
-    batch
-  const failed = items.filter((item) => item.receipt?.state === 'failed')
-  const unresolved = items.some(
-    (item) =>
-      item.receipt && ['pending', 'unknown'].includes(item.receipt.state),
-  )
+  const { bindings, bindingId, setBindingId, setAttachment } = batch
   return (
     <section className={styles.emailPanel} aria-label="邮箱投递">
       <h3>邮箱投递设置</h3>
-      <p>本批岗位共用所选邮箱和简历附件，点击“一键投递”后自动发送。</p>
+      <p>本批岗位共用所选邮箱和简历附件，核对收件人和邮件内容后点击「确认发送邮件」。</p>
       <div className={styles.emailAccount}>
         <label>
           发件邮箱{' '}
@@ -52,6 +50,19 @@ export default function EmailApplicationPanel({
             onChange={(event) => setAttachment(event.target.files?.[0] || null)}
           />
         </label>
+        {earliestStartDate !== undefined && (
+          <label>
+            最早到岗时间{' '}
+            <input
+              aria-label="最早到岗时间"
+              type="date"
+              value={earliestStartDate}
+              disabled={locked}
+              required
+              onChange={(event) => onEarliestStartDateChange(event.target.value)}
+            />
+          </label>
+        )}
         <div className={styles.emailActions}>
           <Link to="/workspace/email" target="_blank" rel="noreferrer">
             管理邮箱绑定
@@ -67,70 +78,6 @@ export default function EmailApplicationPanel({
           </button>
         </div>
       </div>
-      {message && <p role="status">{message}</p>}
-      {items.length > 0 && (
-        <>
-          <p role="status">
-            共 {items.length} 个邮箱岗位，已发送{' '}
-            {items.filter((item) => item.receipt?.state === 'sent').length}{' '}
-            个，失败 {failed.length} 个，待确认{' '}
-            {
-              items.filter(
-                (item) =>
-                  item.receipt &&
-                  ['pending', 'unknown'].includes(item.receipt.state),
-              ).length
-            }{' '}
-            个。
-          </p>
-          <details>
-            <summary>查看投递结果（{items.length}）</summary>
-            {items.map(({ application, receipt }) => (
-              <article
-                key={application.operationId}
-                className={styles.emailDraft}
-              >
-                <h4>
-                  {application.job.company} · {application.job.title}
-                </h4>
-                <p>{application.channel.recipient}</p>
-                <p role="status">{receipt?.message || '等待发送'}</p>
-                <details>
-                  <summary>查看自动生成的邮件</summary>
-                  <p>{application.subject}</p>
-                  <p className={styles.emailBody}>{application.body}</p>
-                </details>
-              </article>
-            ))}
-          </details>
-          {unresolved && (
-            <button
-              type="button"
-              disabled={locked}
-              onClick={() => {
-                void batch.query()
-              }}
-            >
-              查询发送结果
-            </button>
-          )}
-          {failed.length > 0 && (
-            <button
-              type="button"
-              disabled={locked}
-              onClick={() => {
-                void batch.send(
-                  items.map((item) => item.application),
-                  true,
-                )
-              }}
-            >
-              重试失败投递
-            </button>
-          )}
-          <Link to="/workspace/applications">查看投递跟进</Link>
-        </>
-      )}
     </section>
   )
 }

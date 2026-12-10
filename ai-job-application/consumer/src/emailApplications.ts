@@ -7,10 +7,12 @@ interface EmailChannel {
   id: string
   origin: string
   pathname: string
+  jobUrl?: string
   recipient: string
   company: string
   language: string
   evidence: string
+  subjectTemplate?: string
 }
 const channels: {
   channels: EmailChannel[]
@@ -37,10 +39,11 @@ export interface EmailReceipt {
 export function emailChannel(jobUrl: string): EmailChannel | undefined {
   try {
     const url = new URL(jobUrl)
-    if (url.username || url.password || url.port) return undefined
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return undefined
     return channels.channels.find(
       (channel) =>
-        channel.origin === url.origin && channel.pathname === url.pathname,
+        channel.origin === url.origin && channel.pathname === url.pathname &&
+        (!channel.jobUrl || channel.jobUrl === url.href),
     )
   } catch {
     return undefined
@@ -51,6 +54,7 @@ export async function prepareEmailApplications(
   operationId: string,
   jobs: AutofillTarget[],
   resumeId?: string,
+  earliestStartDate = '',
 ): Promise<EmailApplication[]> {
   const provider = autofillProfiles()
   const choices = provider.choices()
@@ -66,6 +70,12 @@ export async function prepareEmailApplications(
     jobs.map(async (job) => {
       const channel = emailChannel(job.jobUrl)
       if (!channel) throw new Error('该岗位的招聘邮箱尚待核对。')
+      if (channel.subjectTemplate?.includes('{earliestStartDate}')) {
+        const timestamp = Date.parse(earliestStartDate)
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(earliestStartDate) || !Number.isFinite(timestamp) ||
+            new Date(timestamp).toISOString().slice(0, 10) !== earliestStartDate)
+          throw new Error(`请为「${job.company} · ${job.title}」填写最早到岗时间。`)
+      }
       const contact = [name, snapshot.profile.phone, snapshot.profile.email]
         .filter(Boolean)
         .join('\n')
@@ -93,7 +103,10 @@ export async function prepareEmailApplications(
           choices.resumes.find((resume) => resume.id === selected)?.title ||
           '所选简历',
         subject:
-          channel.language === 'en'
+          channel.subjectTemplate
+            ? channel.subjectTemplate.replace(/\{(name|title|earliestStartDate)\}/g, (_, field: 'name' | 'title' | 'earliestStartDate') =>
+                ({ name, title: job.title, earliestStartDate })[field])
+            : channel.language === 'en'
             ? `Application for ${job.title} - ${name}`
             : `应聘${job.title}-${name}`,
         body:
@@ -126,6 +139,7 @@ export async function sendEmailApplication(
       bindingId,
       jobId: application.job.jobId,
       recipient: application.channel.recipient,
+      ...(application.channel.jobUrl ? { officialJobUrl: application.channel.jobUrl } : {}),
       company: application.job.company,
       title: application.job.title,
       subject: application.subject,

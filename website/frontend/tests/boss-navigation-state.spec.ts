@@ -14,7 +14,7 @@ function harness() {
       create: async (input: any) => { const tab = { ...input, id: sequence++, status: 'loading' }; tabs.set(tab.id, tab); writes.push(input); return tab },
       update: async (id: number, input: any) => { const tab = await browser.tabs.get(id); Object.assign(tab, input); writes.push(input); return tab },
     },
-    scripting: { executeScript: async () => [{ result }] },
+    scripting: { executeScript: async () => [{ result: { state: result } }] },
   }
   const nav = createJobNavigation(browser, { now: () => time, id: () => `navigation-${sequence++}` })
   return { nav, tabs, writes, advance: (ms: number) => { time += ms }, result: (value: string) => { result = value } }

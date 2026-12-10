@@ -161,23 +161,27 @@ test('BOSS左侧打招呼按钮准备可编辑的模板预览', async ({ page })
 
 test('全部与企业官网直接勾选岗位，缺少选择或简历时点击会给出操作提示', async ({ page }, testInfo) => {
   let writes = 0
-  page.on('request', request => { if (request.method() !== 'GET' && request.url().includes('/api/')) writes++ })
-  await page.route('**/api/catalog/v1/jobs**', route => route.fulfill({ json: route.request().url().includes('/jobs?')
-    ? { items: [{ id: '11111111-1111-4111-8111-111111111111', sourceId: 'synthetic', sourceKind: 'enterprise',
-      title: '合成官网岗位', company: '合成企业', employmentType: 'full_time', recruitmentChannel: 'social',
-      locationRaw: '深圳', cityCodes: ['440300'], educationRaw: '本科', minimumDegree: 'bachelor', salaryRaw: null,
-      salary: null, publishedAt: null, deadlineAt: null, sourceUpdatedAt: null, recruitmentStatus: 'open', lastVerifiedAt: null }], total: 1, page: 1, pageSize: 20 }
-    : { item: { detailUrl: 'https://careers.example.test/job/1', applyUrl: null, applicationMethod: 'unknown' } } }))
+  page.on('request', request => { if (request.method() !== 'GET' && request.url().includes('/api/') && !new URL(request.url()).pathname.endsWith('/jobs/search')) writes++ })
+  const job = { id: '11111111-1111-4111-8111-111111111111', sourceId: 'synthetic', sourceKind: 'enterprise',
+    title: '合成官网岗位', company: '合成企业', employmentType: 'full_time', recruitmentChannel: 'social',
+    locationRaw: '深圳', cityCodes: ['440300'], educationRaw: '本科', minimumDegree: 'bachelor', salaryRaw: null,
+    salary: null, publishedAt: null, deadlineAt: null, sourceUpdatedAt: null, recruitmentStatus: 'open', lastVerifiedAt: null }
+  const form = 'https://app.mokahr.com/campus-recruitment/hypergryph/26326#/job/11111111-1111-4111-8111-111111111111'
+  await page.route('**/api/catalog/v1/jobs**', route => route.fulfill({ json: /\/jobs(?:\/search)?$/.test(new URL(route.request().url()).pathname)
+    ? { items: [job], total: 1, unappliedTotal: 1, page: 1, pageSize: 20 }
+    : { item: { ...job, sourceUrl: form, detailUrl: form, applyUrl: form, applicationMethod: 'web_form',
+      responsibilities: null, requirements: null, applicationInstructions: null } } }))
   await page.goto('/applications')
   await expect(page.getByRole('button', { name: '一键投递', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: '一键投递', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('请先勾选要投递的岗位')
+  await expect(page.getByRole('table').locator(`a[href="${form}"]`).first()).toBeVisible()
   await page.getByRole('table').getByRole('checkbox', { name: '全选本页岗位', exact: true }).check()
   await page.getByRole('button', { name: '一键投递', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('请先创建或导入简历')
-  await expect(page.getByRole('link', { name: '创建或导入简历', exact: true })).toHaveAttribute('href', '/resume')
+  await expect(page.getByRole('status')).toContainText('请先在工作台上传投递简历模板')
+  await expect(page.getByRole('link', { name: '上传投递简历模板', exact: true })).toHaveAttribute('href', '/workspace/resumes')
   await expect(page.getByLabel('填写简历')).toBeFocused()
-  await expect(page.getByLabel('填写简历')).toContainText('请先保存简历')
+  await expect(page.getByLabel('填写简历')).toContainText('暂无投递简历模板')
   await page.getByRole('button', { name: '清空选择', exact: true }).click()
   await expect(page.getByRole('table').getByRole('checkbox', { name: '全选本页岗位', exact: true })).not.toBeChecked()
   await expect(page.getByRole('button', { name: '清空选择', exact: true })).toHaveCount(0)
@@ -227,7 +231,7 @@ test('操作契约携带岗位身份和操作ID，当前只返回结构化准备
     .toMatchObject({ operationId: 'synthetic-greeting', status: 'blocked', code: 'GREETING_TEMPLATE_REQUIRED' })
   expect(await requestJobAction({ version: 1, operationId: 'synthetic-apply', action: 'apply',
     selection: { type: 'selected_jobs', jobs: selectedApplicationTargets([sessionRow(job)]) } }))
-    .toMatchObject({ operationId: 'synthetic-apply', status: 'blocked', code: 'APPLICATION_ADAPTER_UNAVAILABLE' })
+    .toMatchObject({ operationId: 'synthetic-apply', status: 'manual_ready' })
   expect(await requestJobAction({ version: 1, operationId: 'empty-apply', action: 'apply', selection: { type: 'selected_jobs', jobs: [] } }))
     .toMatchObject({ status: 'blocked', code: 'INVALID_REQUEST' })
   expect(await requestJobAction({ version: 1, operationId: 'empty-greet', action: 'greet', selection: { type: 'platform_jobs', jobs: [] } }))
@@ -306,9 +310,11 @@ test('全部来源跨页保留勾选，全选仅作用本页，接口携带明�
   await page.route('**/api/catalog/v1/jobs**', route => {
     const url = new URL(route.request().url())
     const pageNumber = Number(url.searchParams.get('page') || '1')
+    const item = jobs.find(job => url.pathname.endsWith(job.id))
+    const href = 'https://careers.example.test/job/' + item?.id
     return route.fulfill({ json: url.pathname.endsWith('/jobs')
       ? { items: jobs.slice((pageNumber - 1) * 20, pageNumber * 20), total: jobs.length, page: pageNumber, pageSize: 20 }
-      : { item: { detailUrl: `https://careers.example.test/job/${url.pathname.split('/').pop()}`, applyUrl: null, applicationMethod: 'unknown' } } })
+      : { item: { ...item, responsibilities: null, requirements: null, applicationInstructions: null, sourceUrl: href, detailUrl: href, applyUrl: null, applicationMethod: 'unknown' } } })
   })
   await prepareSearch(page)
   await page.getByRole('button', { name: '全部', exact: true }).click()
@@ -332,7 +338,8 @@ test('全部来源跨页保留勾选，全选仅作用本页，接口携带明�
   await page.getByRole('button', { name: '上一页', exact: true }).click()
   await expect(first).toBeChecked()
   await button.click()
-  await expect(page.getByText('请在扩展管理页重新加载最新版 Knowvia 浏览器助手，然后重试。')).toBeVisible()
+  await expect(page.getByRole('link', { name: '打开投递入口' })).toHaveCount(2)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: '清空选择', exact: true }).click()
   await expect(page.getByRole('table').getByRole('checkbox', { name: '全选本页岗位', exact: true })).not.toBeChecked()
   await expect(page.getByRole('button', { name: '清空选择', exact: true })).toHaveCount(0)

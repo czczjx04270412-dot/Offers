@@ -1,12 +1,18 @@
 import express, { type Request, type Response } from 'express'
-import { AIMessage, HumanMessage } from '@langchain/core/messages'
-import { randomBytes } from 'node:crypto'
+import { AIMessage } from '@langchain/core/messages'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { LearningStorage, WorkspaceConflict } from './storage'
 import { appendCitation, GrowthRequestError, preserveCitationSources, validateWorkspace } from './growthWorkspace'
 import { invokeChatAgent, type InvokeChatAgentParams } from './langchain/agents/chatSearchAgent'
-import { decryptModelApiKey, encryptModelApiKey } from './utils/modelSecret'
-import { extractModelIdsFromResponse, getModelByMode, getModelDisplayLabel, getProviderModelsEndpoint, pickBestModelFromList, resolveProviderConfig } from './utils/aiProvider'
+import { getModelByMode } from './utils/aiProvider'
+import { createModelSettings, modelProvider, ModelSettingsError, type MainModel } from './modelSettings'
 import { createCareerRouter } from './career'
+import { commandReceipt, createApplicationChat } from './officialApplicationChat'
+import { resolveOfficialApplicationModel } from './officialApplicationModels'
+import { isApplicationCode, officialApplicationRoutes } from './officialApplications'
+import type { InvokeApplicationDecision } from './officialApplicationDecisionService'
+import type { InvokeApplicationFields } from './officialApplicationFields'
+import type { InvokeApplicationRecovery } from './officialApplicationRecovery'
 import { interviewStepHint, interviewSteps, interviewTutorContext } from './interviewGuide'
 import { handleResumePdf } from './resumePdf'
 import type { LoadCareerJobWiki, LoadCareerGuidance } from './career-types'
@@ -16,28 +22,38 @@ import { createInterviewLearningRouter, type InterviewSource } from './interview
 import { escapeInterviewText, interviewAvailabilityHint, interviewCoachOpening, interviewScore, interviewSources, isWholeInterview } from './interviewCoach'
 import { InterviewModelConfigurationError, diagnoseInterview, invokeInterviewCoachModel, practiceInterview, type InvokeInterviewCoach } from './interviewCoachModel'
 import { endSse, setSseHeaders, writeSseEvent } from './langchain/utils/streamAdapter'
+import { attachmentMessage, chatAttachmentsSchema, imageInputSupport } from './chatAttachments'
+import { documentStudyRoutes, type InvokeDocumentStudy } from './documentStudy'
+import { savedTurnReply, validChatRequestId, legacyChatFailure, runSavedChatTurn, sendChatFailure, supportsSavedChat, type SavedChatTurn } from './chatTurns'
 
 type Options = {
   storage: LearningStorage
   invoke?: typeof invokeChatAgent
+  invokeDocumentStudy?: InvokeDocumentStudy
   invokeCareer?: InvokeCareer
   loadCareerRoleRules?: LoadCareerJobWiki
   loadCareerGuidance?: LoadCareerGuidance
   interviewSource?: InterviewSource
   invokeInterviewCoach?: InvokeInterviewCoach
-  defaultModel?: { provider: string; model?: string; apiKey: string }
+  invokeApplicationFields?: InvokeApplicationFields
+  invokeApplicationRecovery?: InvokeApplicationRecovery
+  invokeApplicationDecision?: InvokeApplicationDecision
+  defaultModel?: MainModel
+  fetchModelCatalog?: typeof fetch
 }
 class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  constructor(public status: number, message: string, public code?: string, public retryable = false) { super(message) }
 }
 class InterviewFeedbackSaveError extends Error {}
 const titleOf = (value: unknown) => typeof value === 'string' ? Array.from(value.trim()).slice(0, 100).join('') || '新对话' : '新对话'
 const stringOf = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const uuidOf = (request: Request) => stringOf(request.body?.session_uuid ?? request.query.session_uuid)
 
-export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCareer, loadCareerRoleRules, loadCareerGuidance, interviewSource,
-  invokeInterviewCoach = invokeInterviewCoachModel, defaultModel }: Options) {
+export function createLearningApp({ storage, invoke = invokeChatAgent, invokeDocumentStudy, invokeCareer, loadCareerRoleRules, loadCareerGuidance, interviewSource,
+  invokeInterviewCoach = invokeInterviewCoachModel, invokeApplicationFields, invokeApplicationRecovery, invokeApplicationDecision,
+  defaultModel, fetchModelCatalog }: Options) {
   const app = express()
+  let recoverPreviousProcess = true
   app.disable('x-powered-by')
   app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store')
@@ -50,6 +66,12 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
     if (!['GET', 'HEAD'].includes(req.method) && !req.get('content-type')?.startsWith('application/json')) {
       res.status(415).json({ message: '请使用 JSON 请求' }); return
     }
+    // Wait until the local server owns its listener. A failed second launch must
+    // not settle a generation still running in the process that owns the port.
+    if (recoverPreviousProcess) {
+      storage.recoverChatRegenerations()
+      recoverPreviousProcess = false
+    }
     next()
   })
   app.use(express.json({ limit: '6mb' }))
@@ -59,6 +81,9 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
     const value = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('knowvia_learning='))?.slice('knowvia_learning='.length)
     let owner = value && /^[a-f0-9]{64}$/.test(value) && storage.clientExists(value) ? value : ''
     if (!owner) {
+      if (/^\/(?:official-applications|model-settings)(?:\/|$)/i.test(req.path)) {
+        res.status(401).json({ code: 'session_required', message: '请先建立当前浏览器的 Agent 会话。' }); return
+      }
       if (req.method === 'POST' && /^\/interview\/import\/?$/i.test(req.path)) {
         res.status(428).json({ message: '请允许学习服务的浏览器 Cookie 后重试。' }); return
       }
@@ -70,15 +95,33 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
     next()
   })
   const router = express.Router()
+  const modelSettings = createModelSettings(storage, defaultModel, fetchModelCatalog)
+  router.use('/chat/document-study', documentStudyRoutes(storage, modelSettings, invokeDocumentStudy))
+  router.use('/official-applications', officialApplicationRoutes(storage, {
+    modelSettings,
+    invokeFields: invokeApplicationFields, invokeRecovery: invokeApplicationRecovery,
+    invokeDecision: invokeApplicationDecision,
+  }))
+  router.use('/model-settings', modelSettings.router)
   const active = new Set<string>()
+  const activeTurns = new Map<string, { answerId: number; attemptId: string; stop: AbortController }>()
   const ownerOf = (res: Response) => res.locals.owner as string
   const sessionOf = (req: Request, res: Response, uuid = uuidOf(req)) => {
     const session = storage.session(ownerOf(res), uuid)
     if (!session) throw new ApiError(404, '对话不存在')
     return session
   }
-  const ensureIdle = (uuid: string) => { if (active.has(uuid)) throw new ApiError(409, '当前对话正在生成，请先暂停') }
+  const ensureIdle = (uuid: string) => { if (active.has(uuid)) throw new ApiError(409, '当前对话正在生成，请先暂停', 'busy', true) }
 
+  const applicationChat = createApplicationChat(storage)
+  router.post('/chat/application-command-result', (req, res) => {
+    const session = sessionOf(req, res)
+    if (!req.get('origin') || req.get('sec-fetch-site') === 'cross-site') throw new ApiError(403, '请求来源不允许')
+    const receipt = commandReceipt.safeParse(req.body.receipt)
+    if (session.scene_type !== 'official-application' || !receipt.success || !applicationChat.settle(session.id, receipt.data))
+      throw new ApiError(409, '指令或岗位已变化，请重新读取对话。')
+    res.json({ received: true })
+  })
   router.get('/session', (_req, res) => res.json({ ready: true }))
 
   router.get('/growth/workspace', (_req, res) => res.json(storage.workspace(ownerOf(res))))
@@ -133,7 +176,13 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
     const messages = storage.messages(session.id)
     const latest = messages.at(-1)
     const pending = guide && guide.coach && latest?.role === 'user' && latest.id > guide.startId && latest.id !== guide.coach.lastTurnId ? latest : undefined
-    res.json({ data: messages, ...(guide ? { study: {
+    const attachments = storage.attachmentSummaries(session.id)
+    res.json({ data: messages.map(({ application_cards, ...message }) => ({ ...message,
+      ...(attachments.has(message.id) && { attachments: attachments.get(message.id) }),
+      ...(application_cards && { applicationCards: JSON.parse(application_cards) }),
+    })),
+      ...(supportsSavedChat(session.scene_type) && { activeAnswerId: activeTurns.get(session.uuid)?.answerId ?? null,
+        activeAttemptId: activeTurns.get(session.uuid)?.attemptId ?? null }), ...(guide ? { study: {
       steps: steps.map(({ id, label }) => ({ id, label, skipped: guide.coach?.skipped?.includes(id) || undefined })),
       hint: activeIssue ? interviewAvailabilityHint(activeIssue, guide.snapshot) : (legacyStep ? interviewStepHint(legacyStep) : undefined),
       canDiagnose: isWholeInterview(guide.snapshot), coached: Boolean(guide.coach),
@@ -144,9 +193,28 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
   })
   router.post('/chat/addMessage', (req, res) => {
     const session = sessionOf(req, res)
-    ensureIdle(session.uuid)
     if (session.career_task_id) throw new ApiError(409, '请通过职业访谈提交回答')
     if (!['user', 'ai'].includes(req.body.role) || !stringOf(req.body.content) || req.body.content.length > 100_000) throw new ApiError(400, '消息格式无效')
+    if (session.scene_type === 'official-application' && req.body.role === 'user' && isApplicationCode(stringOf(req.body.content)))
+      throw new ApiError(409, '验证码请在岗位卡片填写。', 'invalid_request')
+    const savedChat = supportsSavedChat(session.scene_type)
+    const attachments = chatAttachmentsSchema.safeParse(req.body.attachments ?? [])
+    if (!attachments.success) throw new ApiError(400, '附件格式不支持或内容过长。')
+    if (attachments.data.length && (!savedChat || req.body.role !== 'user'))
+      throw new ApiError(400, '请在普通聊天的用户消息中发送附件。')
+    const requestId = savedChat && req.body.role === 'user' ? req.body.clientRequestId : undefined
+    if (requestId !== undefined) {
+      if (!validChatRequestId(requestId)) throw new ApiError(400, '消息请求编号无效', 'invalid_request')
+      const saved = storage.savedChatRequest(session.id, requestId)
+      if (saved) {
+        if (saved.content !== req.body.content || (saved.payload ?? '[]') !== JSON.stringify(attachments.data)) {
+          throw new ApiError(409, '消息请求编号已用于其他内容。', 'invalid_request')
+        }
+        res.json({ data: { id: saved.id } })
+        return
+      }
+    }
+    ensureIdle(session.uuid)
     if (session.scene_type === 'interview-learning') {
       const guide = storage.interviewLearning(ownerOf(res), session.uuid)
       if (guide?.coach && req.body.role === 'ai') throw new ApiError(409, '请通过面试练习提交回答。')
@@ -158,8 +226,7 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
         return
       }
     }
-    // Client-side failure messages retain the original chat UI's retry history.
-    const id = storage.addMessage(session, req.body.role, req.body.content)
+    const id = storage.addMessage(session, req.body.role, req.body.content, 0, undefined, undefined, undefined, attachments.data, requestId)
     res.status(201).json({ data: { id } })
   })
   router.post('/chat/renameTitle', (req, res) => {
@@ -186,11 +253,7 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
     storage.deleteMessage(ownerOf(res), id)
     res.json({ message: 'ok' })
   })
-  const modelOf = (owner: string) => {
-    const config = storage.model(owner)
-    if (config) return { provider: config.provider, model: config.model, apiKey: decryptModelApiKey(config.secret) }
-    return defaultModel
-  }
+  const modelOf = modelSettings.resolveMain
   const career = createCareerRouter(storage, modelOf, invokeCareer, loadCareerRoleRules, loadCareerGuidance)
   const ensureSessionIdle = (owner: string, uuid: string, careerTaskId: string | null) => {
     ensureIdle(uuid)
@@ -198,46 +261,82 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
   }
   router.use('/career', career.router)
   router.use('/interview', createInterviewLearningRouter(storage, interviewSource, ensureIdle))
-  router.get('/chat/getAiModel', (_req, res) => {
-    const config = modelOf(ownerOf(res))
-    const provider = config && resolveProviderConfig(config.provider)
-    res.json({ data: { ai_name: provider?.canonicalName || '', model_version: provider ? getModelDisplayLabel(provider, config?.model || getModelByMode(provider, 0)) : '' } })
-  })
-  router.post('/chat/uploadAiModel', async (req, res, next) => {
-    try {
-      const provider = resolveProviderConfig(stringOf(req.body.name))
-      const apiKey = stringOf(req.body.apikey)
-      if (!provider || apiKey.length < 12 || apiKey.length > 500) throw new ApiError(400, '提供商或密钥格式无效')
-      const endpoint = getProviderModelsEndpoint(provider)
-      const headers: Record<string, string> = provider.apiStyle === 'anthropic'
-        ? { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }
-        : { Authorization: `Bearer ${apiKey}` }
-      // Google uses its compatible models endpoint for key verification.
-      const response = await fetch(endpoint || 'https://generativelanguage.googleapis.com/v1beta/openai/models', { headers, signal: AbortSignal.timeout(20_000) })
-      if (!response.ok) throw new ApiError(400, '模型提供商未接受该密钥，请检查账号权限')
-      const models = extractModelIdsFromResponse(await response.json())
-      const model = pickBestModelFromList(provider, 0, models)
-      storage.saveModel(ownerOf(res), provider.canonicalName, model, encryptModelApiKey(apiKey))
-      res.json({ data: { model_version: getModelDisplayLabel(provider, model) } })
-    } catch (error) { next(error) }
+  router.post('/chat/stop', (req, res) => {
+    const session = sessionOf(req, res)
+    if (!validChatRequestId(req.body.attemptId)) throw new ApiError(400, '生成请求编号无效。', 'invalid_request')
+    if (!supportsSavedChat(session.scene_type) || !storage.messages(session.id).some(row => row.role === 'user' && row.id === req.body.answerId)) {
+      throw new ApiError(404, '找不到这条问题。', 'invalid_request')
+    }
+    const current = activeTurns.get(session.uuid)
+    const matches = current && current.answerId === req.body.answerId && current.attemptId === req.body.attemptId
+    if (matches) current.stop.abort()
+    res.json({ stopped: Boolean(matches) })
   })
   router.post('/chat/call', async (req, res, next) => {
     if (req.body?.career) { await career.handleCall(req, res, next); return }
     let uuid = ''
     let acquired = false
     let coachedPractice = false
+    let turn: SavedChatTurn | undefined
     try {
       const session = sessionOf(req, res)
       if (session.career_task_id) throw new ApiError(400, '请通过职业访谈操作继续此对话')
+      const userMessage = stringOf(req.body.userMessage)
+      if (session.scene_type === 'official-application') {
+        if (!req.get('origin') || req.get('sec-fetch-site') === 'cross-site') throw new ApiError(403, '请求来源不允许')
+        if (isApplicationCode(userMessage)) throw new ApiError(409, '验证码请在岗位卡片填写。', 'invalid_request')
+        if (!Number.isSafeInteger(req.body.answerId)) throw new ApiError(400, '请先保存当前问题。', 'invalid_request')
+      }
       uuid = session.uuid
       ensureIdle(uuid)
-      const userMessage = stringOf(req.body.userMessage)
       const diagnosis = req.body.studyAction === 'diagnose'
       if ((!userMessage && !diagnosis) || userMessage.length > 50_000) throw new ApiError(400, '问题内容无效或过长')
+      const answerId = req.body.answerId
+      if (supportsSavedChat(session.scene_type) && answerId !== undefined) {
+        const rows = storage.messages(session.id)
+        const answer = rows.find(row => row.id === answerId && row.role === 'user')
+        if (!answer || stringOf(answer.content) !== userMessage) throw new ApiError(409, '原消息已变更，请重新打开对话。', 'invalid_request')
+        const previous = savedTurnReply(rows, answer)
+        const regenerate = req.body.regenerate === true
+        const generationId = regenerate ? req.body.generationRequestId : undefined
+        const attemptId = req.body.attemptId === undefined ? randomUUID() : req.body.attemptId
+        if (!validChatRequestId(attemptId)) throw new ApiError(400, '生成请求编号无效。', 'invalid_request')
+        if (regenerate && !validChatRequestId(generationId)) throw new ApiError(400, '重新生成请求编号无效。', 'invalid_request')
+        const receipt = regenerate ? storage.claimChatRegeneration(answer.id, generationId) : undefined
+        if (receipt?.state === 'pending') throw new ApiError(409, '当前回复正在生成，请等待完成。', 'busy', true)
+        if (receipt?.state === 'failed' && receipt.failure) {
+          sendChatFailure(res, receipt.failure)
+          return
+        }
+        if (receipt && previous?.generation_request_id !== generationId) throw new ApiError(409, '本轮已更新，请重新读取对话。', 'invalid_request')
+        if (previous && (!regenerate || receipt) && !legacyChatFailure(previous)) {
+          if (previous.partial) throw new ApiError(409, '已保留部分回复，可以继续生成。', 'partial')
+          setSseHeaders(res)
+          writeSseEvent(res, { content: previous.content,
+            ...(previous.application_cards && { applicationCards: JSON.parse(previous.application_cards) }) })
+          endSse(res)
+          return
+        }
+        turn = { answer, previous, generationId, stop: new AbortController() }
+        activeTurns.set(uuid, { answerId, attemptId, stop: turn.stop })
+        active.add(uuid)
+        acquired = true
+      }
+      const mode = req.body.mode === 1 ? 1 : 0
+      if (session.scene_type === 'official-application' && turn) {
+        await applicationChat.answer(ownerOf(res), uuid, turn, mode, res, async () =>
+          (await resolveOfficialApplicationModel(storage, modelSettings, ownerOf(res), uuid))?.config, invoke)
+        return
+      }
+      const selection = req.body.modelSelection
+      const selectedConfig = selection === undefined ? undefined : await modelSettings.resolveChatSelection(ownerOf(res), selection)
+      if (selection !== undefined) {
+        if (!turn) ensureIdle(uuid)
+        sessionOf(req, res, uuid)
+      }
       const interview = session.scene_type === 'interview-learning' ? storage.interviewLearning(ownerOf(res), uuid) : undefined
       if (session.scene_type === 'interview-learning' && !interview) throw new ApiError(404, '面试学习资料不存在')
       const allMessages = storage.messages(session.id)
-      const answerId = req.body.answerId
       if (interview?.coach && !diagnosis && answerId !== undefined) {
         if (!Number.isSafeInteger(answerId) || answerId < 1) throw new ApiError(400, '练习回答编号无效')
         if (interview.coach.lastTurnId === answerId) {
@@ -254,12 +353,11 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
           }
         }
       }
-      const config = modelOf(ownerOf(res))
-      const provider = config && resolveProviderConfig(config.provider)
-      if (!config || !provider) throw new ApiError(409, '请先在学习助手中配置模型密钥')
+      const config = selectedConfig ?? modelOf(ownerOf(res))
+      const provider = config && modelProvider(config)
+      if (!config || !provider) throw new ApiError(409, '请先在工作台配置模型密钥', 'configuration')
       const messages = allMessages.filter(message => !interview || message.id >= interview.startId)
-      const mode = req.body.mode === 1 ? 1 : 0
-      const modelName = mode === 1 ? getModelByMode(provider, mode) : config.model || getModelByMode(provider, mode)
+      const modelName = mode === 1 && selection === undefined ? getModelByMode(provider, mode) : config.model || getModelByMode(provider, mode)
       if (diagnosis && (!interview || !isWholeInterview(interview.snapshot) || interview.coach)) throw new ApiError(409, '请刷新后查看当前练习。')
       if (interview && (diagnosis || interview.coach)) {
         coachedPractice = !diagnosis
@@ -321,24 +419,60 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
         } finally { clearInterval(keepAlive); res.off('close', abort) }
         return
       }
-      const hasSavedAnswer = messages.at(-1)?.role === 'user' && messages.at(-1)?.content === userMessage
-      if (hasSavedAnswer) messages.pop()
-      const chatHistory = messages.slice(interview ? -8 : -40).map(message => message.role === 'user' ? new HumanMessage(message.content) : new AIMessage(message.content))
+      const answerIndex = !interview && answerId !== undefined
+        ? messages.findIndex(message => message.id === answerId && message.role === 'user' && stringOf(message.content) === userMessage)
+        : messages.at(-1)?.role === 'user' && stringOf(messages.at(-1)?.content) === userMessage ? messages.length - 1 : -1
+      if (!interview && answerId !== undefined && answerIndex < 0) throw new ApiError(409, '原消息已变更，请重新打开对话。')
+      const hasSavedAnswer = answerIndex >= 0
+      const currentAnswer = hasSavedAnswer ? messages[answerIndex] : undefined
+      const attachments = supportsSavedChat(session.scene_type) ? storage.recentChatAttachments(session.id, currentAnswer?.id) : undefined
+      const userAttachments = currentAnswer && attachments?.get(currentAnswer.id)?.attachments
+      const supportsImages = imageInputSupport(modelName)
+      const hasCurrentImage = userAttachments?.some(attachment => attachment.kind === 'image')
+      if (supportsImages === false && hasCurrentImage) {
+        throw new ApiError(422, '当前模型不支持图片。请切换到支持图片输入的模型，再重试这条回复。', 'configuration')
+      }
+      const imageModel = supportsImages === undefined && attachments?.size
+        ? createHash('sha256').update(JSON.stringify([provider.baseUrl, modelName])).digest('hex') : undefined
+      const history = hasSavedAnswer ? messages.slice(0, answerIndex) : messages
+      const chatHistory = history.slice(interview ? -8 : -40).map(message => {
+        if (message.role === 'ai') return new AIMessage(message.content)
+        const entry = attachments?.get(message.id)
+        const includeImages = supportsImages === true || (imageModel !== undefined && entry?.imageModel === imageModel)
+        return attachmentMessage(message.content, entry?.attachments, includeImages)
+      })
       active.add(uuid)
       acquired = true
+      const params: InvokeChatAgentParams = { provider, apiKey: config.apiKey, modelName, mode,
+        userMessage, userAttachments, chatHistory, res,
+        ...(interview ? { tutor: interviewTutorContext(interview.snapshot, interviewSteps(interview.snapshot), interview.stepIndex) } : {}) }
+      if (turn) {
+        const complete = await runSavedChatTurn(storage, turn, { res, mode },
+          turnStream => invoke({ ...params, turnStream }))
+        if (complete && hasCurrentImage && imageModel) storage.recordAttachmentImageModel(turn.answer.id, imageModel)
+        return
+      }
       let saved = false
       const persist = (content: string, complete = false) => {
         if (saved || !content.trim()) return
         storage.addMessage(session, 'ai', content, mode, complete && hasSavedAnswer ? interview?.startId : undefined)
         saved = true
       }
-      const result = await invoke({ provider, apiKey: config.apiKey, modelName,
-        mode, userMessage, chatHistory, res,
-        ...(interview ? { tutor: interviewTutorContext(interview.snapshot, interviewSteps(interview.snapshot), interview.stepIndex) } : {}),
-        onClientDisconnect: result => persist(result.fullContent),
-      } satisfies InvokeChatAgentParams)
+      const result = await invoke({ ...params, onClientDisconnect: result => persist(result.fullContent) })
       persist(result.fullContent, !result.incomplete)
+      if (currentAnswer && hasCurrentImage && imageModel && !result.incomplete && result.fullContent.trim()) {
+        storage.recordAttachmentImageModel(currentAnswer.id, imageModel)
+      }
     } catch (error) {
+      if (turn) {
+        const known = error instanceof ApiError || error instanceof ModelSettingsError
+        const status = known ? error.status : 500
+        const code = error instanceof ApiError && error.code ? error.code : status >= 500 ? 'provider' : 'configuration'
+        const failure = { code, retryable: status >= 500, message: known ? error.message : '学习服务暂时无法处理请求，请稍后重试', status }
+        storage.recordChatFailure(turn.answer.id, failure, turn.generationId)
+        sendChatFailure(res, failure)
+        return
+      }
       if (res.headersSent) {
         if (coachedPractice && !res.destroyed) {
           console.warn('[interview-coach] practice failed:', error instanceof InterviewModelConfigurationError
@@ -350,7 +484,10 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
           : coachedPractice ? '这轮反馈没有完成。你的回答已保存，点「重试本轮」即可继续。' : '模型回复中断，请重试' })
         endSse(res)
       } else next(error)
-    } finally { if (acquired) active.delete(uuid) }
+    } finally {
+      if (turn) activeTurns.delete(uuid)
+      if (acquired) active.delete(uuid)
+    }
   })
   app.use('/api/agent', router)
   app.use((_req, res) => { res.status(404).json({ message: '接口不存在' }) })
@@ -362,7 +499,10 @@ export function createLearningApp({ storage, invoke = invokeChatAgent, invokeCar
       return
     }
     if (error instanceof WorkspaceConflict) { res.status(409).json({ message: error.message, current: error.current }); return }
-    if (error instanceof ApiError || error instanceof GrowthRequestError) { res.status(error.status).json({ message: error.message }); return }
+    if (error instanceof ApiError || error instanceof GrowthRequestError || error instanceof ModelSettingsError) {
+      res.status(error.status).json({ message: error.message, ...(error instanceof ApiError && error.code && { code: error.code, retryable: error.retryable }) })
+      return
+    }
     res.status(500).json({ message: '学习服务暂时无法处理请求，请稍后重试' })
   })
   return app

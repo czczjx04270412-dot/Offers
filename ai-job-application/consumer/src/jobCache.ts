@@ -288,6 +288,23 @@ export async function saveJobCache(value: CachedJobSearch, platform: JobPlatform
   return (await accessCache('readwrite', queryKey(platform, value.query), value, platform, pageId)) === true
 }
 
+const closedBossKey = (path: string) => ['boss-closed-job', path]
+
+export function loadClosedBossJobs(): Promise<string[]> {
+  return withSearchStore('readonly', (store, done) => {
+    const request = store.getAllKeys(IDBKeyRange.bound(closedBossKey(''), closedBossKey('\uffff')))
+    request.onsuccess = () => done(request.result.flatMap(key =>
+      Array.isArray(key) && typeof key[1] === 'string' && platformJobPath('boss', key[1]) ? [key[1]] : []))
+  })
+}
+
+export function saveClosedBossJob(path: string): Promise<void> {
+  return withSearchStore('readwrite', (store, done) => {
+    const request = store.put(true, closedBossKey(path))
+    request.onsuccess = () => done(undefined)
+  })
+}
+
 const bossRecordKey = (id: string) => ['boss-completed-job', id]
 let bossIndexReady: Promise<void> | undefined
 

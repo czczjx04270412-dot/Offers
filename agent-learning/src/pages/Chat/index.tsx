@@ -1,32 +1,31 @@
 import type React from "react";
 import styles from "./index.module.less"
-import { ArrowUpOutlined, BulbOutlined, DeleteOutlined, EditOutlined, EllipsisOutlined, KeyOutlined, PlusCircleOutlined, ShareAltOutlined } from "@ant-design/icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { CloseOutlined, DeleteOutlined, EditOutlined, EllipsisOutlined, PlusCircleOutlined, ShareAltOutlined } from "@ant-design/icons";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useNavigate, useParams, useSearchParams } from "react-router";
-import { addChatSessionAPI, delChatSessionAPI, getAiModelAPI, getHistorySessionAPI, renameChatSessionTitleAPI, uploadAiModelAPI } from "@learning/api/chat";
+import { addChatSessionAPI, delChatSessionAPI, getHistorySessionAPI, renameChatSessionTitleAPI } from "@learning/api/chat";
 import { useAppSelector } from "@learning/store/hooks";
-import type { IChatMessage, IChatSession, IChatProject, IProvider } from "@learning/types/chat";
+import type { IChatMessage, IChatSession, IChatProject } from "@learning/types/chat";
 import type { MenuProps } from "antd";
 import { isTimeInRange } from "@learning/utils/isTimeInRange";
-import { Button, Dropdown, message, Modal, Space } from "antd";
+import { Button, Dropdown, message, Modal } from "antd";
 import { useAutoResizeTextarea } from "@learning/hooks/useAutoResizeTextarea";
-import Config from "./components/Config";
-import { getStore, setStore } from "@learning/utils/store";
-import TextType from "@learning/components/TextType/TextType";
+import ChatComposer from "./components/ChatComposer";
 import type { CareerTask } from '@learning/api/career';
 import { listChatProjects } from '@learning/api/projects';
 import Projects from './components/Projects';
-import { retryChatRead, type ChatStreamState } from './runtime';
+import { retryChatRead, type ChatStreamState, type QueuedChatMessage } from './runtime';
 import CareerCoach from './components/CareerCoach';
+import { readChatModels, readPreferredChatModel, savePreferredChatModel, selectedChatModel, type ChatModelChoices, type ChatModelSelection } from '@learning/api/model-settings';
+import { ChatAttachmentDropArea } from './components/ChatAttachments';
+import { discardChatDrafts, useChatDraft } from './components/ChatAttachments/useChatDraft';
+import { newDraftScope, sessionDraftScope } from '@learning/store/modules/chatDrafts';
+import type { ChatConversationContext } from './components/ChatId';
+import { getStore, setStore } from '@learning/utils/store';
 
+const SideConversation = lazy(() => import('./components/ChatId').then(module => ({ default: module.ChatConversation })))
 
 type TimeRange = '今天' | '昨天' | '7天内' | '30天内' | '30天外';
-type PendingFirstMessage = {
-  sessionUuid: string
-  content: string
-  mode: number
-}
-
 const Chat: React.FC = () => {
   const days: TimeRange[] = ['今天', '昨天', '7天内', '30天内', '30天外']
   const { id } = useParams() // 获取动态路由 id
@@ -37,29 +36,58 @@ const Chat: React.FC = () => {
   const [historyError, setHistoryError] = useState('')
   const navigate = useNavigate() // 路由导航
   const [modeFa, setModeFa] = useState(0) // 是否选中思考模型，默认 0 为不选择
-  const [searchValueFa, setSearchValueFa] = useState('') // 输入框内容
-  const { textareaRef, resize } = useAutoResizeTextarea({ value: searchValueFa, minHeight: 44, maxHeight: 280 }) // textarea 自适应高度 hook
+  const newProjectId = !id ? searchParams.get('project') || '' : ''
+  const draft = useChatDraft(newDraftScope(newProjectId))
+  const [creating, setCreating] = useState(false)
+  const { textareaRef, resize } = useAutoResizeTextarea({ value: draft.text, minHeight: 44, maxHeight: 280 }) // textarea 自适应高度 hook
   const [historyActive, setHistoryActive] = useState(id ?? '') // 是否点击了其中某个历史会话
-  const [isInputEmpty, setIsInputEmpty] = useState(true) // 输入框是否为空，默认为空
   const [historySession, setHistorySession] = useState<IChatSession[]>([]) // 历史记录数据
   const userInfo = useAppSelector(state => state.user.userInfo) // 获取用户 id
   const [isModalOpen, setIsModalOpen] = useState(false); // 是否弹出多功能框
   const [isMulSessionUuid, setIsMulSessionUuid] = useState<string | null>(null) // 选中的多功能会话 uuid
   const [renameTitleMap, setRenameTitleMap] = useState<Record<string, { isRename: boolean, title: string }>>({}) // 重命名会话标题
   const renameInputRef = useRef<HTMLInputElement>(null)
-  const [pendingFirstMessageBySession, setPendingFirstMessageBySession] = useState<Record<string, PendingFirstMessage>>({}) // 按会话保存新会话首条待发送消息
+  const [queueBySession, setQueueBySession] = useState<Record<string, QueuedChatMessage[]>>({})
+  const sendingQueued = useRef(new Set<string>())
+  const movingQueued = useRef(new Set<string>())
+  const [sideUuid, setSideUuid] = useState('')
+  const [queueEnabled, setQueueEnabled] = useState(() => {
+    try { return getStore('chat-queue-enabled') !== 'off' } catch { return true }
+  })
   const [streamBySession, setStreamBySession] = useState<Record<string, ChatStreamState>>({}) // 流式状态字典，用于区分不同会话之间的流式调用情况
   const [messagesBySession, setMessagesBySession] = useState<Record<string, IChatMessage[]>>({}) // 按会话保存聊天消息，切换会话时不丢正在生成的内容
   const abortControllerMapRef = useRef<Record<string, AbortController | undefined>>({}) // 按会话保存中止控制器
   const latestCareerTasksRef = useRef<Record<string, CareerTask>>({})
-  const [isOpenConfig, setIsOpenConfig] = useState(false) // 是否打开 apikey 配置
-  const [selectedAI, setSelectedAI] = useState<IProvider>({ name: '', img: '' }) // 选择的 ai 厂商
-  const [configuredAI, setConfiguredAI] = useState('') // 当前配置好的 ai 厂商
-  const [apiKey, setApiKey] = useState('') // apikey
-  const [configLoading, setConfigLoading] = useState(false) // ai 正在配置中
+  const [modelChoices, setModelChoices] = useState<ChatModelChoices | null>(null)
+  const [preferredChatModel, setPreferredChatModel] = useState(readPreferredChatModel)
+  const modelRead = useRef(0)
+  const refreshInFlight = useRef(false)
+  const loadChatModels = useCallback(async (refresh = false) => {
+    if (refresh && refreshInFlight.current) return
+    const request = ++modelRead.current
+    refreshInFlight.current = true
+    try {
+      const choices = await readChatModels(refresh)
+      if (request === modelRead.current) setModelChoices(choices)
+    } catch (error) {
+      if (refresh && request === modelRead.current) message.error(error instanceof Error ? error.message : '模型列表暂时无法刷新。')
+    } finally { if (request === modelRead.current) refreshInFlight.current = false }
+  }, [])
+  useEffect(() => { void loadChatModels() }, [loadChatModels])
+  useEffect(() => {
+    if (modelChoices?.provider !== '') return
+    const refresh = () => void loadChatModels()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [loadChatModels, modelChoices?.provider])
+  const modelSelection = selectedChatModel(modelChoices, preferredChatModel)
+  const modelPicker = { choices: modelChoices, model: modelSelection?.model || '',
+    onSelect: (selection: ChatModelSelection) => {
+      setPreferredChatModel(selection)
+      savePreferredChatModel(selection)
+    }, onRefresh: () => void loadChatModels(true) }
   const activeSession = historySession.find(session => session.uuid === id)
   const careerTaskId = activeSession?.career_task_id || (!id ? searchParams.get('careerTask') || '' : '')
-  const newProjectId = !id ? searchParams.get('project') || '' : ''
   const activeHistoryUuid = id ?? historyActive
   const updateCareerTask = useCallback((task: CareerTask) => {
     setHistorySession(previous => previous.map(session => session.career_task_id === task.id ? { ...session, session_title: task.title, updated_at: task.updatedAt } : session))
@@ -71,108 +99,7 @@ const Chat: React.FC = () => {
   // 开启新对话 （进入界面 -> 没有调用方法）
   const handleNewChat = (projectId?: string) => {
     setHistoryActive('') // 重置左侧历史栏高亮
-    setIsInputEmpty(true) // 输入框为空
-    handleNewChatComplete()
     navigate(projectId ? `/agent-learning/chat?project=${encodeURIComponent(projectId)}` : '/agent-learning/chat')
-  }
-
-  // 深度思考模式 （进入界面 -> 没有调用方法）
-  const handleThinking = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation()
-    setModeFa(modeFa === 0 ? 1 : 0)
-  }
-
-  // 模型提供商
-  const aiProviders: IProvider[] = [
-    {
-      name: 'Anthropic',
-      img: '/imgs/agent-learning/anthropic.png',
-      docUrl: 'https://platform.claude.com/docs/en/manage-claude/authentication'
-    },
-    {
-      name: 'OpenAI',
-      img: '/imgs/agent-learning/openai.png',
-      docUrl: 'https://platform.openai.com/docs/quickstart'
-    },
-    {
-      name: 'Google',
-      img: '/imgs/agent-learning/gemini-color.png',
-      docUrl: 'https://ai.google.dev/gemini-api/docs/api-key'
-    },
-    {
-      name: 'Moonshot',
-      img: '/imgs/agent-learning/moonshot.png',
-      docUrl: 'https://platform.moonshot.cn/docs/api/chat'
-    },
-    {
-      name: 'Deepseek',
-      img: '/imgs/agent-learning/deepseek-color.png',
-      docUrl: 'https://api-docs.deepseek.com/'
-    },
-    {
-      name: 'Qwen',
-      img: '/imgs/agent-learning/qwen-color.png',
-      docUrl: 'https://help.aliyun.com/zh/model-studio/get-api-key'
-    },
-    {
-      name: 'GLM',
-      img: '/imgs/agent-learning/zhipu-color.png',
-      docUrl: 'https://docs.bigmodel.cn/cn/guide/start/quick-start'
-    }
-  ]
-
-  // 关闭配置弹框
-  const afterConfigSaved = useRef<(() => void) | undefined>(undefined)
-  const handleConfigCancel = () => {
-    afterConfigSaved.current = undefined
-    setIsOpenConfig(false)
-    setSelectedAI({ name: '', img: '' })
-    setApiKey('')
-  }
-
-  // 获取当前配置的 ai
-  const getAiModel = async () => {
-    const res = await getAiModelAPI()
-    setStore('aiName', res.data.model_version)
-    setConfiguredAI(res.data.ai_name)
-  }
-
-  // 配置 APIKEY
-  const handleConfig = () => {
-    setIsOpenConfig(true)
-  }
-
-  // 上传 apikey 到服务器
-  const hanldeSelectedAPIKEY = async () => {
-    if (!apiKey) {
-      message.error("请输入API密钥")
-      return
-    }
-
-    try {
-      setConfigLoading(true)
-      const res = await uploadAiModelAPI(selectedAI.name, apiKey)
-      setStore('aiName', res.data.model_version)
-      setConfigLoading(false)
-      message.success("模型配置成功")
-      afterConfigSaved.current?.()
-      handleConfigCancel()
-      getAiModel()
-    } catch {
-      setConfigLoading(false)
-      setApiKey('')
-      message.error("API密钥错误")
-    }
-  }
-
-  // 获取当前输入框最新值 并 监听输入框是否为空 （进入界面 -> 没有调用方法）
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setSearchValueFa(e.target.value)
-    if (e.target.value.trim() !== '') {
-      setIsInputEmpty(false) // 输入框不为空
-    } else {
-      setIsInputEmpty(true) // 输入框为空
-    }
   }
 
   // 点击任意历史会话记录 （进入界面 -> 没有调用方法）
@@ -248,6 +175,12 @@ const Chat: React.FC = () => {
     if (isMulSessionUuid == null) return
     try {
       await delChatSessionAPI(isMulSessionUuid)
+      discardChatDrafts(sessionDraftScope(isMulSessionUuid))
+      setQueueBySession(previous => {
+        const next = { ...previous }
+        delete next[isMulSessionUuid]
+        return next
+      })
       setIsModalOpen(false)
       if (activeHistoryUuid === isMulSessionUuid || historySession.find(session => session.uuid === isMulSessionUuid)?.career_task_id === careerTaskId) navigate('/agent-learning/chat')
       await getHistoryChatSession()
@@ -264,54 +197,46 @@ const Chat: React.FC = () => {
 
   // handleSubmit 统一提交问题逻辑 （进入界面 -> 没有调用方法）
   const handleSubmit = async () => {
-    // 输入框为空，直接返回
-    if (searchValueFa.trim() === '') return
-    // 输入框不为空时处理
-    const userMessage = searchValueFa // user 的提问
-    setIsInputEmpty(true) // 输入框为空
+    if (creating || draft.reading || (!draft.text.trim() && !draft.attachments.length)) return
+    const attachments = draft.attachments
+    const userMessage = draft.text.trim() || '请查看附件。'
+    setCreating(true)
 
     // 1. 创建聊天会话
     let sessionUuid = ''
     try {
       const user_id = parseInt(userInfo.data.id)
-      const sessionRes = await addChatSessionAPI({ user_id, session_title: userMessage, ...(newProjectId ? { project_id: newProjectId } : {}) }) // 创建聊天会话
+      const sessionRes = await addChatSessionAPI({ user_id, session_title: draft.text.trim() || attachments[0]?.name || userMessage,
+        ...(newProjectId ? { project_id: newProjectId } : {}) })
       sessionUuid = sessionRes.data.session_uuid
     } catch (error) {
-      console.log(error)
-      return // 如果聊天会话创建失败，就终止
+      message.error(error instanceof Error ? error.message : '新对话暂时无法创建，请重试。')
+      return
+    } finally {
+      setCreating(false)
     }
 
     if (!sessionUuid) return
 
     setHistoryActive(sessionUuid)
-    setPendingFirstMessageBySession(pre => ({
+    setQueueBySession(pre => ({
       ...pre,
-      [sessionUuid]: { sessionUuid, content: userMessage, mode: modeFa }
+      [sessionUuid]: [{ requestId: crypto.randomUUID(), content: userMessage, mode: modeFa, modelSelection, attachments }]
     }))
-    setSearchValueFa('')
+    draft.clear()
 
     // 2. 跳转到会话页面
     navigate(`/agent-learning/chat/${sessionUuid}`)
   }
 
-  // 处理重置新对话逻辑
-  const handleNewChatComplete = (sessionUuid?: string) => {
-    setPendingFirstMessageBySession(pre => {
-      if (!sessionUuid) return {}
-      if (!pre[sessionUuid]) return pre
-
-      const next = { ...pre }
-      delete next[sessionUuid]
-      return next
-    })
-    setSearchValueFa('')
-  }
-
-  // 点击按钮 -> 提交问题 （进入界面 -> 没有调用方法）
-  const clickQuestion = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation()
-    handleSubmit() // 提交
-  }
+  const hasWaitingMessages = Object.entries(queueBySession).some(([uuid, items]) =>
+    items.some(item => !messagesBySession[uuid]?.some(message => message.client_request_id === item.requestId)))
+  useEffect(() => {
+    if (!hasWaitingMessages) return
+    const confirmLeave = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', confirmLeave)
+    return () => window.removeEventListener('beforeunload', confirmLeave)
+  }, [hasWaitingMessages])
 
   // 回车 -> 提交问题 （进入界面 -> 没有调用方法）
   const keydownQuestion = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -321,6 +246,24 @@ const Chat: React.FC = () => {
       e.preventDefault()
       handleSubmit() // 提交
     }
+  }
+
+  const toggleQueue = () => {
+    const enabled = !queueEnabled
+    setQueueEnabled(enabled)
+    try { setStore('chat-queue-enabled', enabled ? 'on' : 'off') } catch { /* The setting still applies on this page. */ }
+  }
+
+  async function openSideConversation(sourceUuid: string, item: QueuedChatMessage) {
+    const result = await addChatSessionAPI({ user_id: Number(userInfo.data.id), session_title: item.content.slice(0, 80) })
+    const uuid = result.data.session_uuid
+    setQueueBySession(previous => ({
+      ...previous,
+      [sourceUuid]: (previous[sourceUuid] ?? []).filter(entry => entry.requestId !== item.requestId),
+      [uuid]: [{ ...item, requestId: crypto.randomUUID(), failure: undefined, waitedForTurn: false }],
+    }))
+    setSideUuid(uuid)
+    void getHistoryChatSession()
   }
 
 
@@ -334,11 +277,6 @@ const Chat: React.FC = () => {
 
     return () => cancelAnimationFrame(raf) // 取消还没执行的那一帧任务
   }, [id, resize])
-
-  // 在组件挂载的时候获取一次当前用户配置的 ai 信息
-  useEffect(() => {
-    void Promise.resolve().then(getAiModel)
-  }, [])
 
   // 离开 Chat 页面时，终止还在生成的请求
   useEffect(() => {
@@ -390,17 +328,22 @@ const Chat: React.FC = () => {
     </div>
   }
 
+  const conversationContext: ChatConversationContext = {
+    historySession, modelSelection, modelPicker, queueBySession, setQueueBySession, sendingQueued, movingQueued,
+    getHistoryChatSession, streamBySession, setStreamBySession, messagesBySession, setMessagesBySession,
+    abortControllerMapRef, queueEnabled, toggleQueue, openSideConversation,
+  }
+  const showSide = Boolean(sideUuid && sideUuid !== id)
 
   return (
-    <div className={`${styles.container} ${careerTaskId || showProjects || activeSession?.scene_type === 'interview-learning' ? styles.careerMode : ''}`}>
+    <div className={styles.container}>
       <Button className={styles.historyToggle} onClick={() => setShowHistory(value => !value)} aria-expanded={showHistory} aria-controls="learning-chat-history">{showHistory ? '收起会话' : '历史会话'}</Button>
       <div id="learning-chat-history" className={`${styles.left} ${showHistory ? styles.historyOpen : ''}`}>
         {/* 开启新对话 */}
         <div className={styles.newChatWrap}>
-          <div onClick={() => handleNewChat()} className={styles.newChat}>
-            <div><PlusCircleOutlined /></div>
-            <div>开启新对话</div>
-          </div>
+          <button type="button" onClick={() => handleNewChat()} className={styles.newChat}>
+            <PlusCircleOutlined /> 开启新对话
+          </button>
         </div>
         {/* 历史记录 */}
         <div className={styles.historyChat}>
@@ -429,55 +372,32 @@ const Chat: React.FC = () => {
         </div>
       </div>
       {careerTaskId ? <CareerCoach key={careerTaskId} id={careerTaskId} onUpdate={updateCareerTask}
-        onConfigure={resume => { afterConfigSaved.current = resume; handleConfig() }}
+        modelLabel={modelChoices?.model}
         runtime={{ streamBySession, setStreamBySession, messagesBySession, setMessagesBySession, abortControllerMapRef, latestCareerTasksRef }} /> : id && historyError && !activeSession ? <div className={styles.right} role="status">暂时无法读取这段对话。<Button onClick={() => void getHistoryChatSession()}>重新加载</Button></div> : id && !historyLoaded ? <div className={styles.right} role="status">正在读取对话…</div>
-        : id && !activeSession && !pendingFirstMessageBySession[id] && !streamBySession[id] && !messagesBySession[id] ? <div className={styles.right} role="status">这段对话已不存在。<Link to="/agent-learning/chat?view=projects">返回项目列表</Link></div>
+        : id && !activeSession && !queueBySession[id]?.length && !streamBySession[id] && !messagesBySession[id] ? <div className={styles.right} role="status">这段对话已不存在。<Link to="/agent-learning/chat?view=projects">返回项目列表</Link></div>
         : id === undefined ?
-        <div className={styles.right}>
-          {/* ai 先导语 */}
-          <div className={styles.introductory} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <TextType
-              text={newProjectId ? [`在「${projects.find(project => project.id === newProjectId)?.name || '项目'}」中开始对话`] : ["今天有什么可以帮到你？", "有什么可以帮忙的？"]}
-              typingSpeed={75}
-              pauseDuration={1500}
-              showCursor
-              cursorCharacter="_"
-              deletingSpeed={50}
-              cursorBlinkDuration={0.5}
-            />
-            {/* <div>今天有什么可以帮到你？</div> */}
-          </div>
-          {/* ai 聊天输入框 */}
-          <div className={styles.chatBox} onClick={() => textareaRef.current?.focus()}>
-            {/* 输入框 */}
-            <textarea ref={textareaRef} value={searchValueFa} onKeyDown={keydownQuestion} onChange={handleInputChange} className={styles.chatInput} placeholder="给 ai小助手 发送消息" />
-            {/* 按钮 */}
-            <div className={styles.chatSubmit}>
-              <div onClick={handleThinking} className={`${styles.chatThinking} ${modeFa === 1 ? styles.active : ''}`}><BulbOutlined /> 深度思考</div>
-              <div className={styles.llmMode} onClick={(e) => e.stopPropagation()}>
-                <Space>
-                  {getStore('aiName') || '未配置'}
-                </Space>
-              </div>
-              {/* </Dropdown> */}
-              <div onClick={clickQuestion}><div className={`${styles.submitImg} ${isInputEmpty ? styles.inputActive : ''} `}><ArrowUpOutlined /></div></div>
-            </div>
-          </div>
-        </div>
+        <ChatAttachmentDropArea className={styles.right} draft={draft} disabled={creating}>
+          <h1 className={styles.introductory}>
+            {newProjectId ? `在「${projects.find(project => project.id === newProjectId)?.name || '项目'}」中开始对话` : '今天有什么可以帮到你？'}
+          </h1>
+          <ChatComposer value={draft.text} textareaRef={textareaRef} onChange={event => draft.setText(event.target.value)}
+            onKeyDown={keydownQuestion} onSend={() => void handleSubmit()} busy={false} disabled={creating}
+            mode={modeFa} onModeChange={() => setModeFa(value => value === 0 ? 1 : 0)}
+            modelPicker={modelPicker} attachmentDraft={draft} />
+        </ChatAttachmentDropArea>
         :
         /* 通过 context 属性传递数据 */
-        <Outlet context={{
-          historySession,
-          pendingFirstMessageBySession,
-          handleNewChatComplete,
-          getHistoryChatSession,
-          streamBySession,
-          setStreamBySession,
-          messagesBySession,
-          setMessagesBySession,
-          abortControllerMapRef
-        }} />
+        <Outlet context={conversationContext} />
       }
+      {showSide && <aside className={styles.sideConversation} aria-label="侧边聊天">
+        <header>
+          <Link to={`/agent-learning/chat/${sideUuid}`}>侧边聊天</Link>
+          <button type="button" aria-label="关闭侧边聊天" onClick={() => setSideUuid('')}><CloseOutlined /></button>
+        </header>
+        <Suspense fallback={<p role="status">正在打开侧边聊天…</p>}>
+          <SideConversation key={sideUuid} sessionUuid={sideUuid} chat={conversationContext} onMissing={() => setSideUuid('')} compact />
+        </Suspense>
+      </aside>}
 
       <Modal
         title="永久删除对话"
@@ -491,26 +411,6 @@ const Chat: React.FC = () => {
         centered={true}
       >
         <p>删除后，该对话将不可恢复，由该对话生成的分享链接也将失效。确认删除吗？</p>
-      </Modal>
-
-      {/* 悬浮：APIKEY 配置 */}
-      <aside>
-        <div className={styles.apikeyConfig} onClick={handleConfig}><KeyOutlined /> 创建 API Key</div>
-      </aside>
-
-      <Modal
-        title="添加 AI 提供商"
-        open={isOpenConfig}
-        onCancel={handleConfigCancel}
-        footer={
-          selectedAI.name !== '' ?
-            [<Button key="add" type="primary" loading={configLoading} onClick={hanldeSelectedAPIKEY}>添加提供商</Button>]
-            :
-            null
-        }
-        centered={true}
-      >
-        <Config aiProviders={aiProviders} selectedAI={selectedAI} setSelectedAI={setSelectedAI} apiKey={apiKey} setApiKey={setApiKey} configuredAI={configuredAI} />
       </Modal>
 
     </div >

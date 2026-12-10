@@ -2,7 +2,7 @@ import { chromium, expect, test } from '@playwright/test'
 import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { initialFilters, matchesJob, normalizeJob, type Job } from '../../../ai-job-application/consumer/src/model'
+import { initialFilters, jobFilterIssues, matchesJob, normalizeJob, type Job } from '../../../ai-job-application/consumer/src/model'
 import { isJobPlatform, platformJobLink, platformJobPath, type JobPlatform } from '../../../ai-job-application/consumer/src/platforms'
 import { platformJobTargets, requestJobAction, selectedApplicationTargets } from '../../../ai-job-application/consumer/src/jobActions'
 import { sessionRow } from '../../../ai-job-application/consumer/src/catalogViewModel'
@@ -55,7 +55,15 @@ test('共享Agent职责匹配保留真实开发岗位，排除只使用工具的
   expect(matchesJob(job('ai实习生', '一、岗位要求\n熟悉Python。\n二、工作职责\n参与AI智能体应用开发与验证。'), query)).toBe(true)
   expect(matchesJob(job('AI安全开发实习生', '岗位要求：能够使用AI Agent辅助学习或开发。\n加分项：有Agent项目经验。'), query)).toBe(false)
   expect(matchesJob(job('产品助理（AI方向）', '岗位职责：参与Agent工作流设计，输出产品需求文档。'), query)).toBe(false)
-  expect(matchesJob({ ...job('JAVA开发', '普通Java开发'), platform: undefined }, query)).toBe(true)
+  const boss = (title: string, description = '') => ({ ...job(title, description), platform: undefined })
+  expect(matchesJob(boss('JAVA开发', '普通Java开发'), query)).toBe(false)
+  expect(matchesJob(boss('为运营团队开发 Agent 的后端工程师'), query)).toBe(true)
+  expect(matchesJob(boss('开发者社区运营（Agent 方向）', '参与搭建 Agent 社区'), query)).toBe(false)
+  expect(matchesJob(boss('Agent 产品经理（开发方向）'), query)).toBe(false)
+  expect(matchesJob(boss('Python 后端开发', '负责维护智能体的工具调用模块。'), query)).toBe(true)
+  expect(matchesJob(boss('Python 后端开发', '负责使用 Agent 工具开发业务系统。'), query)).toBe(false)
+  const incomplete = { ...boss('Python 后端开发', '团队负责后端业务'), detail_state: 'partial' as const }
+  expect(jobFilterIssues(incomplete, query)).toContainEqual({ field: 'keyword', label: '岗位职责', missing: true })
 })
 
 test('旧来源链接归入全部，旧搜索缓存和排序偏好清理且有效缓存保留', async ({ page }, testInfo) => {

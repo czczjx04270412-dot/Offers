@@ -1,7 +1,7 @@
 import { bridge as extensionBridge, type PlatformAccessFailure } from './bridge';
 import { cityCodes } from './cities';
-import { isJobPlatform, platformNames, platformJobId, type JobPlatform } from './platforms';
-import { failedSearch, loadJobCache, pendingBossPage, recordFailedSearch, rejectBossPage, reuseBossJobs, saveJobCache, storeBossPage, type BossPagePayload, type CachedJobSearch, type SavedBossPage } from './jobCache';
+import { isJobPlatform, platformNames, platformJobId, platformJobPath, type JobPlatform } from './platforms';
+import { failedSearch, loadClosedBossJobs, loadJobCache, pendingBossPage, recordFailedSearch, rejectBossPage, reuseBossJobs, saveClosedBossJob, saveJobCache, storeBossPage, type BossPagePayload, type CachedJobSearch, type SavedBossPage } from './jobCache';
 import { applyJobDetails, compareSalaryDescending, effectiveFilters, initialFilters, jobFilterIssues, legacyBossKeyword, matchesJob, normalizeJob, sameQuery, type Filters, type Job } from './model';
 import { isAgentDevelopmentSearch, agentSearchKeyword } from './jobKeywords';
 import { compareJobTimeDescending, postingBefore } from './jobTime';
@@ -24,6 +24,7 @@ export interface ReaderStatus {
   cache_error: string; cache_saved_at: string;
   detail_counts: Record<Job['detail_state'], number>;
   detail_fields?: { descriptions: number; graduation: number; deadlines: number };
+  closed_jobs?: number;
   source_keyword?: string;
   candidates?: { matched: number; uncertain: number; excluded: number; legacy: number; unique: number; duplicates: number };
   run: { state: 'idle' | 'running' | 'done' | 'partial' | 'error'; message: string; found: number; raw_count: number; skipped_count: number;
@@ -34,6 +35,7 @@ export interface ReaderStatus {
 }
 // Match the request boundary in extension/protocol.js.
 export const bossLastRequestPage = 500;
+export const bossJobClosedEvent = 'knowvia-boss-job-closed';
 export function createReader(platform: JobPlatform) {
   if (!isJobPlatform(platform)) throw new Error('不支持的招聘平台。');
   const sourceName = platformNames[platform];
@@ -46,6 +48,7 @@ export function createReader(platform: JobPlatform) {
   // Missing graduation or keyword evidence is resolved before a candidate is shown.
   const pendingDetails = new Map<string, Job>();
   const excluded = new Map<string, Job>();
+  const closedJobs = new Set<string>();
   let sourceEnd: 'source_end' | 'repeated' | null = null;
   let prepared = false;
   let searchReady: boolean | undefined;
@@ -97,7 +100,8 @@ export function createReader(platform: JobPlatform) {
     if (detailJobs().some(job => job.detail_state !== 'complete')) return '还有岗位详情可继续补全。';
     return '可继续查看岗位，或点击“读取最新”更新结果。';
   }
-  const cacheLoaded = loadJobCache(platform).then(saved => {
+  const cacheLoaded = Promise.all([loadJobCache(platform), platform === 'boss' ? loadClosedBossJobs() : []]).then(([saved, closed]) => {
+    closed.forEach(id => closedJobs.add(id));
     if (!saved || !cityCodes[saved.query.city]) return;
     restoreSnapshot(saved);
   }).catch(() => {
@@ -105,6 +109,22 @@ export function createReader(platform: JobPlatform) {
     writeReaderDiagnostic({ platform, event: 'storage_failed', operation: 'read' });
   });
   async function restoreCachedJobs(): Promise<void> { await cacheLoaded; }
+  async function markClosedJob(id: string): Promise<boolean> {
+    if (platform !== 'boss' || !platformJobPath('boss', id)) return false;
+    await cacheLoaded;
+    if (!closedJobs.has(id)) {
+      closedJobs.add(id);
+      rows.delete(id); pendingDetails.delete(id); excluded.delete(id);
+      status.run.found = rows.size;
+      status.revision++;
+      window.dispatchEvent(new Event(bossJobClosedEvent));
+    }
+    try { await saveClosedBossJob(id); return true; }
+    catch {
+      status.cache_error = '岗位已从本页移除，浏览器未能保存关闭状态。';
+      return false;
+    }
+  }
   let cacheWrite: Promise<void> = Promise.resolve();
   function persistSearch(pageId?: string): Promise<void> {
     if (!status.query) return Promise.resolve();
@@ -183,9 +203,10 @@ export function createReader(platform: JobPlatform) {
   }
   function placeCandidate(job: Job, query: Filters) {
     if (platform === 'boss') {
+      if (closedJobs.has(job.id)) return;
       const issues = jobFilterIssues(job, query);
       const needsDetails = Boolean(job.detail_security_id) && job.detail_state !== 'complete' && issues.length > 0
-        && issues.every(issue => issue.missing && (issue.field === 'job_type' || issue.field === 'graduate_year'));
+        && issues.every(issue => issue.missing && (issue.field === 'keyword' || issue.field === 'job_type' || issue.field === 'graduate_year'));
       const target = !issues.length ? rows : needsDetails ? pendingDetails : excluded;
       for (const bucket of [rows, pendingDetails, excluded]) if (bucket !== target) bucket.delete(job.id);
       target.set(job.id, job);
@@ -230,14 +251,16 @@ export function createReader(platform: JobPlatform) {
       if (job.deadline) detailFields.deadlines++;
     }
     let candidates: ReaderStatus['candidates'];
+    let closedCount = 0;
+    for (const id of closedJobs) if (seen.has(id)) closedCount++;
     if (platform === 'boss' && status.query) {
       const uncertain = [...excluded.values()].filter(job => jobFilterIssues(job, status.query!).every(issue => issue.missing)).length;
       candidates = { matched: rows.size, uncertain: pendingDetails.size + uncertain, excluded: excluded.size - uncertain,
         unique: seen.size, duplicates: Math.max(0, status.run.raw_count - status.run.skipped_count - seen.size + (status.run.recovered_count || 0)),
-        legacy: Math.max(0, seen.size - rows.size - pendingDetails.size - excluded.size) };
+        legacy: Math.max(0, seen.size - rows.size - pendingDetails.size - excluded.size - closedCount) };
     }
     return structuredClone({ ...status, candidates, resumable: canResume(), detail_counts: counts,
-      ...(platform === 'boss' ? { detail_fields: detailFields } : {}) });
+      ...(platform === 'boss' ? { detail_fields: detailFields, closed_jobs: closedCount } : {}) });
   };
   function logProgress(event: string, context: Record<string, unknown> = {}) {
     const current = snapshot();
@@ -307,6 +330,7 @@ export function createReader(platform: JobPlatform) {
           const data = await bridge<Record<string, unknown>>('FETCH_DETAIL', params);
           if (generation !== token) return;
           sourceSucceeded();
+          if (platform === 'boss' && data.jobClosed === true) { await markClosedJob(id); return; }
           updated = applyJobDetails(job, data);
           const detailAccess = data.detailAccess as PlatformAccessFailure | undefined;
           if (platform === 'boss' && updated.detail_error && detailAccess
@@ -314,6 +338,7 @@ export function createReader(platform: JobPlatform) {
             throw Object.assign(new Error(updated.detail_error), { platformAccess: detailAccess });
           if (generation === token && !updated.graduate_year && status.rendered_metadata) {
             const metadata = await bridge<Record<string, unknown>>('READ_METADATA', params);
+            if (generation === token && platform === 'boss' && metadata.jobClosed === true) { await markClosedJob(id); return; }
             const fields = Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== '' && value !== undefined));
             updated = applyJobDetails(updated, { ...data, ...fields, detailWarning: metadata.detailWarning });
           }
@@ -802,7 +827,8 @@ export function createReader(platform: JobPlatform) {
           prepared = false;
           status.revision++; status.detail_message = '';
         }
-        status.busy = true; status.details_busy = false; status.detail_message = ''; status.run.state = 'running'; status.run.stop_reason = null;
+        status.busy = true; status.details_busy = false; status.detail_message = '';
+        status.run.state = 'running'; status.run.stop_reason = null;
         delete status.run.access_problem;
         delete status.run.user_paused;
         if (status.background_read && !pendingPage) status.source_access = { state: 'checking', message: `正在通过本次岗位请求确认 ${sourceName} 可读取状态…` };
@@ -840,5 +866,5 @@ export function createReader(platform: JobPlatform) {
     if (status.source_access.verificationAttempt === attempt) delete status.source_access.verificationAttempt;
     return snapshot();
   }
-  return { request, listJobs, sessionJobs, restoreCachedJobs, setReaderEnabled, pauseForJobNavigation, dismissVerification };
+  return { request, listJobs, sessionJobs, restoreCachedJobs, setReaderEnabled, pauseForJobNavigation, dismissVerification, markClosedJob };
 }

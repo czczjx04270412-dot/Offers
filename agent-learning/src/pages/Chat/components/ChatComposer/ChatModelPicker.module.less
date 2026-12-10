@@ -1,0 +1,24 @@
+.control {
+  min-width: 0;
+  max-width: min(320px, 39vw);
+  height: 35px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--bg-color, white);
+  color: var(--text-color, black);
+  font: inherit;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+
+  &:hover { border-color: var(--border-color, #dedede); }
+  &:focus-visible { outline: 2px solid var(--accent-color, #6a91aa); }
+}
+
+a.control {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  text-decoration: none;
+}

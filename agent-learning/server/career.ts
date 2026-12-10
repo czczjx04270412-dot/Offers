@@ -15,7 +15,8 @@ import { advance, careerInterviewContext, directionFollowupCount, maxDirectionFo
 import { readDirectionPlan, readDirectionSuggestions, recoverAgentDirectionReview, resumeDirections, stageGeneralReview } from './careerGeneral'
 import { recordDirectionScore } from './careerScoreReceipt'
 import { careerReviewStage, isExperienceStage, productStages, resumeReviewStages, sectionReviewAgenda } from './careerProduct'
-import { resolveProviderConfig, getModelByMode } from './utils/aiProvider'
+import { getModelByMode } from './utils/aiProvider'
+import { modelProvider, type MainModel } from './modelSettings'
 import type { CareerAssessment, CareerFactGap, CareerMessage, CareerRequirement, CareerResume, CareerScore, CareerTarget, CareerTask, LoadCareerGuidance, LoadCareerJobWiki } from './career-types'
 
 const text = (max = 10000) => z.string().trim().min(1).max(max)
@@ -290,7 +291,7 @@ function createTask(body: unknown): CareerTask {
   return task
 }
 
-export function createCareerRouter(storage: LearningStorage, modelOf: (owner: string) => { provider: string; model?: string; apiKey: string } | undefined, invokeCareer: InvokeCareer = invokeCareerModel, loadRoleRules?: LoadCareerJobWiki, loadGuidance?: LoadCareerGuidance) {
+export function createCareerRouter(storage: LearningStorage, modelOf: (owner: string) => MainModel | undefined, invokeCareer: InvokeCareer = invokeCareerModel, loadRoleRules?: LoadCareerJobWiki, loadGuidance?: LoadCareerGuidance) {
   const router = express.Router()
   router.use((_req, res, next) => { res.locals.career = true; next() })
   const runtime = createCareerRuntime(storage)
@@ -340,8 +341,8 @@ export function createCareerRouter(storage: LearningStorage, modelOf: (owner: st
     options: { context?: Record<string, unknown>; verification?: EvidenceCheck[]; correction?: Record<string, unknown>; onContent?: (text: string) => void } = {}) {
     signal.throwIfAborted()
     const config = modelOf(owner)
-    const provider = config && resolveProviderConfig(config.provider)
-    if (!config || !provider) return fail('请先在学习助手中配置模型密钥', 409, 'configuration')
+    const provider = config && modelProvider(config)
+    if (!config || !provider) return fail('请先在工作台配置模型密钥', 409, 'configuration')
     const context = options.context ?? (options.verification ? { checks: options.verification } : careerInterviewContext(task, blocks(task)))
     const layout = task.layout && (phase === 'plan_direction' || phase === 'turn' || phase === 'closing')
       ? { layout: { pages: task.layout.pages, maxPages: 2, maxBodyChars: bodyLimits(task) } } : {}

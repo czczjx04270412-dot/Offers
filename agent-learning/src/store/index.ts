@@ -1,5 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit'
 import path, { bindPathSync, pathSyncListener, setSyncState } from './modules/pathStore'
+import chatDrafts from './modules/chatDrafts'
 import { LEARNING_USER_ID } from '../utils/store'
 
 // A module-local provider keeps the original learning state independent of resume state.
@@ -8,6 +9,7 @@ const store = configureStore({
   reducer: {
     user: () => localUser,
     path,
+    chatDrafts,
   },
   middleware: defaults => defaults().prepend(pathSyncListener.middleware),
 })

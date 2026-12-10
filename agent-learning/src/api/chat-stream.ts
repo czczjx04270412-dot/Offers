@@ -1,4 +1,5 @@
 import { ensureLearningSession } from '@learning/utils/http'
+import type { ChatApplicationCard, ChatApplicationCommand } from '@learning/types/chat'
 
 export type ChatStreamEvent = {
   content?: string
@@ -6,6 +7,8 @@ export type ChatStreamEvent = {
   status?: string
   query?: string
   sources?: Array<{ title: string; url: string }>
+  applicationCards?: ChatApplicationCard[]
+  applicationCommand?: ChatApplicationCommand
   [key: string]: unknown
 }
 
@@ -13,11 +16,13 @@ export class ChatStreamError extends Error {
   status: number
   current?: unknown
   code?: string
-  constructor(message: string, status: number, current?: unknown, code?: string) {
+  retryable?: boolean
+  constructor(message: string, status: number, current?: unknown, code?: string, retryable?: boolean) {
     super(message)
     this.status = status
     this.current = current
     this.code = code
+    this.retryable = retryable
   }
 }
 
@@ -36,7 +41,7 @@ export async function streamChat(
   })
   if (!response.ok) {
     const value = await response.json().catch(() => null)
-    throw new ChatStreamError(value?.message || '请求失败，请重试', response.status, value?.current, value?.code)
+    throw new ChatStreamError(value?.message || '请求失败，请重试', response.status, value?.current, value?.code, value?.retryable)
   }
   if (!response.body) throw new ChatStreamError('无法获取响应流', 0)
   const reader = response.body.getReader()
@@ -47,9 +52,10 @@ export async function streamChat(
     if (!data) return false
     if (data.trim() === '[DONE]') return true
     let event: ChatStreamEvent
-    try { event = JSON.parse(data) } catch { throw new Error('回复数据不完整，请重试') }
+    try { event = JSON.parse(data) } catch { throw new ChatStreamError('回复数据不完整，请重试', 0) }
     onEvent(event)
-    if (event.error) throw new ChatStreamError(event.error, 502, event.current, typeof event.code === 'string' ? event.code : undefined)
+    if (event.error) throw new ChatStreamError(event.error, 502, event.current, typeof event.code === 'string' ? event.code : undefined,
+      typeof event.retryable === 'boolean' ? event.retryable : undefined)
     return false
   }
   try {

@@ -1,4 +1,4 @@
-.page { min-height: 0; height: 100%; flex: 1; }
+.page { --chat-column-width: min(52rem, calc(100% - 112px)); min-height: 0; height: 100%; flex: 1; }
 .coachHeader {
   display: grid;
   grid-template-columns: minmax(110px, 1fr) minmax(0, 2.6fr) minmax(110px, 1fr);
@@ -64,17 +64,11 @@
 .learning p { white-space: pre-wrap; }
 .result { padding: 16px 0; font-size: 16px; line-height: 1.8; }
 .resultNote { color: var(--text-secondary); font-size: 12px; }
-.thinking { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--text-secondary); padding: 12px 0; min-height: 32px; }
-.dots { display: flex; gap: 4px; flex-shrink: 0; }
-.dots i { display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--primary-color); animation: pulse 1.2s infinite; }
-.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
-@keyframes pulse { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
 .footer { font-size: 12px; font-weight: 300; text-align: center; margin: 5px 0; color: var(--text-secondary); }
 @media (max-width: 700px) {
   .coachHeader { grid-template-columns: minmax(132px, 34%) minmax(0, 1fr); padding: 6px 12px; gap: 10px; }
   .resumeTitle { font-size: 14px; }
-  .page { height: auto; }
+  .page { --chat-column-width: calc(100% - 24px); height: auto; }
   .progressRail { left: 1px; width: 34px; }
   .progressButton { width: 32px; padding: 0 5px; }
   .progressMark { width: 14px; }

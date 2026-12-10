@@ -20,6 +20,7 @@ import { measureResumeLayout } from '@resume/lib/download-resume-pdf'
 import { ResumePdfOverflowError } from '@resume/lib/resume-export'
 import { ResumePreview } from '@resume/components/PreviewPanel'
 import ChatComposer from '../ChatComposer'
+import ChatWaiting from '../ChatWaiting'
 import CopyReplyButton from '../CopyReplyButton'
 import QuestionOptions from '../QuestionOptions'
 import chat from '../ChatId/index.module.less'
@@ -103,7 +104,7 @@ function ConfirmedChange({ change, pending }: { change: CareerTask['changes'][nu
   </div>
 }
 
-export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { onConfigure: (onSaved: () => void) => void; id: string; onUpdate: (task: CareerTask) => void; runtime: ChatSessionRuntime }) {
+export default function CareerCoach({ id, onUpdate, runtime, modelLabel }: { modelLabel?: string; id: string; onUpdate: (task: CareerTask) => void; runtime: ChatSessionRuntime }) {
   const navigate = useNavigate()
   const conversation = useCareerConversation(id, runtime, onUpdate)
   const { task: snapshot, loading, busy, kind, run, streamContent, submission, submissionMessageId, messages, feedback, retryRequest } = conversation
@@ -122,7 +123,7 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
   const [copyFailedId, setCopyFailedId] = useState('')
   const attemptedBackground = useRef(new Set<string>())
   const { textareaRef } = useAutoResizeTextarea({ value: answer, minHeight: 44, maxHeight: 280 })
-  const { containerRef, endRef, showJumpToBottom, onUserScroll, scrollToBottomAndLock } = useStreamingAutoFollow({
+  const { containerRef, endRef, showJumpToBottom, onUserScroll, onUserWheel, scrollToBottomAndLock } = useStreamingAutoFollow({
     isStreaming: busy, depKey: `${messages?.length}-${streamContent.length}-${task?.drafts.length}`, bottomThreshold: 24,
   })
   useEffect(() => () => draftPreflight.current?.abort(), [task?.id])
@@ -255,8 +256,11 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
     note = '暂时无法读取这段对话。'
     action = <button onClick={conversation.reload}>重新加载</button>
   } else if (feedback === 'configuration') {
-    note = '配置模型后即可继续。'
-    action = <button onClick={() => onConfigure(() => { void conversation.retry() })}>打开模型设置</button>
+    note = '请在工作台配置模型。'
+    action = <>
+      <Link to="/workspace/models" target="_blank" rel="noopener">打开工作台模型设置</Link>
+      <button onClick={() => { if (retryRequest) void conversation.retry(); else conversation.reload() }}>配置后重试</button>
+    </>
   } else if (feedback === 'invalid_resume') {
     note = '请核对简历和岗位要求，再重新分析。'
     action = <Link to={task?.originalResume.id ? `/resume/${task.originalResume.id}` : '/resume'}>查看简历</Link>
@@ -301,7 +305,7 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
         <div className={styles.resumeTitle} role="heading" aria-level={1}>{task?.title || '简历优化'}</div>
       </header>
       {ready && <SupplementProgress task={task!} />}
-      <div className={`${chat.chatConversation} ${styles.conversation}`} ref={containerRef} onScroll={onUserScroll} role="log" aria-label="与 KNOWVIA AI 的对话">
+      <div className={`${chat.chatConversation} ${styles.conversation}`} ref={containerRef} onScroll={onUserScroll} onWheel={onUserWheel} role="log" aria-label="与 KNOWVIA AI 的对话">
         {ready && <div className={`${chat.aiReply} ${styles.assistant}`}>
           <div className={styles.analysis} aria-label={general ? '简历优化进度' : '岗位分析与评分'}>
             {general?.direction && <details>
@@ -395,17 +399,21 @@ export default function CareerCoach({ id, onUpdate, runtime, onConfigure }: { on
           {applyError?.source === 'download' && <p role="alert" className={styles.actionError}>{applyError.text}</p>}
         </section></div>}
         {!!streamContent && <div className={`${chat.aiReply} ${styles.assistant}`} aria-label="正在生成的回复"><div className={chat.markdownContent}><Viewer value={streamContent} plugins={markdownPluginsNoHighlight} /></div></div>}
-        {((busy && !streamContent) || loading) && <div className={`${chat.aiReply} ${styles.assistant}`}><div className={styles.thinking} role="status" aria-label="Agent 工作进度"><span className={styles.dots} aria-hidden="true"><i /><i /><i /></span>{loading ? '正在读取简历分析…' : conversation.resyncing ? '正在同步最新对话…' : conversation.checking ? '正在核对这段经历…' : general && kind === 'start' ? '正在根据你的经历梳理求职方向…' : progress[kind] || '正在整理信息…'}</div></div>}
+        {((busy && !streamContent) || loading) && <div className={`${chat.aiReply} ${styles.assistant}`}>
+          <ChatWaiting label="Agent 工作进度" text={loading ? '正在读取简历分析…'
+            : conversation.resyncing ? '正在同步最新对话…' : conversation.checking ? '正在核对这段经历…'
+              : general && kind === 'start' ? '正在根据你的经历梳理求职方向…' : progress[kind] || '正在整理信息…'} />
+        </div>}
         {feedbackTarget === 'conversation' && feedbackRow && <div className={`${chat.aiReply} ${styles.assistant}`}>{feedbackRow}</div>}
         <div ref={endRef} className={chat.scrollSentinel} />
       </div>
-      {showJumpToBottom && busy && <div onClick={scrollToBottomAndLock} className={styles.jumpToBottom}><ScrollDownButton /></div>}
+      {showJumpToBottom && <ScrollDownButton className={styles.jumpToBottom} onClick={scrollToBottomAndLock} />}
     </div>
     {feedbackTarget === 'composer' && feedbackRow}
     <ChatComposer value={answer} textareaRef={textareaRef} onChange={event => setAnswer(event.target.value)}
       onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (!busy && !choosingDirection) void turn('answer') } }}
       onSend={() => void turn('answer')} onStop={conversation.stop} busy={busy} disabled={!ready || choosingDirection || applying || blocked}
-      mode={mode} onModeChange={() => setMode(value => value ? 0 : 1)} label="你的回答" maxLength={6000} />
+      mode={mode} onModeChange={() => setMode(value => value ? 0 : 1)} label="你的回答" maxLength={6000} modelLabel={modelLabel} />
     <div className={styles.footer}>内容由 AI 生成，请核对经历与数据</div>
     {preview && <Modal open title="预览优化后简历" width={880} footer={null} onCancel={() => setPreviewOpen(false)}
       styles={{ body: { maxHeight: '72dvh', overflowY: 'auto' } }}>

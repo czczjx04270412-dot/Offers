@@ -33,9 +33,13 @@
  */
 
 import { ChatOpenAI } from '@langchain/openai';
-import { ChatAnthropic } from '@langchain/anthropic';
+import { AnthropicMessagesChat } from './anthropicMessagesChat';
+import { GeminiChat } from './geminiChat';
+import { ChatCompletionStream } from './chatCompletionStream';
+import { relayTransport } from './relayTransport';
+import { OpenAIResponsesChat } from './openAIResponsesChat';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import type { ProviderConfig } from '../../utils/aiProvider';
+import { isCurrentGptModel, type ProviderConfig } from '../../utils/aiProvider';
 
 /**
  * 创建 LangChain ChatModel 实例的参数
@@ -48,6 +52,8 @@ export interface CreateModelParams {
   maxTokens?: number;        // 最大输出 token 数
   streaming?: boolean;       // 是否启用流式输出，默认 true
   modelKwargs?: Record<string, unknown>;  // 传递给模型 API 的额外参数（如 DeepSeek 的 thinking 控制）
+  reasoningEffort?: 'low' | 'high';
+  maxRetries?: number;
 }
 
 /**
@@ -90,6 +96,8 @@ export const createChatModel = ({
   maxTokens,
   streaming = true,
   modelKwargs,
+  reasoningEffort = 'low',
+  maxRetries,
 }: CreateModelParams): BaseChatModel => {
   /**
    * 【分支逻辑】
@@ -100,39 +108,46 @@ export const createChatModel = ({
    *   - apiStyle === 'openai'    → ChatOpenAI（通过 baseURL 区分不同供应商）
    */
   if (provider.apiStyle === 'anthropic') {
-    // ==================== Anthropic 供应商 ====================
-    return new ChatAnthropic({
+    // Claude 4.7 and later reject non-default sampling parameters.
+    const version = /^claude-[a-z]+-(\d+)(?:-(\d+))?/.exec(modelName);
+    const newerClaude = version && (Number(version[1]) > 4 || (version[1] === '4' && Number(version[2]) >= 7));
+    return new AnthropicMessagesChat({
       anthropicApiKey: apiKey,
       modelName,
-      temperature,
+      temperature: newerClaude ? null : temperature,
+      ...(newerClaude && { invocationKwargs: { top_k: undefined, top_p: undefined } }),
       maxTokens: maxTokens ?? 4096,  // Anthropic 要求必须传 maxTokens
       streaming,
+      ...(maxRetries !== undefined && { maxRetries }),
     });
   }
 
   // ==================== OpenAI 兼容供应商（6 个） ====================
   // 包括：OpenAI / Google / Moonshot / Deepseek / Qwen / GLM
   const baseUrl = extractBaseUrl(provider.baseUrl);
+  if (provider.canonicalName === 'OpenAI' && isCurrentGptModel(modelName)) {
+    // @ts-expect-error -- LangChain's inherited runnable types exceed TypeScript's instantiation depth.
+    return new OpenAIResponsesChat({ apiKey, baseUrl, modelName, maxTokens, effort: reasoningEffort });
+  }
 
   // Kimi K2.6 只允许 top_p=0.95，需要强制覆盖
-  const isMoonshot = provider.baseUrl.includes('moonshot');
+  const isMoonshot = provider.canonicalName === 'Moonshot';
+  const relay = provider.canonicalName === 'Relay';
+  const ChatModel = provider.canonicalName === 'Google' ? GeminiChat : ChatOpenAI;
 
-  // @ts-expect-error -- LangChain 的泛型嵌套层级过深，TS 编译器报 "类型实例化过深"，不影响运行
-  return new ChatOpenAI({
+  // ChatOpenAI forwards this configuration to the SDK for each completion.
+  const configuration = { baseURL: baseUrl, __streamClass: ChatCompletionStream, ...(relay && relayTransport) };
+  return new ChatModel({
     openAIApiKey: apiKey,
     modelName,
     temperature,
     ...(isMoonshot && { topP: 0.95 }),
     ...(maxTokens !== undefined && { maxTokens }),
     streaming,
-    configuration: {
-      // 【关键】通过 baseURL 让 ChatOpenAI 请求不同供应商的 API
-      // 例如传入 'https://api.deepseek.com/v1'，
-      // ChatOpenAI 内部会请求 'https://api.deepseek.com/v1/chat/completions'
-      baseURL: baseUrl,
-    },
+    ...(maxRetries !== undefined && { maxRetries }),
+    configuration,
     // 额外的模型 API 参数（如 DeepSeek 的 thinking 控制）
     // 会被展开到 API 请求体中
-    ...(modelKwargs && { modelKwargs }),
+    modelKwargs: { ...modelKwargs, ...(relay && { temperature: undefined }) },
   });
 };

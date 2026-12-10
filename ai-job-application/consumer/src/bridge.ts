@@ -21,7 +21,7 @@ function request<T>(command: 'PING' | 'OPEN_BOSS' | 'OPEN_LIEPIN' | 'OPEN_SHIXIS
   | 'SEND_GREETING' | 'FOCUS_GREETING' | 'FINISH_GREETING_BATCH' | 'VERIFY_BOSS_CONTACTS'
   | 'READ_BOSS_APPLICATIONS' | 'READ_FOLLOWUP' | 'CONNECT_FOLLOWUP' | 'DISCONNECT_FOLLOWUP' | 'ACK_FOLLOWUP'
   | 'OPEN_JOB' | 'JOB_OPEN_STATUS' | 'FOCUS_JOB'
-  | 'AUTOFILL_START' | 'AUTOFILL_STATUS' | 'AUTOFILL_CANCEL' | 'AUTOFILL_FOCUS', payload?: unknown): Promise<T> {
+  | 'AUTOFILL_START' | 'AUTOFILL_STATUS' | 'AUTOFILL_CANCEL' | 'AUTOFILL_FOCUS' | 'AUTOFILL_APPLIED' | 'AUTOFILL_RESPOND', payload?: unknown): Promise<T> {
   if (typeof window === 'undefined' || typeof location === 'undefined')
     return Promise.reject(new Error('浏览器连接需要在官网页面中使用。'));
   return new Promise((resolve, reject) => {
@@ -91,7 +91,8 @@ function publishConnection(next: BrowserConnection) {
 }
 let pendingPing: Promise<unknown> | null = null
 export function bridge<T>(command: Parameters<typeof request>[0], payload?: unknown): Promise<T> {
-  if (command !== 'PING') return request<T>(command, payload)
+  if (command !== 'PING' || (payload && typeof payload === 'object' && 'resumeTask' in payload))
+    return request<T>(command, payload)
   // Layout and record pages share one connection check; platform/busy PINGs remain distinct.
   if (payload === undefined && pendingPing) return pendingPing as Promise<T>
   publishConnection({ ...connection, checking: true })

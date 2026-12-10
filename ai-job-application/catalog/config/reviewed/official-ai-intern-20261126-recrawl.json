@@ -1,0 +1,1377 @@
+{
+  "batchId": "official-ai-intern-20261126-recrawl",
+  "inputSha256": "cc71cbe9d6022c9eada774d50d858a14ef1952223110a227750fefd92f192bea",
+  "reviewedAt": "2026-11-26T15:21:45.358Z",
+  "sources": [
+    {
+      "sourceId": "official-a25611eb8acd18647bd9",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://vivix-ai.jobs.feishu.cn/470370",
+      "company": "Vivix AI",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-a25611eb8acd18647bd9:internship",
+      "allowedHosts": [
+        "finance.sina.com.cn",
+        "vivix-ai.jobs.feishu.cn"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-7b0389d67a52b4631757",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://lilithgames.jobs.feishu.cn/intern",
+      "company": "莉莉丝游戏",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-7b0389d67a52b4631757:internship",
+      "allowedHosts": [
+        "lilithgames.jobs.feishu.cn",
+        "www.baijing.cn"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-fefdf900b43155a2b0c7",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://fastbase.jobs.feishu.cn/588906",
+      "company": "Fastlane",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-fefdf900b43155a2b0c7:internship",
+      "allowedHosts": [
+        "fastbase.jobs.feishu.cn",
+        "pitchhub.36kr.com"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-4cd8f6ee10e14b41273a",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://dmrobot.zhiye.com/",
+      "company": "戴盟机器人",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-4cd8f6ee10e14b41273a:internship",
+      "allowedHosts": [
+        "dmrobot.zhiye.com",
+        "m.pedaily.cn"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-ab4092a622c74247f0c6",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://wisecotech.zhiye.com/intern",
+      "company": "睿智科技（睿智合创）",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-ab4092a622c74247f0c6:internship",
+      "allowedHosts": [
+        "m.newseed.cn",
+        "wisecotech.zhiye.com"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-4c473c6cb690cacd6ad3",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://www.guangzhuiyuan.com/",
+      "company": "广州光锥元信息科技有限公司",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-4c473c6cb690cacd6ad3:internship",
+      "allowedHosts": [
+        "jy.scu.edu.cn",
+        "www.guangzhuiyuan.com",
+        "www.kchuhai.com"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-90051e833ca4f9a43897",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://zhiman.cn/zh/",
+      "company": "知满科技",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-90051e833ca4f9a43897:internship",
+      "allowedHosts": [
+        "maimai.cn",
+        "zhiman.cn"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-0f2562cd71efc497138e",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://www.genisomai.com/invite.html",
+      "company": "智身科技",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-0f2562cd71efc497138e:internship",
+      "allowedHosts": [
+        "app.mokahr.com",
+        "www.genisomai.com"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-88b8cdc5f5ed74e7f945",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://garden.tripolabs.com/seed/vast-candidate-intro/?lang=zh",
+      "company": "VAST（三启万物）",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-88b8cdc5f5ed74e7f945:internship",
+      "allowedHosts": [
+        "a9ihi0un9c.jobs.feishu.cn",
+        "garden.tripolabs.com",
+        "www.hengxucapital.com",
+        "www.thundersoft.com"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-ab66dfb4cee99b3f1b72",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://mindverse.jobs.feishu.cn/index",
+      "company": "杭州心识宇宙科技有限公司（Second Me）",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-ab66dfb4cee99b3f1b72:internship",
+      "allowedHosts": [
+        "mindverse.jobs.feishu.cn",
+        "www.nowcoder.com"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-ce972b43731f3aa66907",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://roboscience.jobs.feishu.cn/173950",
+      "company": "机器科学（RoboScience）",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-ce972b43731f3aa66907:internship",
+      "allowedHosts": [
+        "roboscience.jobs.feishu.cn",
+        "www.bjnews.com.cn"
+      ],
+      "enabled": false
+    },
+    {
+      "sourceId": "official-ef8ed72e30b2791b379f",
+      "kind": "enterprise",
+      "adapter": "reviewed-official",
+      "entryUrl": "https://wcn7iq2vq1am.jobs.feishu.cn/863711",
+      "company": "上海苏度科技有限公司",
+      "recruitmentChannel": "unknown",
+      "scopeKey": "official-ef8ed72e30b2791b379f:internship",
+      "allowedHosts": [
+        "vc.pedaily.cn",
+        "wcn7iq2vq1am.jobs.feishu.cn"
+      ],
+      "enabled": false
+    }
+  ],
+  "jobs": [
+    {
+      "sourceId": "official-a25611eb8acd18647bd9",
+      "sourceJobId": "7695757307506624787",
+      "company": "Vivix AI",
+      "title": "AI 玩法策划实习生（实时交互模型）",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "我们正在探索可实时交互的视频生成模型在互动娱乐领域的应用，现招募 AI 玩法策划实习生，参与创新玩法的研究、设计与原型验证。你将结合模型能力与用户需求，挖掘新的交互方式和游戏体验，并与团队协作，通过原型制作和用户测试推动创意落地。\n岗位职责\n玩法研究与体验分析：持续体验相关产品、AI 互动产品和不同类型的游戏，拆解互动方式、玩家动机与体验问题，输出有具体案例支撑的分析和玩法提案。\n创新玩法设计：围绕角色互动、场景探索、开放事件等方向提出创意，明确玩家的参与方式、操作反馈及体验目标，探索适合模型能力的新玩法。\n原型制作与验证：借助 AI 工具、交互脚本或原型工具，与团队协作制作 Demo，验证关键互动和玩法可行性。\n用户体验测试与迭代：参与试玩和用户交流，观察玩家的理解、操作与反馈，定位影响体验的问题，提出改进建议并跟进验证。\n模型能力与应用边界探索：通过实际测试，记录模型在不同互动场景下的表现与局限，为玩法设计和产品迭代提供依据。",
+      "requirements": "任职要求\n在校生，专业不限，对 AI 与互动娱乐有持续兴趣，愿意主动体验新产品、学习新工具。\n有较丰富的游戏经历，对至少一类游戏有深入理解，能够结合具体案例分析玩法的吸引力与改进空间。\n具备创意构思与清晰表达能力，能够将想法转化为具体的玩家操作、交互反馈和体验流程。\n愿意动手尝试，能够使用 AI 工具辅助调研、内容创作或原型表达，并根据测试结果调整方案。\n具备良好的沟通协作能力，能够整理清晰的方案、记录问题并推进改进。\n加分项\n有互动影游、galgame或乙女游戏的持续游玩经历，对角色塑造、关系发展、剧情节奏和互动细节有自己的观察，能够具体分析某段体验打动玩家的原因。\n深度使用过 AI 角色扮演或陪伴产品，有角色设定、Prompt、互动剧情、OC 或同人创作经验。\n做过小游戏、互动作品或 Game Jam 项目，或尝试过使用 AI 编程工具、Unity／Unreal 等制作原型。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：本次企业官网开放岗位接口返回该编号、实习类型与职责原文。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：2026-07-24 极客公园报道 Vivix 已完成 A 轮融资。\n融资来源：https://finance.sina.com.cn/tech/roll/2026-07-24/doc-iniixnhf1539366.shtml\n企业官网：https://vivix-ai.jobs.feishu.cn/470370",
+      "sourceUrl": "https://vivix-ai.jobs.feishu.cn/470370/position/7695757307506624787/detail",
+      "detailUrl": "https://vivix-ai.jobs.feishu.cn/470370/position/7695757307506624787/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "深圳",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://vivix-ai.jobs.feishu.cn/470370/position/7695757307506624787/detail",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"本次企业官网开放岗位接口返回该编号、实习类型与职责原文。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://vivix-ai.jobs.feishu.cn/470370",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://finance.sina.com.cn/tech/roll/2026-07-24/doc-iniixnhf1539366.shtml",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"2026-07-24 极客公园报道 Vivix 已完成 A 轮融资。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-7b0389d67a52b4631757",
+      "sourceJobId": "7677859640146692415",
+      "company": "莉莉丝游戏",
+      "title": "【27届校招储备】算法工程师",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "1. 负责LLM与Agent技术在游戏公司内部场景的落地应用，独立承担从需求拆解、方案设计到上线迭代的完整闭环。\n2. 设计与构建LLM Agent系统，包括但不限于Agent架构设计（Planning、Memory、Tool Use、Multi-Agent协作）、Agent Harness与评测体系搭建、Skills/工具生态建设。\n3. 运用Prompt Engineering、Context Engineering、RAG等技术优化LLM输出质量，使其对齐业务需求与人类偏好；负责RAG系统的架构设计、构建与持续优化。\n4. 跟踪前沿模型与Agent技术进展（如Agent Skills、Computer Use、MCP、长程任务执行等），评估其在业务场景的适用性并推动落地。\n5. 沉淀可复用的Agent基础设施与最佳实践，支持团队内多业务方向的LLM应用需求。",
+      "requirements": "1．专业背景：数学、统计学、计算机、AI、软件工程等相关专业，2027届硕博毕业生。\n2．编程能力：熟练掌握Python，具备良好的工程素养与代码规范意识；熟悉Linux、Git、Docker及后端服务开发，掌握RESTful API和SQL/NoSQL基础，理解并发、缓存等常见工程问题。\n3．LLM基础：了解主流开闭源模型的能力边界、特性差异与适用场景，能根据业务需求进行模型选型与组合。\n4．Agent能力：深入理解Agent架构、工具调用（Function Calling / Tool Use）、Agent Harness与评测、Skills体系及多Agent协作，具备完整的Agent系统设计与实现经验。\n5．系统思维：能独立拆解复杂问题，将模糊需求转化为清晰的技术方案，并合理权衡可行性、成本与风险。\n6．调研能力：能追踪、阅读并复现前沿论文与开源项目，独立完成技术方向的深度调研并输出可落地结论。\n7．综合素质：具备良好的协作、沟通与逻辑思维能力，自驱且结果导向，能在有限指导下独立推进项目。\n\n加分项：\n1．有异步编程、消息队列、分布式服务等高并发实践经验。\n2．有LLM微调（SFT、RLHF/DPO等）及多卡、分布式训练经验。\n3．有LLM/Agent评测集或自动化评测流水线建设经验。\n4．有高质量开源贡献、顶会论文或相关竞赛获奖经历。\n5．具备Web前端基础，能独立搭建Demo或内部工具。\n6．热爱游戏，对LLM与Agent技术在游戏领域的应用有思考。\n\n*仅限预计26年12月--27年12月毕业的在校生投递，实习表现优秀者将有机会转正留用。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：本次企业官网开放岗位接口返回该编号、实习类型与职责原文。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：白鲸出海企业资料显示上海莉莉丝科技股份有限公司为A轮。\n融资来源：https://www.baijing.cn/people/27409\n企业官网：https://lilithgames.jobs.feishu.cn/intern",
+      "sourceUrl": "https://lilithgames.jobs.feishu.cn/intern/position/7677859640146692415/detail",
+      "detailUrl": "https://lilithgames.jobs.feishu.cn/intern/position/7677859640146692415/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://lilithgames.jobs.feishu.cn/intern/position/7677859640146692415/detail",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"本次企业官网开放岗位接口返回该编号、实习类型与职责原文。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://lilithgames.jobs.feishu.cn/intern",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.baijing.cn/people/27409",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"白鲸出海企业资料显示上海莉莉丝科技股份有限公司为A轮。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-fefdf900b43155a2b0c7",
+      "sourceJobId": "7711941810117413130",
+      "company": "Fastlane",
+      "title": "产品经理（C端/DTC业务/有转正机会）",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "岗位简介\n伴随 AI 工具在 DTC 出海业务深度落地，我们希望寻找跳出传统产品执行范式的后备产品人才。本岗位具备管培属性，作为业务、设计、研发与 AI 工作流之间的核心枢纽，深度参与敏捷建站到长效业务增长全链路，依托 AI 能力解决品牌出海的真实业务问题，不局限于单一模块功能迭代。\n\n岗位职责：\n\n1. 业务需求分析与跨方共识对齐\n主动对接品牌客户、内部 GTM、营销等业务端，挖掘业务背后真实痛点；将复杂的商业诉求梳理、转译为统一可落地的产品逻辑，推动设计、研发等跨职能团队达成目标共识，避免被动承接零散需求。\n\n2. DTC 独立站产品方案设计与落地（以 Shopify 生态为主）\n将品牌方开拓新市场、提升客单价等商业目标，拆解为独立站可落地的产品解决方案。完成原型设计，结合业务场景筛选、集成第三方生态应用，输出完整的客户数字体验落地方案。\n\n3. AI 工作流产品验证与迭代优化\n参与 AI Agent、内部 AI 工作流 MVP 的评估与实测，区分适合 AI 自动化处理的环节，以及需要保留人工判断与介入的业务节点，基于业务视角输出优化迭代建议。",
+      "requirements": "1. 2027 届统招本科及以上学历，计算机、工业设计、心理学、商科等相关背景均可；具备良好的逻辑分析能力、理解力与基础审美感知。\n2. 对 AI 应用抱有浓厚兴趣，能够熟练借助 AI 工具完成数据分析、流程梳理、文档输出类工作，乐于尝试新工具。\n3. 优秀的沟通协调与共情能力，能够理解多方角色诉求，将专业信息清晰传递给不同协作方，推动项目落地。\n\n优先加分项：\n1. 实操使用过 Shopify 或同类建站工具，了解跨境电商独立站基础业务逻辑；\n2. 有 Coze、Dify 等低 / 无代码平台实践，搭建过 AI Bot 或自动化工作流；\n3. 实习、校园项目中，具备跨设计‑研发‑业务多方协同推进项目的实战经历。\n\n我们提供：\n1. Shopify Plus 白金合作伙伴业务平台：深度接触出海 DTC 真实商业场景，完整参与从客户需求到商业闭环的全链路业务，不局限于内部工具类产品工作。\n2. 管培式综合培养：避免单一螺丝钉式工作模式，由资深产品同事带教，通过轮岗覆盖业务、设计、技术多模块，构建完整的商业‑技术全局视野。\n3. AI 工具资源支持：对于能够提升协同效率、业务验证的 AI 相关工具，公司提供对应的资源与环境支持。\n4. 实习‑转正通道：面向 2027 届开放实习机会，实习综合评估优秀者，可直接获得正式 offer。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：本次企业官网开放岗位接口返回该编号、实习类型与职责原文。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：36氪企业融资历史及独家报道披露 Fastlane 完成近千万美元 A 轮融资。\n融资来源：https://pitchhub.36kr.com/project/1713090697538056\n企业官网：https://fastbase.jobs.feishu.cn/588906",
+      "sourceUrl": "https://fastbase.jobs.feishu.cn/588906/position/7711941810117413130/detail",
+      "detailUrl": "https://fastbase.jobs.feishu.cn/588906/position/7711941810117413130/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "深圳",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://fastbase.jobs.feishu.cn/588906/position/7711941810117413130/detail",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"本次企业官网开放岗位接口返回该编号、实习类型与职责原文。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://fastbase.jobs.feishu.cn/588906",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://pitchhub.36kr.com/project/1713090697538056",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"36氪企业融资历史及独家报道披露 Fastlane 完成近千万美元 A 轮融资。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-4cd8f6ee10e14b41273a",
+      "sourceJobId": "fc6edb7b-2ecb-40ee-b06e-05fc9cb5a295",
+      "company": "戴盟机器人",
+      "title": "具身智能研究实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "1. 研发业界领先的VLA及VTLA算法，探索触觉模态在模型训练中的know how，打造业界领先的机器人灵巧操作模型\n2. 研发后训练框架，探索触觉强化学习与Dagger的正确使用方式，提升模型后训练性能表现\n3. 研发Agentic Robot模型，探索GPT等语言大模型、JEV等决策大模型与操作模型的结合方式，以及与触觉模态的结合方式\n4. 参与大规模数据集的构建、算法模块的设计和优化、大规模的预训练后训练，在真实机器人上进行算法部署，完成真实场景中的复杂物理操作任务\n5. 形成具有影响力的工作，发表高水平技术报告/论文",
+      "requirements": "1. 硕士或博士，计算机、机器人、电子信息等相关专业背景；特别优秀可放宽至本科生\n2. 热爱前沿研究，自驱力强，有探索欲望和动力\n3. 熟悉VLA/WAM/RL/Agentic等前沿机器人学习算法，具有相关领域研究经验\n4. 有完整的研究经历，如在Robot/AI/CV领域顶级会议期刊发表过论文，或具有计算机/机器人领域顶级竞赛获奖经历，或有高影响力的项目经历（如Github项目）",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：企业北森渲染显示实习、深圳、2026-11-20发布及立即投递按钮。并与公司在香港中文大学（深圳）的实习公告交叉核验。\n企业融资阶段：A轮（披露原文：A+轮）\n融资依据：投资界记录 2026-08-11 完成数亿元 A+ 轮，由蚂蚁集团领投。\n融资来源：https://m.pedaily.cn/vc/company/689031.html\n企业官网：https://dmrobot.zhiye.com/",
+      "sourceUrl": "https://dmrobot.zhiye.com/social/detail?jobAdId=fc6edb7b-2ecb-40ee-b06e-05fc9cb5a295",
+      "detailUrl": "https://dmrobot.zhiye.com/social/detail?jobAdId=fc6edb7b-2ecb-40ee-b06e-05fc9cb5a295",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "深圳",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://dmrobot.zhiye.com/social/detail?jobAdId=fc6edb7b-2ecb-40ee-b06e-05fc9cb5a295",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"企业北森渲染显示实习、深圳、2026-11-20发布及立即投递按钮。并与公司在香港中文大学（深圳）的实习公告交叉核验。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://dmrobot.zhiye.com/",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://m.pedaily.cn/vc/company/689031.html",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A+轮\", \"financeEvidence\": \"投资界记录 2026-08-11 完成数亿元 A+ 轮，由蚂蚁集团领投。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ab4092a622c74247f0c6",
+      "sourceJobId": "ae2366a0-b6dc-4170-95e6-f7a661682440",
+      "company": "睿智科技（睿智合创）",
+      "title": "AI智能体开发实习生（信贷数据智能体方向）(J10414)",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "岗位职责\n1.参与信贷数据智能体（问数/取数 Agent）开发：把自然语言问题可靠地转成 SQL/查询并返回可解释结果，覆盖多轮追问、指标口径、结果可信度与权限控制等关键环节；\n2.参与建模辅助智能体、特征挖掘智能体开发：用 LLM/Agent 辅助特征衍生、变量筛选、模型调参与结果解读，把风控建模方法论沉淀为智能体可复用的知识与工具；\n3.参与智能体工程化落地：Prompt 工程、Agent 工作流编排、MCP/工具调用（function calling）、RAG/知识库构建，并在真实业务数据上做效果评估与准确率迭代；\n4.参与数据与语义层建设：协助梳理数据表/字段字典、指标口径与同义词，让智能体\"看得懂\"业务数据的含义；\n5.协助项目文档、案例材料、客户访谈纪要等技术内容产出。",
+      "requirements": "岗位要求\n1.27 届硕士及以上，计算机、统计、计算数学、应用数学等相关专业；本科及硕士均为国内外名校优先；\n2.一周至少实习 5 天，可连续实习 3 个月及以上。\n3.熟练掌握 Python，具备扎实的 SQL 与数据处理能力（多表关联、窗口函数、数据清洗），能独立完成从数据到结论的完整链路；\n4.有 LLM 应用开发经验或强烈兴趣，了解 Prompt 工程、Agent 工作流、工具调用、RAG 等基本原理；用过 LangChain / Dify / Coze 等框架者优先；\n5.熟悉主流机器学习算法（LR/GBDT/XGBoost/LightGBM/DNN 等），理解建模基本流程（特征工程、评估、调参）；\n6.有较强的数理统计功底与数据意识，能把模糊的业务问题拆解为可执行的数据问题；\n7.动手能力强、主动性高 —— 不只是\"研究\"，更要把想法落成可运行的代码和可交付的产出物；\n8.有评估意识：知道如何给一个智能体/模型定义正确率，并有办法度量它。\n9.加分项\na.有 NL2SQL / 问数 / 数据分析 Agent 相关实践；\nb.了解 MCP 协议，有 RAG / 知识库构建经验；\nc.有 WorkBuddy / Codex / Claude Code / Trae 等 AI 编程工具经验、VibeCoding 习惯；\nd.有信贷风控/银行数据相关实习或项目经历。\nAI一键网申\n看睿智科技其他在招岗位",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：企业北森详情逐条渲染并核对职位编号、实习类别、工作地点、正文与立即投递入口。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\n融资来源：https://m.newseed.cn/project/79984\n企业官网：https://wisecotech.zhiye.com/intern",
+      "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=ae2366a0-b6dc-4170-95e6-f7a661682440",
+      "detailUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=ae2366a0-b6dc-4170-95e6-f7a661682440",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=ae2366a0-b6dc-4170-95e6-f7a661682440",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"企业北森详情逐条渲染并核对职位编号、实习类别、工作地点、正文与立即投递入口。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://m.newseed.cn/project/79984",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ab4092a622c74247f0c6",
+      "sourceJobId": "08a9a02f-f680-4e97-8108-ac0d7668501d",
+      "company": "睿智科技（睿智合创）",
+      "title": "智能体应用开发实习生（AI Agent 方向）(J10413)",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "岗位职责\n1. 参与基于大语言模型（LLM）的智能体应用设计与开发，覆盖工具调用（Tool Use）、RAG 知识库问答、工作流编排、多智能体协作等场景；\n2. 负责 Agent 应用的 Prompt 设计与调优、评测体系建设，持续提升回答质量与任务完成率；\n3. 参与业务需求分析，将实际业务场景抽象为可落地的 Agent 方案并推动上线迭代；\n4. 跟踪 LLM 与 Agent 领域前沿技术（框架、模型、工程实践），输出技术调研与内部分享。",
+      "requirements": "1. 本科及以上学历在读，计算机、人工智能、软件工程、数学等相关专业优先；\n2. 熟练掌握 Python，具备扎实的编程基础与良好的工程习惯；\n3. 了解 LLM 基本原理与 API 使用，对 Prompt Engineering、RAG、Function Calling 等有认知或实践经验；\n4. 学习能力强、主动性好，能独立拆解问题并推动落地；\n5. 每周可实习 4 天以上、持续 3 个月以上者优先。\nAI一键网申\n看睿智科技其他在招岗位",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：企业北森详情逐条渲染并核对职位编号、实习类别、工作地点、正文与立即投递入口。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\n融资来源：https://m.newseed.cn/project/79984\n企业官网：https://wisecotech.zhiye.com/intern",
+      "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=08a9a02f-f680-4e97-8108-ac0d7668501d",
+      "detailUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=08a9a02f-f680-4e97-8108-ac0d7668501d",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=08a9a02f-f680-4e97-8108-ac0d7668501d",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"企业北森详情逐条渲染并核对职位编号、实习类别、工作地点、正文与立即投递入口。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://m.newseed.cn/project/79984",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ab4092a622c74247f0c6",
+      "sourceJobId": "da2763e9-84ad-41bf-ad5c-f6996091bbf1",
+      "company": "睿智科技（睿智合创）",
+      "title": "AI Agent 开发实习生(J10412)",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "岗位职责\n1.参与金融业务场景AI智能体的开发与工作流编排，把业务需求转化为智能体工作流；\n2.基于LangChain/Dify等框架做提示词工程、工具调用封装、多Agent协同开发;\n3.参与Agent能力评测体系，包括任务完成率、幻觉率、推理可追溯性等核心指标;\n4.迭代优化提示词、知识库、工具调用、工作流，做端到端效果、性能、稳定性优化;\n5.输出技术文档，沉淀通用组件与可复用模板。探索和实践最新的Agent技术。",
+      "requirements": "1.本科及以上，计算机、软件工程、人工智能、统计学等相关专业;\n2.熟悉Python开发，熟悉至少一种后端框架(FastAPI/ Flask / Django)\n3.熟悉任一AI Agent产品(Cursor/Codex/Qoder/Anthropic Claude Agent等)\n4.了解LangChain/AutoGen/Dify任一框架，熟悉主流大模型API调用方式(OpenAI/通义千问/DeepSeek等)\n5.了解大模型AIAgent，包括Agent的规划(Planning)、工具调用(ToolUse)、记忆管理(Memory)等核心模块\n6.了解Transformer架构、Attention注意力机及主流大模型技术原理\n【加分项】\n1.对金融风控基础业务流程有一定的了解\n2.对数据仓库，数据集市，ETL等数据建设有一定了解\nAI一键网申\n看睿智科技其他在招岗位",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：企业北森详情逐条渲染并核对职位编号、实习类别、工作地点、正文与立即投递入口。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\n融资来源：https://m.newseed.cn/project/79984\n企业官网：https://wisecotech.zhiye.com/intern",
+      "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=da2763e9-84ad-41bf-ad5c-f6996091bbf1",
+      "detailUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=da2763e9-84ad-41bf-ad5c-f6996091bbf1",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "北京",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern/detail?jobAdId=da2763e9-84ad-41bf-ad5c-f6996091bbf1",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"企业北森详情逐条渲染并核对职位编号、实习类别、工作地点、正文与立即投递入口。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://wisecotech.zhiye.com/intern",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://m.newseed.cn/project/79984",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"清科旗下新芽的项目融资历史标注 A 轮，企业招聘介绍亦记载已完成 A 轮。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-4c473c6cb690cacd6ad3",
+      "sourceJobId": "0ec88184c84243a8b006070863ab4184-product-intern",
+      "company": "广州光锥元信息科技有限公司",
+      "title": "产品实习生（AI产品/多媒体/影像方向，有转正机会）",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "协助调研 AI 产品需求场景和市场机会，梳理产品方案、撰写 PRD，参与 AI 技术原型及效果验证，同时使用 Agent 搭建内部提效小工具。",
+      "requirements": "本科及以上，专业不限，每周至少 3 天、希望持续 3 个月以上，具备逻辑思考、沟通协作能力和影像类软件使用经验，了解 AIGC 或 AI Agent 为加分。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26 四川大学就业网雇主逐岗公告明确标注实习，提供公司域名邮箱直投，岗位有效期为 2026-11-29 23:59:59。吉林大学雇主的 2027 届秋季招聘简章有同岗正文与同一申请邮箱。\n企业融资阶段：未融资（披露原文：未融资）\n融资依据：快出海的同名企业档案明确将融资情况列为「未融资」，简介和地址均可与雇主公告对照。\n融资来源：https://www.kchuhai.com/company/view-12766.html\n企业官网：https://www.guangzhuiyuan.com/",
+      "sourceUrl": "https://jy.scu.edu.cn/index/index/employjobdetail.html?data=MDAwMDAwMDAwMJG6n3_Ed6imi4qQtLh4Y92Kuba-ynbddricp9CWi5qikaeWacSdqLqGfaK2w4iil5C4zNbGiL-E",
+      "detailUrl": "https://jy.scu.edu.cn/index/index/employjobdetail.html?data=MDAwMDAwMDAwMJG6n3_Ed6imi4qQtLh4Y92Kuba-ynbddricp9CWi5qikaeWacSdqLqGfaK2w4iil5C4zNbGiL-E",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "广州 · 天河",
+      "educationRaw": "本科及以上",
+      "salaryRaw": "300 元/天",
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "未融资",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://jy.scu.edu.cn/index/index/employjobdetail.html?data=MDAwMDAwMDAwMJG6n3_Ed6imi4qQtLh4Y92Kuba-ynbddricp9CWi5qikaeWacSdqLqGfaK2w4iil5C4zNbGiL-E",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26 四川大学就业网雇主逐岗公告明确标注实习，提供公司域名邮箱直投，岗位有效期为 2026-11-29 23:59:59。吉林大学雇主的 2027 届秋季招聘简章有同岗正文与同一申请邮箱。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.guangzhuiyuan.com/",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.kchuhai.com/company/view-12766.html",
+          "locator": "{\"stage\": \"未融资\", \"rawStage\": \"未融资\", \"financeEvidence\": \"快出海的同名企业档案明确将融资情况列为「未融资」，简介和地址均可与雇主公告对照。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-90051e833ca4f9a43897",
+      "sourceJobId": "zhiman-llm-algorithm-intern",
+      "company": "知满科技",
+      "title": "大模型算法实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "参与大模型训练数据处理、构建提示词自动化评估体系，并开发智能体模块以支持多个 MCP 工具协同。",
+      "requirements": "熟练 Python、PyTorch 和 Transformer，具备 Hugging Face Transformers 或 LangChain 项目调优经验，每周至少 4 天、连续至少 3 个月。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 企业官网「在招职位」逐岗标注实习、列明工作地点和职责，并提供公司域名邮箱申请。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：知满科技招聘方 HR 公开表示公司已完成 A 轮，UniqueBase 公司档案阶段也列 A 轮。官网新闻中心明确披露的融资公告为 2025 年天使轮，故 A 轮暂以 HR 更新和企业档案为证据，暂无公司 A 轮公告。\n融资来源：https://maimai.cn/article/detail?efid=cLDKfNVRPC4l7xdfYtm07g&fid=1921319715\n企业官网：https://zhiman.cn/zh/",
+      "sourceUrl": "https://zhiman.cn/zh/careers/#:~:text=%E5%A4%A7%E6%A8%A1%E5%9E%8B%E7%AE%97%E6%B3%95%E5%AE%9E%E4%B9%A0%E7%94%9F",
+      "detailUrl": "https://zhiman.cn/zh/careers/#:~:text=%E5%A4%A7%E6%A8%A1%E5%9E%8B%E7%AE%97%E6%B3%95%E5%AE%9E%E4%B9%A0%E7%94%9F",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "北京 / 上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://zhiman.cn/zh/careers/#:~:text=%E5%A4%A7%E6%A8%A1%E5%9E%8B%E7%AE%97%E6%B3%95%E5%AE%9E%E4%B9%A0%E7%94%9F",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 企业官网「在招职位」逐岗标注实习、列明工作地点和职责，并提供公司域名邮箱申请。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://zhiman.cn/zh/",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://maimai.cn/article/detail?efid=cLDKfNVRPC4l7xdfYtm07g&fid=1921319715",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"知满科技招聘方 HR 公开表示公司已完成 A 轮，UniqueBase 公司档案阶段也列 A 轮。官网新闻中心明确披露的融资公告为 2025 年天使轮，故 A 轮暂以 HR 更新和企业档案为证据，暂无公司 A 轮公告。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-90051e833ca4f9a43897",
+      "sourceJobId": "zhiman-ai-engineering-intern",
+      "company": "知满科技",
+      "title": "AI 工程实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "开发并优化 Agent、RAG、工作流、MCP 工具调用和知识库功能，建设后端接口与模型调用服务，测试检索和智能体执行链。",
+      "requirements": "本科及以上在读，熟悉 Python、常用后端框架、数据库和 Git，了解至少一种大模型应用开发技术，每周至少 4 天、连续至少 3 个月。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 企业官网「在招职位」逐岗标注实习、列明工作地点和职责，并提供公司域名邮箱申请。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：知满科技招聘方 HR 公开表示公司已完成 A 轮，UniqueBase 公司档案阶段也列 A 轮。官网新闻中心明确披露的融资公告为 2025 年天使轮，故 A 轮暂以 HR 更新和企业档案为证据，暂无公司 A 轮公告。\n融资来源：https://maimai.cn/article/detail?efid=cLDKfNVRPC4l7xdfYtm07g&fid=1921319715\n企业官网：https://zhiman.cn/zh/",
+      "sourceUrl": "https://zhiman.cn/zh/careers/#:~:text=AI%20%E5%B7%A5%E7%A8%8B%E5%AE%9E%E4%B9%A0%E7%94%9F",
+      "detailUrl": "https://zhiman.cn/zh/careers/#:~:text=AI%20%E5%B7%A5%E7%A8%8B%E5%AE%9E%E4%B9%A0%E7%94%9F",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "北京 / 上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://zhiman.cn/zh/careers/#:~:text=AI%20%E5%B7%A5%E7%A8%8B%E5%AE%9E%E4%B9%A0%E7%94%9F",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 企业官网「在招职位」逐岗标注实习、列明工作地点和职责，并提供公司域名邮箱申请。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://zhiman.cn/zh/",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://maimai.cn/article/detail?efid=cLDKfNVRPC4l7xdfYtm07g&fid=1921319715",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"知满科技招聘方 HR 公开表示公司已完成 A 轮，UniqueBase 公司档案阶段也列 A 轮。官网新闻中心明确披露的融资公告为 2025 年天使轮，故 A 轮暂以 HR 更新和企业档案为证据，暂无公司 A 轮公告。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-90051e833ca4f9a43897",
+      "sourceJobId": "zhiman-ai-product-intern",
+      "company": "知满科技",
+      "title": "AI 产品实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "参与智能体平台的任务协作、构建器、Skill 及 A2A 能力设计，将业务流程抽象为可复用的 Agent、技能和工作流，推进与产品化。",
+      "requirements": "具备业务流程拆解与用户体验判断能力，有 Agent、工作流或 Skill 实践，熟练使用至少一种主流大模型，每周至少 4 天、连续至少 3 个月。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26 企业官网「在招职位」逐岗标注实习、列明工作地点和职责，并提供公司域名邮箱申请。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：知满科技招聘方 HR 公开表示公司已完成 A 轮，UniqueBase 公司档案阶段也列 A 轮。官网新闻中心明确披露的融资公告为 2025 年天使轮，故 A 轮暂以 HR 更新和企业档案为证据，暂无公司 A 轮公告。\n融资来源：https://maimai.cn/article/detail?efid=cLDKfNVRPC4l7xdfYtm07g&fid=1921319715\n企业官网：https://zhiman.cn/zh/",
+      "sourceUrl": "https://zhiman.cn/zh/careers/#:~:text=AI%20%E4%BA%A7%E5%93%81%E5%AE%9E%E4%B9%A0%E7%94%9F",
+      "detailUrl": "https://zhiman.cn/zh/careers/#:~:text=AI%20%E4%BA%A7%E5%93%81%E5%AE%9E%E4%B9%A0%E7%94%9F",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://zhiman.cn/zh/careers/#:~:text=AI%20%E4%BA%A7%E5%93%81%E5%AE%9E%E4%B9%A0%E7%94%9F",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26 企业官网「在招职位」逐岗标注实习、列明工作地点和职责，并提供公司域名邮箱申请。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://zhiman.cn/zh/",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://maimai.cn/article/detail?efid=cLDKfNVRPC4l7xdfYtm07g&fid=1921319715",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"知满科技招聘方 HR 公开表示公司已完成 A 轮，UniqueBase 公司档案阶段也列 A 轮。官网新闻中心明确披露的融资公告为 2025 年天使轮，故 A 轮暂以 HR 更新和企业档案为证据，暂无公司 A 轮公告。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-0f2562cd71efc497138e",
+      "sourceJobId": "bf3624f0-5e0c-4450-9d2a-40558d852967",
+      "company": "智身科技",
+      "title": "机器人软件开发实习生（C++ / ROS2 方向）",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "在系统、平台和机器人 Agent 方向中匹配；Agent 方向开发机器人端任务规划、技能编排和感知执行链路，使用 ROS2 封装控制接口，探索 LLM/VLA 与机器人工具链集成。",
+      "requirements": "计算机、机器人等相关专业本科及以上在读，掌握现代 C++、具备 ROS2 实践，熟悉 Linux、CMake 与 Git。有函数调用/MCP 或 VLA 实践优先。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 从企业官网进入专属 Moka 招聘站，公开列表包含该 ID 且 status=open；浏览器实际渲染岗位全文和「申请职位」按钮。\n企业融资阶段：B轮（披露原文：B轮战略融资）\n融资依据：企业官网新闻栏披露 2026-09-20 完成数亿元 B 轮战略融资，由 Stone Venture（磊石资本）领投。\n融资来源：https://www.genisomai.com/news-5-2.html\n企业官网：https://www.genisomai.com/invite.html",
+      "sourceUrl": "https://app.mokahr.com/social-recruitment/zhishenkeji/169984?locale=zh-CN#/job/bf3624f0-5e0c-4450-9d2a-40558d852967",
+      "detailUrl": "https://app.mokahr.com/social-recruitment/zhishenkeji/169984?locale=zh-CN#/job/bf3624f0-5e0c-4450-9d2a-40558d852967",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "苏州",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "B轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://app.mokahr.com/social-recruitment/zhishenkeji/169984?locale=zh-CN#/job/bf3624f0-5e0c-4450-9d2a-40558d852967",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 从企业官网进入专属 Moka 招聘站，公开列表包含该 ID 且 status=open；浏览器实际渲染岗位全文和「申请职位」按钮。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.genisomai.com/invite.html",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.genisomai.com/news-5-2.html",
+          "locator": "{\"stage\": \"B轮\", \"rawStage\": \"B轮战略融资\", \"financeEvidence\": \"企业官网新闻栏披露 2026-09-20 完成数亿元 B 轮战略融资，由 Stone Venture（磊石资本）领投。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-88b8cdc5f5ed74e7f945",
+      "sourceJobId": "7668205648982771995",
+      "company": "VAST（三启万物）",
+      "title": "AI Full-Stack Intern EngineeAI全栈工程实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "发现用户实际需求，负责现有 AI 产品的功能设计、实现与迭代，独立推进新产品从构思、开发到上线。",
+      "requirements": "熟悉至少一种 AI Coding 工具，深入使用图像、文字、视频中的至少两类 AI 工具，有独立产品思考；专业不限，计算机、物联网或 3D 背景优先。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26 企业飞书校园官方公开在招列表包含该 ID；逐岗接口为实习，channel_online_status=1。\n企业融资阶段：B轮（披露原文：B+轮）\n融资依据：投资方中科创达官网确认 VAST 在 2026 年 9 月完成 B 和 B+ 两轮，合计约 30 亿元；按 B+ 归入 B 轮。\n融资来源：https://www.thundersoft.com/news/vast-series-b-funding/\n企业官网：https://garden.tripolabs.com/seed/vast-candidate-intro/?lang=zh",
+      "sourceUrl": "https://a9ihi0un9c.jobs.feishu.cn/campus/position/7668205648982771995/detail",
+      "detailUrl": "https://a9ihi0un9c.jobs.feishu.cn/campus/position/7668205648982771995/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "北京 / 上海 / 杭州",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "B轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://a9ihi0un9c.jobs.feishu.cn/campus/position/7668205648982771995/detail",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26 企业飞书校园官方公开在招列表包含该 ID；逐岗接口为实习，channel_online_status=1。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://garden.tripolabs.com/seed/vast-candidate-intro/?lang=zh",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.thundersoft.com/news/vast-series-b-funding/",
+          "locator": "{\"stage\": \"B轮\", \"rawStage\": \"B+轮\", \"financeEvidence\": \"投资方中科创达官网确认 VAST 在 2026 年 9 月完成 B 和 B+ 两轮，合计约 30 亿元；按 B+ 归入 B 轮。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-88b8cdc5f5ed74e7f945",
+      "sourceJobId": "7697094255509063978",
+      "company": "VAST（三启万物）",
+      "title": "Agent 3D Effect Evaluation Intern Agent 3D效果评测实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "用用户是否愿意下单定义 AI 3D 打印效果，设计评测标准并执行评测定位问题，与 Agent 研发共同优化生成策略和链路，与供应链沉淀打印知识库。",
+      "requirements": "本科及以上在读，至少一段互联网实习，有 AI 多模态或评测产品经验优先，熟悉 3D 打印流程和至少一种 AI 3D/建模工具。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26 企业飞书校园官方公开在招列表包含该 ID；逐岗接口为实习，channel_online_status=1。\n企业融资阶段：B轮（披露原文：B+轮）\n融资依据：投资方中科创达官网确认 VAST 在 2026 年 9 月完成 B 和 B+ 两轮，合计约 30 亿元；按 B+ 归入 B 轮。\n融资来源：https://www.thundersoft.com/news/vast-series-b-funding/\n企业官网：https://garden.tripolabs.com/seed/vast-candidate-intro/?lang=zh",
+      "sourceUrl": "https://a9ihi0un9c.jobs.feishu.cn/campus/position/7697094255509063978/detail",
+      "detailUrl": "https://a9ihi0un9c.jobs.feishu.cn/campus/position/7697094255509063978/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "杭州",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "B轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://a9ihi0un9c.jobs.feishu.cn/campus/position/7697094255509063978/detail",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26 企业飞书校园官方公开在招列表包含该 ID；逐岗接口为实习，channel_online_status=1。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://garden.tripolabs.com/seed/vast-candidate-intro/?lang=zh",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.thundersoft.com/news/vast-series-b-funding/",
+          "locator": "{\"stage\": \"B轮\", \"rawStage\": \"B+轮\", \"financeEvidence\": \"投资方中科创达官网确认 VAST 在 2026 年 9 月完成 B 和 B+ 两轮，合计约 30 亿元；按 B+ 归入 B 轮。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ab66dfb4cee99b3f1b72",
+      "sourceJobId": "7564251699256084779",
+      "company": "杭州心识宇宙科技有限公司（Second Me）",
+      "title": "AI Native全栈实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "参与从 0 到 1 开发 AI 社交全栈系统，端到端开发有记忆和对话能力的智能体等场景，参与大模型用户画像与推荐系统落地。",
+      "requirements": "有 AI 编程工具及 AI 原生项目经验，具备 SQL、缓存、队列、测试和 CI/CD 等工程基础；每周现场 5 天，至少 6 个月。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 企业专属飞书官网公开在招列表共 5 岗，含该对应 ID，类型为实习。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：牛客同一法人雇主档案列 A 轮；SohoBlink 逐轮数据库按完整法人名称列出 2026-06-02 数千万美元 A 轮。二者都指杭州心识宇宙，不使用另一个深圳心洲的交易记录。\n融资来源：https://www.nowcoder.com/enterprise/149396\n企业官网：https://mindverse.jobs.feishu.cn/index",
+      "sourceUrl": "https://mindverse.jobs.feishu.cn/index/position/7564251699256084779/detail",
+      "detailUrl": "https://mindverse.jobs.feishu.cn/index/position/7564251699256084779/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "杭州",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://mindverse.jobs.feishu.cn/index/position/7564251699256084779/detail",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 企业专属飞书官网公开在招列表共 5 岗，含该对应 ID，类型为实习。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://mindverse.jobs.feishu.cn/index",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.nowcoder.com/enterprise/149396",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"牛客同一法人雇主档案列 A 轮；SohoBlink 逐轮数据库按完整法人名称列出 2026-06-02 数千万美元 A 轮。二者都指杭州心识宇宙，不使用另一个深圳心洲的交易记录。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ab66dfb4cee99b3f1b72",
+      "sourceJobId": "7562074005634271524",
+      "company": "杭州心识宇宙科技有限公司（Second Me）",
+      "title": "AI Native 开发实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "构建 AI 社交用户画像和推荐系统，包括事件采集、画像建模、召回重排与 A/B 实验；端到端开发有记忆、对话能力的智能体或社交应用，基于对话质量等指标优化。",
+      "requirements": "有 AI 编程与大模型、RAG、Agent 或向量数据库等项目经验，具备工程与数据基础；每周现场至少 4 天，连续至少 3 个月。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 企业专属飞书官网公开在招列表共 5 岗，含该对应 ID，类型为实习。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：牛客同一法人雇主档案列 A 轮；SohoBlink 逐轮数据库按完整法人名称列出 2026-06-02 数千万美元 A 轮。二者都指杭州心识宇宙，不使用另一个深圳心洲的交易记录。\n融资来源：https://www.nowcoder.com/enterprise/149396\n企业官网：https://mindverse.jobs.feishu.cn/index",
+      "sourceUrl": "https://mindverse.jobs.feishu.cn/index/position/7562074005634271524/detail",
+      "detailUrl": "https://mindverse.jobs.feishu.cn/index/position/7562074005634271524/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "杭州",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://mindverse.jobs.feishu.cn/index/position/7562074005634271524/detail",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 企业专属飞书官网公开在招列表共 5 岗，含该对应 ID，类型为实习。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://mindverse.jobs.feishu.cn/index",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.nowcoder.com/enterprise/149396",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"牛客同一法人雇主档案列 A 轮；SohoBlink 逐轮数据库按完整法人名称列出 2026-06-02 数千万美元 A 轮。二者都指杭州心识宇宙，不使用另一个深圳心洲的交易记录。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-88b8cdc5f5ed74e7f945",
+      "sourceJobId": "7706820783129938219",
+      "company": "VAST（三启万物）",
+      "title": "Agent全栈开发实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "参与 Tripo Studio 的 3D 生成、编辑和使用相关产品研发，负责前端交互、后端 API 和数据存储，推进完整功能交付与体验优化，并探索 AI Agent 在产品和研发流程中的落地。",
+      "requirements": "本科或研究生在读。熟悉 Vue 或 React，掌握 Go、Node.js 或 Python 其中一项，能独立调试、联调与测试。有 Agent、MCP、模型 API 或研发自动化实践加分。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 企业飞书内推公开在招列表为实习，返回岗位 ID。内推岗位详情与校招详情均返回 200 和同名标题。\n企业融资阶段：B轮（披露原文：B+轮）\n融资依据：投资人恒旭资本公告，VAST 完成 B 轮、B+轮合计约 30 亿元。\n融资来源：https://www.hengxucapital.com/index.php?c=show&id=729\n企业官网：https://a9ihi0un9c.jobs.feishu.cn/s/vw6AsPMwT_k",
+      "sourceUrl": "https://a9ihi0un9c.jobs.feishu.cn/referral/campus/position/7706820783129938219/detail",
+      "detailUrl": "https://a9ihi0un9c.jobs.feishu.cn/referral/campus/position/7706820783129938219/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "北京",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "B轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://a9ihi0un9c.jobs.feishu.cn/referral/campus/position/7706820783129938219/detail",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 企业飞书内推公开在招列表为实习，返回岗位 ID。内推岗位详情与校招详情均返回 200 和同名标题。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://a9ihi0un9c.jobs.feishu.cn/s/vw6AsPMwT_k",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.hengxucapital.com/index.php?c=show&id=729",
+          "locator": "{\"stage\": \"B轮\", \"rawStage\": \"B+轮\", \"financeEvidence\": \"投资人恒旭资本公告，VAST 完成 B 轮、B+轮合计约 30 亿元。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ce972b43731f3aa66907",
+      "sourceJobId": "7555476597168703783",
+      "company": "机器科学（RoboScience）",
+      "title": "大模型Agent算法实习生（多模态方向）",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "面向 Agent、视觉语言模型和具身模型建设多模态训练数据，实施场景微调并搭建数据质量与多样性评估，持续优化具体任务表现。",
+      "requirements": "熟悉大模型或多模态 NLP、CV 方向，能做大规模数据处理，理解 LLM 微调。熟悉 PyTorch、Hugging Face，有模型训练和提示词工程实践者优先。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 企业飞书官网公开在招列表返回该职位，招聘类型标记为实习，城市为深圳。\n企业融资阶段：A轮（披露原文：A2轮）\n融资依据：2026-11-02 公司宣布完成数亿元 A2 轮融资，琥珀资本、鸿瑞达投资和上海半导体产投联合领投。A2 为 A 轮后续轮次，保留原始标签。\n融资来源：https://www.bjnews.com.cn/detail/1793594711129285.html\n企业官网：https://roboscience.jobs.feishu.cn/173950",
+      "sourceUrl": "https://roboscience.jobs.feishu.cn/173950/position/7555476597168703783/detail",
+      "detailUrl": "https://roboscience.jobs.feishu.cn/173950/position/7555476597168703783/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "深圳",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://roboscience.jobs.feishu.cn/173950/position/7555476597168703783/detail",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 企业飞书官网公开在招列表返回该职位，招聘类型标记为实习，城市为深圳。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://roboscience.jobs.feishu.cn/173950",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.bjnews.com.cn/detail/1793594711129285.html",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A2轮\", \"financeEvidence\": \"2026-11-02 公司宣布完成数亿元 A2 轮融资，琥珀资本、鸿瑞达投资和上海半导体产投联合领投。A2 为 A 轮后续轮次，保留原始标签。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ce972b43731f3aa66907",
+      "sourceJobId": "7577679583996135726",
+      "company": "机器科学（RoboScience）",
+      "title": "软件产品经理实习生（机器人平台/系统方向）",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "规划机器人操作系统、调度平台和 AI 功能模块，梳理需求、定义交互和接口、输出 PRD，跟进研发、功能验收和用户反馈迭代。",
+      "requirements": "本科及以上，计算机、软件工程或自动化等相关背景。熟悉机器人软件流程、ROS 等架构和 Axure、Jira 或 Figma，有多模态交互、视觉或语音产品经验优先。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：AI产品\n在招依据：2026-11-26 企业飞书官网公开在招列表返回该职位，招聘类型标记为实习，城市为深圳。\n企业融资阶段：A轮（披露原文：A2轮）\n融资依据：2026-11-02 公司宣布完成数亿元 A2 轮融资，琥珀资本、鸿瑞达投资和上海半导体产投联合领投。A2 为 A 轮后续轮次，保留原始标签。\n融资来源：https://www.bjnews.com.cn/detail/1793594711129285.html\n企业官网：https://roboscience.jobs.feishu.cn/173950",
+      "sourceUrl": "https://roboscience.jobs.feishu.cn/173950/position/7577679583996135726/detail",
+      "detailUrl": "https://roboscience.jobs.feishu.cn/173950/position/7577679583996135726/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "深圳",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://roboscience.jobs.feishu.cn/173950/position/7577679583996135726/detail",
+          "locator": "{\"track\": \"AI产品\", \"openEvidence\": \"2026-11-26 企业飞书官网公开在招列表返回该职位，招聘类型标记为实习，城市为深圳。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://roboscience.jobs.feishu.cn/173950",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.bjnews.com.cn/detail/1793594711129285.html",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A2轮\", \"financeEvidence\": \"2026-11-02 公司宣布完成数亿元 A2 轮融资，琥珀资本、鸿瑞达投资和上海半导体产投联合领投。A2 为 A 轮后续轮次，保留原始标签。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ce972b43731f3aa66907",
+      "sourceJobId": "7604661735585515795",
+      "company": "机器科学（RoboScience）",
+      "title": "机器人多模态大模型算法实习生",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "将视觉、语言、触觉等信号用于意图感知，并开发从自然语言指令到机器人行动的策略。实现任务拆解、目标定位、抓取和放置规划，并集成到真实机械臂验证。",
+      "requirements": "计算机、人工智能、自动化、机器人等相关专业硕士及以上，熟悉多模态学习与机器人操作，能在 Linux 下独立调试和部署。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 企业飞书官网公开在招列表返回该职位，招聘类型标记为实习，城市为深圳。\n企业融资阶段：A轮（披露原文：A2轮）\n融资依据：2026-11-02 公司宣布完成数亿元 A2 轮融资，琥珀资本、鸿瑞达投资和上海半导体产投联合领投。A2 为 A 轮后续轮次，保留原始标签。\n融资来源：https://www.bjnews.com.cn/detail/1793594711129285.html\n企业官网：https://roboscience.jobs.feishu.cn/173950",
+      "sourceUrl": "https://roboscience.jobs.feishu.cn/173950/position/7604661735585515795/detail",
+      "detailUrl": "https://roboscience.jobs.feishu.cn/173950/position/7604661735585515795/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "深圳",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://roboscience.jobs.feishu.cn/173950/position/7604661735585515795/detail",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 企业飞书官网公开在招列表返回该职位，招聘类型标记为实习，城市为深圳。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://roboscience.jobs.feishu.cn/173950",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://www.bjnews.com.cn/detail/1793594711129285.html",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A2轮\", \"financeEvidence\": \"2026-11-02 公司宣布完成数亿元 A2 轮融资，琥珀资本、鸿瑞达投资和上海半导体产投联合领投。A2 为 A 轮后续轮次，保留原始标签。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    },
+    {
+      "sourceId": "official-ef8ed72e30b2791b379f",
+      "sourceJobId": "7703801688357112083",
+      "company": "上海苏度科技有限公司",
+      "title": "数据平台工程师（实习生）",
+      "employmentType": "internship",
+      "recruitmentChannel": "unknown",
+      "responsibilities": "开发机器人仿真和数据生产所需的三维交互工具，接入算法服务，支持场景编辑、空间标注和结果可视化，探索 Agent 在空间标注与可视化中的落地。",
+      "requirements": "本科及以上在读，计算机、软件工程、电子信息、自动化等相关专业。掌握 Python、JavaScript、TypeScript、C++ 或 C# 其中一种，有前端、全栈或游戏开发实践。Agent 自动化工作流经验加分。",
+      "applicationInstructions": "通过本岗位官网详情查看申请方式。\n岗位方向：Agent开发\n在招依据：2026-11-26 企业飞书公开在招列表返回该岗位并标记实习，JD 标明有转正 HC。\n企业融资阶段：A轮（披露原文：A轮）\n融资依据：投资界披露 2026-09-30 超 10 亿元 A 轮融资。领投方孚腾资本官网确认同日金额、投资方及融资完成，公告未写轮次。https://www.fortera-capital.com/details_167.html\n融资来源：https://vc.pedaily.cn/company/843265.html\n企业官网：https://wcn7iq2vq1am.jobs.feishu.cn/863711",
+      "sourceUrl": "https://wcn7iq2vq1am.jobs.feishu.cn/863711/position/7703801688357112083/detail",
+      "detailUrl": "https://wcn7iq2vq1am.jobs.feishu.cn/863711/position/7703801688357112083/detail",
+      "applyUrl": null,
+      "applicationMethod": "unknown",
+      "locationRaw": "上海",
+      "educationRaw": null,
+      "salaryRaw": null,
+      "publishedAt": null,
+      "sourceUpdatedAt": null,
+      "deadlineAt": null,
+      "firstSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastSeenAt": "2026-11-26T15:21:45.358Z",
+      "lastVerifiedAt": "2026-11-26T15:21:45.358Z",
+      "closedAt": null,
+      "recruitmentStatus": "open",
+      "verificationStatus": "verified",
+      "visibility": "hidden",
+      "reviewedMetadata": {
+        "batchId": "official-ai-intern-20261126-recrawl",
+        "industry": "未披露",
+        "companyType": "A轮",
+        "graduateYear": "未披露",
+        "graduateStatus": "未单独核实",
+        "graduateQuote": null,
+        "graduateSourceUrl": null
+      },
+      "evidence": [
+        {
+          "sourceUrl": "https://wcn7iq2vq1am.jobs.feishu.cn/863711/position/7703801688357112083/detail",
+          "locator": "{\"track\": \"Agent开发\", \"openEvidence\": \"2026-11-26 企业飞书公开在招列表返回该岗位并标记实习，JD 标明有转正 HC。\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://wcn7iq2vq1am.jobs.feishu.cn/863711",
+          "locator": "核实企业官网或企业专属官方招聘渠道。",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        },
+        {
+          "sourceUrl": "https://vc.pedaily.cn/company/843265.html",
+          "locator": "{\"stage\": \"A轮\", \"rawStage\": \"A轮\", \"financeEvidence\": \"投资界披露 2026-09-30 超 10 亿元 A 轮融资。领投方孚腾资本官网确认同日金额、投资方及融资完成，公告未写轮次。https://www.fortera-capital.com/details_167.html\"}",
+          "observedAt": "2026-11-26T15:21:45.358Z",
+          "parserVersion": "reviewed-official-ai-v1"
+        }
+      ]
+    }
+  ]
+}

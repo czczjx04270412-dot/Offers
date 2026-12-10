@@ -23,6 +23,8 @@ export async function readBossDetail({ jobId, securityId, needsGraduation = true
     }
     const job = data.zpData?.jobInfo;
     if (!job || job.encryptId !== jobId) return { error: '详情返回的岗位不一致，已停止补全。' };
+    if (parseBossDocument({ jobId, statusText: String(job.jobStatusDesc || '') }).jobClosed)
+      return { jobClosed: true };
     const fields = ['postDescription', 'jobType', 'jobTypeName', 'graduateYear', 'applicationDeadline'];
     const result = Object.fromEntries(fields.filter(key => ['string', 'number'].includes(typeof job[key]))
       .map(key => [key, job[key]]));
@@ -48,7 +50,7 @@ export async function readBossDetail({ jobId, securityId, needsGraduation = true
       }
       if (page.type === 'opaqueredirect' || new URL(page.url).origin !== origin || new URL(page.url).pathname !== path) {
         return paused('BOSS 补充信息页发生跳转，已暂停读取。请查看 BOSS 页面提示。',
-          { state: 'verification_required' });
+          { state: 'unavailable' });
       }
       if (!page.ok) throw new Error('detail page unavailable');
       const html = await page.text();
@@ -60,15 +62,48 @@ export async function readBossDetail({ jobId, securityId, needsGraduation = true
   } catch { return { error: '岗位详情读取超时或连接中断，请稍后重试。', platformAccess: { state: 'unavailable' } }; }
 }
 
-// Detached HTML parsing runs in the existing Knowvia tab, never a BOSS tab.
-export function parseBossDocument({ html, jobId, needsGraduation = true, needsDeadline = true }) {
+// Inspect only the requested job page or the status text from its verified detail response.
+export function parseBossDocument({ html, jobId, needsGraduation = true, needsDeadline = true, livePath, statusText, navigation }) {
   const origin = 'https://www.zhipin.com';
   const path = `/job_detail/${jobId}.html`;
+  const closed = /^(?:(?:该|此|当前|本)?(?:职位|岗位)\s*)?已(?:经)?(?:关闭|下线|下架|停止招聘|结束招聘)[。！!]?(?:[，,、 ]*(?:暂(?:时)?无法沟通|暂不可沟通|不可沟通|无法投递)[。！!]?)?$/u;
+  if (typeof statusText === 'string') return { jobClosed: closed.test(statusText.trim()) };
+  const live = typeof livePath === 'string';
+  if (live && (location.origin !== origin || location.pathname !== livePath)) return {};
   const result = {};
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  if (/请完成(?:安全)?验证|请先完成安全验证|访问异常|您的环境存在异常/.test(doc.body.textContent)) {
+  const doc = live ? document : new DOMParser().parseFromString(html, 'text/html');
+  const text = (live ? doc.body?.innerText : doc.body?.textContent) || '';
+  const challenge = /请(?:先)?完成(?:安全)?验证|访问过于频繁|(?:您的)?(?:访问)?环境(?:存在)?异常/;
+  const noticeText = node => (live ? node.innerText : node.textContent)?.trim() || '';
+  const isNotice = node => !node.closest('footer, nav, .job-sec-text, [hidden], [aria-hidden="true"], [style*="display:none" i], [style*="display: none" i]')
+    && (!live || (node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden'));
+  const notices = doc.querySelectorAll('h1, h2, h3, [role="heading"], [role="alert"], [role="dialog"], dialog[open], .dialog-wrap, body > p, main > p');
+  const standalone = !doc.querySelector('footer, nav, .job-detail-section, .job-sec-text') &&
+    /^(?:安全验证|访问异常|请(?:先)?完成(?:安全)?验证(?:后(?:继续|访问|重试)[^。！!]*)?|访问过于频繁|您的环境存在异常)[。！!]?$/u.test(text.trim());
+  if (standalone || [...notices].some(node => isNotice(node) && (/^(?:安全验证|访问异常)$/.test(noticeText(node)) || challenge.test(noticeText(node))))) {
+    if (live) return { state: 'verification' };
     return { error: 'BOSS 补充信息页提示验证或访问环境异常，已暂停读取，请查看 BOSS 页面提示。',
       platformAccess: { state: 'verification_required' } };
+  }
+  if (!live || livePath === path) {
+    const statuses = doc.querySelectorAll('.job-closed, .job-invalid, .job-offline, .job-banner :is(.job-status, .job-status-text, .op-btn), .job-banner .op-btn :is(a, button, span, p), .job-detail-section > :is(.job-status, .job-status-text), :is(body, main, #main, #wrap) > :is(.job-status, .job-status-text, h1, h2, p, [role="alert"])');
+    const explicit = [...statuses].some(node => {
+      if (node.closest('[hidden], [aria-hidden="true"], .job-sec-text, [class*="recommend"]')) return false;
+      if (live && (!node.getClientRects().length || getComputedStyle(node).visibility === 'hidden')) return false;
+      const notice = (live ? node.innerText : node.textContent)?.trim() || '';
+      const scoped = node.closest('.job-closed, .job-invalid, .job-offline, .job-status, .job-status-text, .job-banner .op-btn');
+      return (scoped || /职位|岗位/u.test(notice)) && closed.test(notice);
+    });
+    if (explicit || /职位|岗位/u.test(text) && closed.test(text.trim())) return { jobClosed: true };
+    const unavailable = /^(?:该)?职位(?:不存在|已失效)[。！!]?$/u;
+    if (live && (unavailable.test(text.trim()) || [...notices].some(node => isNotice(node) && unavailable.test(noticeText(node))))) return { state: 'unavailable' };
+  }
+  if (live) {
+    if (navigation) return { state: doc.querySelector('.job-detail-section, .job-sec-text')?.textContent.trim() ? 'ready' : 'loading' };
+    // A server-rendered link may be visible before its event handler is attached.
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (document.readyState !== 'complete' && !nav?.domContentLoadedEventEnd) return {};
+    return { accountId: String(globalThis._PAGE?.userId || globalThis._PAGE?.uid || '') };
   }
   if (!doc.querySelector('h1')) return { detailWarning: '岗位正文已读取，补充详情未能读取。' };
   // BOSS puts campus requirements outside postDescription. Scope to this

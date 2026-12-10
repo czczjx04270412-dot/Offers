@@ -17,8 +17,8 @@ const PROVIDER_CONFIG_MAP: Record<string, ProviderConfig> = {
     baseUrl: 'https://api.anthropic.com/v1/messages',
     apiStyle: 'anthropic',
     models: {
-      default: process.env.ANTHROPIC_MODEL_DEFAULT || 'claude-3-5-haiku-latest',
-      reasoning: process.env.ANTHROPIC_MODEL_REASONING || 'claude-3-7-sonnet-latest'
+      default: process.env.ANTHROPIC_MODEL_DEFAULT || 'claude-haiku-5-5',
+      reasoning: process.env.ANTHROPIC_MODEL_REASONING || 'claude-sonnet-5-5'
     }
   },
   openai: {
@@ -26,8 +26,8 @@ const PROVIDER_CONFIG_MAP: Record<string, ProviderConfig> = {
     baseUrl: 'https://api.openai.com/v1/chat/completions',
     apiStyle: 'openai',
     models: {
-      default: process.env.OPENAI_MODEL_DEFAULT || 'gpt-4.1-mini',
-      reasoning: process.env.OPENAI_MODEL_REASONING || 'o4-mini'
+      default: configuredGptModel(process.env.OPENAI_MODEL_DEFAULT, 'gpt-6-luna'),
+      reasoning: configuredGptModel(process.env.OPENAI_MODEL_REASONING, 'gpt-6.2-sol')
     }
   },
   google: {
@@ -35,8 +35,8 @@ const PROVIDER_CONFIG_MAP: Record<string, ProviderConfig> = {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     apiStyle: 'openai',
     models: {
-      default: process.env.GOOGLE_MODEL_DEFAULT || 'gemini-2.5-flash',
-      reasoning: process.env.GOOGLE_MODEL_REASONING || 'gemini-2.5-pro'
+      default: process.env.GOOGLE_MODEL_DEFAULT || 'gemini-3.5-flash-lite',
+      reasoning: process.env.GOOGLE_MODEL_REASONING || 'gemini-3.8-flash'
     }
   },
   moonshot: {
@@ -53,7 +53,7 @@ const PROVIDER_CONFIG_MAP: Record<string, ProviderConfig> = {
     baseUrl: 'https://api.deepseek.com/v1/chat/completions',
     apiStyle: 'openai',
     models: {
-      default: process.env.DEEPSEEK_MODEL_DEFAULT || 'deepseek-v4-flash',
+      default: process.env.DEEPSEEK_MODEL_DEFAULT || 'deepseek-flash',
       reasoning: process.env.DEEPSEEK_MODEL_REASONING || 'deepseek-v4-pro'
     }
   },
@@ -79,13 +79,26 @@ const PROVIDER_CONFIG_MAP: Record<string, ProviderConfig> = {
 
 export const resolveProviderConfig = (providerName: string): ProviderConfig | null => {
   const key = providerName.trim().toLowerCase();
-  if (!key) return null;
-  return PROVIDER_CONFIG_MAP[key] || null;
+  return Object.hasOwn(PROVIDER_CONFIG_MAP, key) ? PROVIDER_CONFIG_MAP[key] : null;
 };
 
-export const getModelByMode = (provider: ProviderConfig, mode: number): string => {
-  return mode === 1 ? provider.models.reasoning : provider.models.default;
-};
+export function canonicalOfficialModelId(provider: ProviderConfig, model: string): string {
+  if (provider.canonicalName !== 'Deepseek') return model;
+  switch (model.toLowerCase()) {
+    case 'deepseek-flash':
+    case 'deepseek-v4-flash':
+    case 'deepseek-v4-flash-vision-exp':
+    case 'deepseek-v4.1-flash':
+      return 'deepseek-flash';
+    case 'deepseek-v4-pro':
+      return 'deepseek-v4-pro';
+    default:
+      return model;
+  }
+}
+
+export const getModelByMode = (provider: ProviderConfig, mode: number): string =>
+  canonicalOfficialModelId(provider, mode === 1 ? provider.models.reasoning : provider.models.default);
 
 export const getProviderModelsEndpoint = (provider: ProviderConfig): string | null => {
   const key = provider.canonicalName.trim().toLowerCase();
@@ -102,12 +115,12 @@ export const getProviderModelsEndpoint = (provider: ProviderConfig): string | nu
 };
 
 export const extractModelIdsFromResponse = (payload: unknown): string[] => {
-  const ids: string[] = [];
+  const ids = new Set<string>();
   const pushId = (value: unknown) => {
     if (typeof value !== 'string') return;
     const trimmed = value.trim();
     if (!trimmed) return;
-    if (!ids.includes(trimmed)) ids.push(trimmed);
+    ids.add(trimmed);
   };
 
   const readArray = (arr: unknown[]) => {
@@ -118,9 +131,8 @@ export const extractModelIdsFromResponse = (payload: unknown): string[] => {
       }
       if (item && typeof item === 'object') {
         const row = item as Record<string, unknown>;
-        pushId(row.id);
-        pushId(row.model);
-        pushId(row.name);
+        // Some catalogs include both an API ID and a human-facing name.
+        pushId([row.id, row.model, row.name].find(value => typeof value === 'string' && value.trim()));
       }
     });
   };
@@ -138,7 +150,7 @@ export const extractModelIdsFromResponse = (payload: unknown): string[] => {
     }
   }
 
-  return ids;
+  return [...ids];
 };
 
 const matchPreferredModel = (models: string[], candidates: string[]): string | null => {
@@ -153,22 +165,83 @@ const matchPreferredModel = (models: string[], candidates: string[]): string | n
 const getFallbackCandidates = (provider: ProviderConfig, mode: number): string[] => {
   const key = provider.canonicalName.trim().toLowerCase();
   if (key === 'deepseek') {
-    if (mode === 1) return ['deepseek-reasoner', 'deepseek-r1', 'deepseek-chat'];
-    return ['deepseek-chat', 'deepseek-v3', 'deepseek-reasoner'];
+    return mode === 1 ? ['deepseek-flash'] : ['deepseek-v4-pro'];
   }
 
   if (key === 'openai') {
-    if (mode === 1) return ['o4-mini', 'o3-mini', 'gpt-4.1'];
-    return ['gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4o'];
+    return mode === 1 ? ['gpt-6.2-sol', 'gpt-6.2-astra'] : ['gpt-6-luna', 'gpt-6.2-sol'];
   }
 
   if (key === 'anthropic') {
-    if (mode === 1) return ['claude-3-7-sonnet-latest', 'claude-sonnet-4-0'];
-    return ['claude-3-5-haiku-latest', 'claude-3-haiku-20240307'];
+    if (mode === 1) return ['claude-sonnet-5-5', 'claude-sonnet-5'];
+    return ['claude-haiku-5-5', 'claude-haiku-4-5-20251001', 'claude-sonnet-5'];
+  }
+
+  if (key === 'google') {
+    if (mode === 1) return ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    return ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'];
   }
 
   return [];
 };
+
+export const getTextModelCatalog = () => Object.values(PROVIDER_CONFIG_MAP).map(provider => ({
+  provider: provider.canonicalName,
+  models: officialTextModels(provider, [provider.models.default, ...getFallbackCandidates(provider, 0), provider.models.reasoning]),
+  capabilities: ['text'] as const,
+}));
+
+const textFamilies: Record<string, RegExp> = {
+  Anthropic: /^claude-(?:haiku|sonnet|opus|fable)-\d/i,
+  Google: /^gemini-\d/i,
+  Moonshot: /^(?:kimi-|moonshot-v1-)/i,
+  Deepseek: /^deepseek-/i,
+  Qwen: /^(?:qwen|qwq)/i,
+  GLM: /^glm-\d/i,
+};
+
+const nonChatModel = /(?:^|[-_.])(?:image|video|audio|voice|asr|tts|stt|realtime|embedding|embed|transcribe|live|ocr|rerank|moderation|computer-use|deep-research|codex|cyber|search|instruct)(?:[-_.]|$)/i;
+
+function relayModelName(id: string) {
+  return id.slice(id.lastIndexOf('/') + 1).split(':', 1)[0];
+}
+
+function gptMajorVersion(id: string) {
+  return Number(/^(?:chat)?gpt-?(\d+)/i.exec(relayModelName(id))?.[1]);
+}
+
+function configuredGptModel(id: string | undefined, fallback: string) {
+  return id && isCurrentGptModel(id) ? id : fallback;
+}
+
+export function isCurrentGptModel(id: string) {
+  return gptMajorVersion(id) >= 6;
+}
+
+export function isOlderGptModel(id: string) {
+  return gptMajorVersion(id) < 6;
+}
+
+export function officialTextModels(provider: ProviderConfig, ids: string[]) {
+  const openAi = provider.canonicalName === 'OpenAI';
+  const family = textFamilies[provider.canonicalName];
+  const unsupported = /(?:^|[-_.])(?:omni|pro-\d{4})(?:[-_.]|$)/i;
+  return [...new Set(ids.map(id => canonicalOfficialModelId(provider, id)))].filter(id => id.length <= 200 && !nonChatModel.test(id) && !unsupported.test(id) &&
+    (openAi ? isCurrentGptModel(id) && !/-pro(?:-|$)/i.test(id) : family?.test(id)))
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).slice(0, 100);
+}
+
+export function relayTextModels(provider: ProviderConfig, ids: string[]) {
+  const { canonicalName } = provider;
+  const family = canonicalName === 'Anthropic' ? /^claude-/i
+    : canonicalName === 'Qwen' ? /^(?:qwen|qwq|qvq)/i
+    : textFamilies[canonicalName];
+  return ids.filter(id => {
+    const model = relayModelName(id);
+    return /^[\w./:+@-]{1,200}$/.test(id) && !nonChatModel.test(model) &&
+      (canonicalName === 'OpenAI' ? isCurrentGptModel(model) : family?.test(model));
+  }).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+}
 
 export const pickBestModelFromList = (
   provider: ProviderConfig,
@@ -201,22 +274,6 @@ const getVersionByModelName = (providerName: string, modelName: string): string 
   }
 
   return modelName;
-};
-
-export const getModelDisplayLabel = (provider: ProviderConfig, modelName: string): string => {
-  const providerName = provider.canonicalName;
-  const key = providerName.trim().toLowerCase();
-  const model = modelName.trim().toLowerCase();
-
-  if (key === 'deepseek') {
-    if (model === 'deepseek-chat') return 'DeepSeek-v3';
-    if (model === 'deepseek-reasoner') return 'DeepSeek-R1';
-
-    const matched = model.match(/deepseek[-_]?v?(\d+(?:\.\d+)*)/i);
-    if (matched?.[1]) return `DeepSeek-v${matched[1]}`;
-  }
-
-  return `${providerName}-${modelName}`;
 };
 
 export const getModelVersionByMode = (provider: ProviderConfig, mode: number): string => {

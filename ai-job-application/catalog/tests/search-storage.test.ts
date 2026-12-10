@@ -72,6 +72,31 @@ test('corrupt published records fail the request instead of being silently remov
   }
 });
 
+test('applied catalog jobs follow unapplied catalog and browser jobs before pagination', async () => {
+  const rows = Array.from({ length: 5 }, (_, index) => ({
+    ...row(), id: '00000000-0000-4000-8000-00000000000' + (index + 1),
+  }));
+  const appliedJobIds = [rows[0].id, rows[2].id];
+  type RowFilter = { id?: { in?: string[]; notIn?: string[] } };
+  const select = (where: RowFilter) =>
+    rows.filter(item => where.id?.in ? where.id.in.includes(item.id) : !where.id?.notIn?.includes(item.id));
+  const fake = { $transaction: async (query: (tx: unknown) => Promise<unknown>) => query({
+    $executeRaw: async () => 0,
+    job: {
+      count: async ({ where }: { where: RowFilter }) => select(where).length,
+      findMany: async ({ where, skip, take }: { where: RowFilter; skip: number; take: number }) =>
+        select(where).slice(skip, skip + take),
+    },
+  }) } as unknown as PrismaClient;
+  const catalog = createCatalogSearch(fake, policy);
+  const order = { appliedJobIds, unappliedBrowserCount: 2 };
+  const pages = await Promise.all([1, 2, 3, 4].map(page => catalog.search({ page, pageSize: 2 }, order)));
+  assert.deepEqual(pages.map(result => result.items.map(item => item.id)), [
+    [rows[1].id, rows[3].id], [rows[4].id], [rows[0].id], [rows[2].id],
+  ]);
+  assert.ok(pages.every(result => result.total === 5 && result.unappliedTotal === 3));
+});
+
 test('industry JSON alternatives combine with source and keyword before counting or paging', () => {
   const where = searchWhere({ industry: "金融,Software 50%_'", sourceKind: 'enterprise', q: '产品经理', page: 2, pageSize: 20 }, policy);
   assert.deepEqual(where.AND, [{ source: { is: { kind: 'enterprise' } } }, { OR: [

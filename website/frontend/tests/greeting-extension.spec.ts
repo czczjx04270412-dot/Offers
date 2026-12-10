@@ -3,9 +3,69 @@ import { cp, mkdtemp, realpath, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { createGreetingSender } from '../../../ai-job-application/consumer/extension/greetings.js'
+import { createGreetingSender, sendBossGreeting } from '../../../ai-job-application/consumer/extension/greetings.js'
 
 const root = path.resolve(import.meta.dirname, '../../..').replaceAll('\\', '/')
+
+test('BOSS 沟通按钮只计一次，独立入口有歧义时不点击', async ({ page }) => {
+  const address = 'https://www.zhipin.com/job_detail/wrapped-greeting.html'
+  const wrappedButton = '<div class="btn btn-startchat-wrap"><a class="btn btn-startchat" href="javascript:;">立即沟通</a></div>'
+  let actions = wrappedButton
+  await page.route('https://www.zhipin.com/**', route => route.request().url() !== address
+    ? route.abort() : route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
+    <div class="job-banner">${actions}</div>
+    <script>
+      window._PAGE = {userId: 'synthetic-account'};
+      document.querySelector('.job-banner').addEventListener('click', event => {
+        document.body.dataset.clicked = event.target.className;
+        event.target.textContent = '继续沟通';
+      });
+    </script>` }))
+  const identity = { jobId: 'wrapped-greeting', accountId: 'synthetic-account', operationId: 'synthetic-operation' }
+  const open = () => page.evaluate(sendBossGreeting, { ...identity, phase: 'open' })
+  await page.goto(address)
+  expect(await open()).toMatchObject({ state: 'opened' })
+  await expect(page.locator('body')).toHaveAttribute('data-clicked', 'btn btn-startchat')
+  expect(await page.evaluate(sendBossGreeting, { ...identity, phase: 'contact-status' })).toEqual({ contacted: true })
+
+  actions = wrappedButton + '<div class="btn">立即沟通</div>'
+  await page.reload()
+  expect(await open()).toMatchObject({ state: 'failed', diagnostic: 'entry_unavailable' })
+  await expect(page.locator('body')).not.toHaveAttribute('data-clicked', /./)
+
+  actions = wrappedButton.replace('btn-startchat-wrap', 'btn-startchat-wrap disabled')
+  await page.reload()
+  expect(await open()).toMatchObject({ state: 'failed', diagnostic: 'entry_unavailable' })
+  await expect(page.locator('body')).not.toHaveAttribute('data-clicked', /./)
+})
+
+test('聊天地址清理后只认当前岗位，同一 HR 切换岗位或账号均不能发送', async ({ page }) => {
+  const identity = { jobId: 'position-a', accountId: 'account-a', operationId: 'fixture' }
+  await page.route('https://www.zhipin.com/**', route => route.fulfill({ contentType: 'text/html', body: `
+    <div class="chat-conversation"><header>same HR</header><textarea id="chat-input"></textarea><button>send</button></div>
+    <script>window._PAGE = {userId:'account-a'};
+      document.querySelector('.chat-conversation').__vue__ = { conversation$: { encryptJobId:'position-a' } };
+      history.replaceState(null, '', '/web/geek/chat');</script>` }))
+  await page.goto('https://www.zhipin.com/web/geek/chat?jobId=position-a&id=same-hr')
+  const probe = () => page.evaluate(sendBossGreeting, { ...identity, phase: 'probe' })
+  expect(await probe()).toMatchObject({ state: 'ready' })
+  await page.evaluate(() => { (document.querySelector('.chat-conversation') as any).__vue__.conversation$.encryptJobId = 'position-b' })
+  expect(await probe()).toMatchObject({ state: 'review', diagnostic: 'conversation_unconfirmed' })
+  expect(await page.evaluate(sendBossGreeting, { ...identity, phase: 'send', text: 'fixture' })).toMatchObject({ state: 'template_not_sent', diagnostic: 'conversation_unconfirmed' })
+  await expect(page.locator('textarea')).toHaveValue('')
+  await page.evaluate(() => { (document.querySelector('.chat-conversation') as any).__vue__.conversation$ = {}; })
+  expect(await probe()).toMatchObject({ state: 'review' })
+  await page.locator('header').evaluate(node => {
+    node.innerHTML = '<a href="/web/geek/chat?id=same-hr&jobId=position-a">current job</a>'
+  })
+  expect(await probe()).toMatchObject({ state: 'ready' })
+  await page.locator('header a').evaluate(node => node.setAttribute('href', '/web/geek/chat?id=same-hr&jobId=position-b'))
+  expect(await probe()).toMatchObject({ state: 'review' })
+  await page.goto('https://www.zhipin.com/web/geek/chat?jobId=position-b&id=same-hr')
+  expect(await probe()).toMatchObject({ state: 'review' })
+  await page.evaluate(() => { (window as any)._PAGE.userId = 'account-b' })
+  expect(await probe()).toMatchObject({ diagnostic: 'account_unconfirmed' })
+})
 
 test('结果状态复用旧发送回执，切换账号时只认当前账号的记录', async () => {
   const sender = { url: 'http://127.0.0.1:5197/applications', tab: { incognito: false } }
@@ -13,13 +73,15 @@ test('结果状态复用旧发送回执，切换账号时只认当前账号的�
   const receipts = [
     { jobId: 'legacy-sent', accountId: 'boss-a', state: 'sent' },
     { jobId: 'pending', accountId: 'boss-a', state: 'unknown' },
+    { jobId: 'confirmed-contact', owner, accountId: 'boss-a', state: 'template_not_sent', contactConfirmed: true },
     { jobId: 'other-owner', owner: owner.replace('user-a', 'user-b'), accountId: 'boss-a', state: 'sent', updatedAt: '2026-11-20T04:00:00Z' },
+    { jobId: 'other-contact', owner: owner.replace('user-a', 'user-b'), accountId: 'boss-a', state: 'template_not_sent', contactConfirmed: true },
     { jobId: 'new-sent', owner, accountId: 'boss-b', state: 'sent', updatedAt: '2026-11-20T05:00:00Z' },
   ]
   const greetings = createGreetingSender({ storage: { local: { get: async (key: string) => ({ [key]: receipts }) } } })
   const applied = { accountId: 'boss-a', jobIds: ['official'], syncedAt: '2026-11-20T03:00:00Z' }
   expect(await greetings.resultJobs(sender, 'user-a', applied, 'boss-a')).toMatchObject({
-    accountId: 'boss-a', jobIds: ['official'], greetingJobIds: ['legacy-sent'],
+    accountId: 'boss-a', jobIds: ['official'], greetingJobIds: ['legacy-sent', 'confirmed-contact'],
   })
   expect(await greetings.resultJobs(sender, 'user-a', applied, undefined)).toMatchObject({
     accountId: 'boss-b', jobIds: [], greetingJobIds: ['new-sent'],
@@ -91,6 +153,8 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
     }
   })
   const delivered: { jobId: string; text: string }[] = []
+  const promptActions: { jobId: string; action: string }[] = []
+  const promptJobs = ['native-prompt', 'native-prompt-restore']
   const officialText = '您好，看到您的招聘信息，我很感兴趣，希望可以进一步沟通。'
   let verificationCleared = false
   let releaseSlow!: () => void
@@ -100,6 +164,10 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
   try {
     await context.route('https://www.zhipin.com/**', async (route) => {
       const url = new URL(route.request().url())
+      if (url.pathname === '/synthetic-greeting-prompt-action') {
+        promptActions.push(route.request().postDataJSON())
+        return route.fulfill({ json: { ok: true } })
+      }
       if (url.pathname === '/synthetic-greeting-send') {
         const input = route.request().postDataJSON()
         delivered.push(input)
@@ -109,11 +177,17 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
       }
       const jobId = url.pathname.split('/').pop()!.replace('.html', '')
       const chatFixture = url.pathname === '/web/geek/chat' && url.searchParams.get('fixture')
-      if (['native-chat-ok', 'native-chat-child', 'native-chat-other', 'native-pool-child', 'native-pool-same-tab'].includes(chatFixture || '')) {
+      if (chatFixture === 'native-pool-same-tab' && url.searchParams.has('jobId'))
+        return route.fulfill({ contentType: 'text/html', body: "<script>location.replace('/web/geek/chat?fixture=native-pool-same-tab')</script>" })
+      if (['native-chat-ok', 'native-chat-child', 'native-chat-other', 'native-pool-child', 'native-pool-same-tab', ...promptJobs].includes(chatFixture || '')) {
         const headerJob = chatFixture === 'native-chat-other' ? 'unselected-position' : chatFixture
-        const header = chatFixture === 'native-pool-child'
-          ? `<header data-encrypt-job-id="${chatFixture}">合成岗位</header>`
-          : `<header data-encrypt-job-id="${chatFixture}"><a href="/job_detail/${headerJob}.html">合成岗位</a></header>`
+        let header = `<header data-encrypt-job-id="${chatFixture}"><a href="/job_detail/${headerJob}.html">合成岗位</a></header>`
+        if (chatFixture === 'native-pool-child')
+          header = `<header data-encrypt-job-id="${chatFixture}">合成岗位</header>`
+        if (chatFixture === 'native-pool-same-tab')
+          header = '<header>合成岗位</header><script>document.currentScript.parentElement.__vue__={conversation$:{encryptJobId:"native-pool-same-tab"}}</script>'
+        if (promptJobs.includes(chatFixture || ''))
+          header = `<header><span data-encrypt-job-id="${chatFixture}">合成岗位</span></header>`
         return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<script>window._PAGE={userId:'synthetic-account'}</script>
           <div class="chat-conversation">${header}
           <div class="message-list"><div class="chat-job"><a href="/job_detail/quoted-job.html">消息里提到的其他岗位</a></div></div>
@@ -133,11 +207,40 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
         return route.fulfill({ contentType: 'text/html; charset=utf-8', body: "<script>location.replace('/web/passport/zp/security.html')</script>" })
       if (url.pathname === '/web/passport/zp/security.html' || url.pathname === '/')
         return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<p>合成平台页面</p>' })
+      if (promptJobs.includes(jobId) || jobId === 'native-chat-other') {
+        const restore = jobId === 'native-prompt-restore'
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
+          <script>window._PAGE={userId:'synthetic-account'}</script>
+          <div class="job-banner"><div class="btn btn-startchat-wrap"><button class="btn" id="start">${restore ? '继续沟通' : '立即沟通'}</button></div></div>
+          <div role="dialog" ${restore ? '' : 'hidden'}>
+            <h2>已向<strong>BOSS</strong>发送消息</h2>
+            <p>${officialText}</p>
+            <footer><div class="btn"><button id="stay">留在此页</button></div><div class="btn"><button id="advance">继续沟通</button></div></footer>
+          </div>
+          <script>
+            const jobId=${JSON.stringify(jobId)};
+            const start=document.querySelector('#start');
+            const record=action=>fetch('/synthetic-greeting-prompt-action',{method:'POST',body:JSON.stringify({jobId,action})});
+            start.onclick=async()=>{
+              if(start.textContent==='继续沟通') { await record('job-banner'); return; }
+              await record('default-greeting');
+              start.textContent='继续沟通';
+              document.querySelector('[role="dialog"]').hidden=false;
+            };
+            document.querySelector('#stay').onclick=()=>record('stay');
+            document.querySelector('#advance').onclick=async()=>{
+              await record('continue');
+              location.assign('/web/geek/chat?fixture='+jobId);
+            };
+          </script>` })
+      }
       if (jobId.startsWith('native-')) {
         return route.fulfill({
           contentType: 'text/html; charset=utf-8',
           body: `<script>window._PAGE={userId:'synthetic-account'}</script>
-            <button id="start">${['native-restore', 'native-audit-history'].includes(jobId) ? '继续沟通' : '立即沟通'}</button><div class="dialog-wrap startchat-dialog" hidden>
+            <button id="start">${['native-restore', 'native-audit-history', 'native-audit-unsent'].includes(jobId) ? '继续沟通' : '立即沟通'}</button>
+            ${jobId === 'native-audit-error' ? '<aside class="job-recommend"><button>继续沟通</button></aside>' : ''}
+            <div class="dialog-wrap startchat-dialog" hidden>
               <div class="startchat-content"><div class="left"><div class="message"><ul class="message-list"></ul></div>
               <div class="edit-area"><textarea class="input-area" placeholder="请简短描述您的问题"></textarea>
               <div class="send-message disable">发送</div></div></div></div></div>
@@ -156,14 +259,15 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
                   const popup=window.open('','_blank');
                   setTimeout(()=>{if(popup)popup.location.href='/web/geek/chat?fixture='+id},150);return;
                 }
-                if(id==='native-pool-same-tab'){location.assign('/web/geek/chat?fixture='+id);return;}
+                if(id==='native-pool-same-tab'){location.assign('/web/geek/chat?fixture='+id+'&jobId='+id);return;}
                 if(id==='native-pool-late'){setTimeout(()=>{dialog.hidden=false;append(${JSON.stringify(officialText)},'已发送')},47000);return;}
                 if(id==='native-chat-child'){window.open('/web/geek/chat?fixture='+id,'_blank');return;}
                 if(id.startsWith('native-chat-')){location.assign('/web/geek/chat?fixture='+id);return;}
                 if(id==='native-gate'||id.startsWith('native-pool-gate-')){location.assign('/web/passport/zp/security.html');return;}
                 dialog.hidden=false; start.textContent='继续沟通';
                 if(['native-draft','native-reselect'].includes(${JSON.stringify(jobId)}))editor.value='用户已有草稿';
-                if(${JSON.stringify(jobId)}!=='native-empty')setTimeout(()=>append(${JSON.stringify(officialText)},'已发送'),90);};
+                if(id==='native-draft')append(${JSON.stringify(officialText)},'已发送');
+                else if(id!=='native-empty')setTimeout(()=>append(${JSON.stringify(officialText)},'已发送'),90);};
               editor.oninput=()=>button.classList.toggle('disable',!editor.value.trim());
               button.onclick=async()=>{
                 if(button.classList.contains('disable'))return;
@@ -177,6 +281,20 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
                 setTimeout(()=>{status.textContent='已发送'},100);
               };
             </script>`,
+        })
+      }
+      if (['confirmed-closed-early', 'confirmed-closed-late', 'missing-greeting-entry'].includes(jobId)) {
+        const notice = '<button disabled>该职位已关闭，暂不可沟通</button>'
+        const earliest = jobId === 'confirmed-closed-early' ? notice : ''
+        const later = jobId === 'confirmed-closed-late'
+        return route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: '<h1>合成岗位</h1><div class="job-banner"><div class="op-btn">' + earliest + '</div></div>'
+            + '<div class="job-sec-text">测试说明：该职位已关闭</div>'
+            + '<script>let scheduled=false;Object.defineProperty(window,"_PAGE",{get(){'
+            + (later ? 'if(!scheduled){scheduled=true;setTimeout(()=>document.querySelector(".op-btn").innerHTML='
+                + JSON.stringify(notice) + ',200);}' : '')
+            + 'return {userId:"synthetic-account"};}});</script>',
         })
       }
       return route.fulfill({
@@ -240,6 +358,15 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
     expect(await sendFixture('uncertain')).toMatchObject({ state: 'unknown' })
     await expect.poll(() => delivered.length).toBe(2)
     expect(delivered.map((item) => item.jobId)).toEqual(['first', 'uncertain'])
+    for (const id of ['confirmed-closed-early', 'confirmed-closed-late']) {
+      expect(await sendFixture(id)).toMatchObject({
+        state: 'failed', reason: 'job_closed', message: expect.stringContaining('确认该职位已关闭'),
+      })
+    }
+    const unconfirmed = await sendFixture('missing-greeting-entry')
+    expect(unconfirmed).toMatchObject({ state: 'failed', diagnostic: 'entry_unavailable' })
+    expect(unconfirmed).not.toHaveProperty('reason')
+    expect(delivered.map((item) => item.jobId)).toEqual(['first', 'uncertain'])
     const [slow, fast] = await startFixtures([{ jobId: 'parallel-slow' }, { jobId: 'parallel-fast' }])
     expect(await fast).toMatchObject({ state: 'sent' })
     await expect.poll(() => delivered.some(item => item.jobId === 'parallel-slow')).toBe(true)
@@ -255,14 +382,27 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
       const key = 'knowvia-greeting-receipts'
       const records = (await chrome.storage.local.get(key))[key]
       records.push({ accountId: 'synthetic-account', jobId: 'native-restore', operationId: 'legacy', state: 'template_not_sent' })
+      records.push({ accountId: 'synthetic-account', jobId: 'native-prompt-restore', operationId: 'legacy', state: 'template_not_sent' })
       await chrome.storage.local.set({ [key]: records })
     })
     // The old job tab is gone, but BOSS still offers the exact job's existing conversation.
     expect(await sendFixture('native-restore', personalText)).toMatchObject({ state: 'sent' })
     expect(await sendFixture('native-restore', personalText)).toMatchObject({ state: 'already_contacted' })
+    expect(await sendFixture('native-prompt', personalText)).toMatchObject({ state: 'sent' })
+    expect(await sendFixture('native-prompt', personalText)).toMatchObject({ state: 'already_contacted' })
+    expect(await sendFixture('native-prompt-restore', personalText)).toMatchObject({ state: 'sent' })
+    expect(promptActions).toEqual([
+      { jobId: 'native-prompt', action: 'default-greeting' },
+      { jobId: 'native-prompt', action: 'continue' },
+      { jobId: 'native-prompt-restore', action: 'continue' },
+    ])
     expect(await sendFixture('native-chat-ok', personalText)).toMatchObject({ state: 'sent' })
     expect(await sendFixture('native-chat-child', personalText)).toMatchObject({ state: 'sent' })
-    expect(await sendFixture('native-chat-other', personalText)).toMatchObject({ state: 'template_not_sent', stage: 'editor', diagnostic: 'conversation_unconfirmed' })
+    const mismatchedAt = Date.now()
+    expect(await sendFixture('native-chat-other', personalText)).toMatchObject({
+      state: 'template_not_sent', contactConfirmed: true, stage: 'editor', diagnostic: 'conversation_unconfirmed',
+    })
+    expect(Date.now() - mismatchedAt).toBeLessThan(30_000)
     expect(await sendFixture('native-gate', personalText)).toMatchObject({ state: 'needs_review', reason: 'verification', pause: true })
     expect(await sendFixture('native-empty', personalText)).toMatchObject({ state: 'sent' })
     expect(await sendFixture('native-normal', personalText)).toMatchObject({ state: 'sent' })
@@ -271,12 +411,12 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
     const draftOperation = randomUUID()
     const [draftAttempt] = await startFixtures([{ jobId: 'native-draft', text: personalText, operationId: draftOperation }])
     const draftReceipt = await draftAttempt
-    expect(draftReceipt).toMatchObject({ state: 'template_not_sent', reviewTabId: expect.any(Number) })
+    expect(draftReceipt).toMatchObject({ state: 'template_not_sent', contactConfirmed: true, reviewTabId: expect.any(Number) })
     const diagnostic = await worker.evaluate(async () => {
       const { 'knowvia-greeting-receipts': records } = await chrome.storage.local.get('knowvia-greeting-receipts')
       return records.find(item => item.jobId === 'native-draft')
     })
-    expect(diagnostic).toMatchObject({ stage: 'existing_draft', updatedAt: expect.any(String) })
+    expect(diagnostic).toMatchObject({ state: 'template_not_sent', contactConfirmed: true, stage: 'existing_draft', updatedAt: expect.any(String) })
     expect(JSON.stringify(diagnostic)).not.toContain(personalText)
     const draftTab = context.pages().find(tab => tab.url().endsWith('/native-draft.html'))!
     await expect(draftTab.locator('textarea')).toHaveValue('用户已有草稿')
@@ -298,10 +438,12 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
       await chrome.storage.local.set({ [key]: records })
     })
     expect(await send(page, 'native-reselect', personalText)).toMatchObject({ state: 'sent' })
-    expect(await sendFixture('native-no-ack', '您好')).toMatchObject({ state: 'unknown' })
-    expect(await sendFixture('native-no-ack', '您好')).toMatchObject({ state: 'unknown' })
+    expect(await sendFixture('native-no-ack', '您好')).toMatchObject({ state: 'unknown', contactConfirmed: true })
+    expect(await sendFixture('native-no-ack', '您好')).toMatchObject({ state: 'unknown', contactConfirmed: true })
     expect(delivered.filter(item => item.jobId.startsWith('native-'))).toEqual([
       {jobId: 'native-restore', text: personalText},
+      {jobId: 'native-prompt', text: personalText},
+      {jobId: 'native-prompt-restore', text: personalText},
       {jobId: 'native-chat-ok', text: personalText},
       {jobId: 'native-chat-child', text: personalText},
       {jobId: 'native-empty', text: personalText}, {jobId: 'native-normal', text: personalText},
@@ -390,7 +532,8 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
       return bridge('READ_BOSS_APPLICATIONS', { forResults: true, cachedOnly: true, userId: 'synthetic-knowvia-user' })
     }, `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`)
     expect(statuses.greetingJobIds).toEqual(expect.arrayContaining(batchMessages.map(item => item.jobId)))
-    expect(statuses.greetingJobIds).not.toContain('native-no-ack')
+    expect(statuses.greetingJobIds).toEqual(expect.arrayContaining(['native-chat-other', 'native-no-ack']))
+    expect(statuses.greetingJobIds).not.toContain('uncertain')
     const afterSyncFailure = await page.evaluate(async module => {
       const { bridge } = await import(module)
       return bridge('READ_BOSS_APPLICATIONS', { forResults: true, force: true, userId: 'synthetic-knowvia-user' })
@@ -406,25 +549,34 @@ test('实际扩展仅在独立岗位页发送首次招呼，送达确认和未�
     await worker.evaluate(async () => {
       const key = 'knowvia-greeting-receipts'
       const saved = (await chrome.storage.local.get(key))[key] || []
-      const rows = [['native-audit-history', 'unknown'], ['native-audit-new', 'unknown'], ['native-audit-error', 'template_not_sent']]
+      const rows = [['native-audit-history', 'unknown'], ['native-audit-new', 'unknown'],
+        ['native-audit-unsent', 'template_not_sent'], ['native-audit-error', 'template_not_sent']]
       await chrome.storage.local.set({ [key]: [...saved, ...rows.map(([jobId, state]) => ({
         accountId: 'synthetic-account', jobId, state, updatedAt: new Date().toISOString(),
       }))] })
     })
     const audit = await page.evaluate(async module => {
       const { bridge } = await import(module)
-      const jobs = ['native-audit-history', 'native-audit-new', 'native-audit-error'].map(jobId =>
+      const jobs = ['native-audit-history', 'native-audit-new', 'native-audit-unsent', 'native-audit-error'].map(jobId =>
         ({ jobId, jobUrl: `https://www.zhipin.com/job_detail/${jobId}.html` }))
       return bridge('VERIFY_BOSS_CONTACTS', { userId: 'synthetic-knowvia-user', jobs })
     }, `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`)
-    expect(audit).toEqual({ checked: 2, confirmed: ['native-audit-history'], remaining: 1, pause: '' })
+    expect(audit).toEqual({ checked: 4, confirmed: ['native-audit-history', 'native-audit-unsent'], remaining: 2, pause: '' })
     expect(delivered.some(item => item.jobId.startsWith('native-audit-'))).toBe(false)
     const afterAudit = await page.evaluate(async module => {
       const { bridge } = await import(module)
       return bridge('READ_BOSS_APPLICATIONS', { forResults: true, cachedOnly: true, userId: 'synthetic-knowvia-user' })
     }, `/@fs/${root}/ai-job-application/consumer/src/bridge.ts`)
-    expect(afterAudit.greetingJobIds).toContain('native-audit-history')
+    expect(afterAudit.greetingJobIds).toEqual(expect.arrayContaining(['native-audit-history', 'native-audit-unsent']))
     expect(afterAudit.greetingJobIds).not.toContain('native-audit-error')
+    const retained = await worker.evaluate(async () => {
+      const key = 'knowvia-greeting-receipts'
+      return (await chrome.storage.local.get(key))[key].filter(item => ['native-audit-history', 'native-audit-unsent'].includes(item.jobId))
+    })
+    expect(retained).toMatchObject([
+      { jobId: 'native-audit-history', state: 'unknown', contactConfirmed: true },
+      { jobId: 'native-audit-unsent', state: 'template_not_sent', contactConfirmed: true },
+    ])
     const heldBatch = randomUUID()
     const held = await Promise.all(Array.from({ length: 2 }, (_, id) => send(page, 'native-pool-gate-' + id, personalText, randomUUID(), undefined, heldBatch)))
     for (const result of held) expect(result).toMatchObject({ state: 'needs_review', reason: 'verification', pause: true, reviewTabId: expect.any(Number) })

@@ -76,10 +76,11 @@ test('classification provenance, synthetic data, duplicate identities and unsupp
   const reviewed = trusted.slice(existingIds.length);
   const enterprises = reviewed.filter(source => source.kind === 'enterprise');
   const announcements = reviewed.filter(source => source.kind === 'announcement');
-  assert.equal(enterprises.length, 40);
+  assert.equal(enterprises.length, 85);
   assert.equal(announcements.length, 29);
   assert.ok(reviewed.every(source => source.adapter === 'reviewed-official'));
-  assert.ok(enterprises.every(source => /^official-[a-f0-9]{16}$/.test(source.sourceId)));
+  assert.equal(enterprises.filter(source => /^official-[a-f0-9]{16}$/.test(source.sourceId)).length, 40);
+  assert.equal(enterprises.filter(source => /^official-[a-f0-9]{20}$/.test(source.sourceId)).length, 45);
   assert.ok(announcements.every(source => source.sourceId.startsWith('hrss-') && new URL(source.entryUrl).hostname.endsWith('.gov.cn')));
   assert.equal(new Set(trusted.map(source => source.sourceId)).size, trusted.length);
   for (const profile of internshipProfiles) assert.equal((await loadMetadataSource(profile.sourceId)).enabled, false);

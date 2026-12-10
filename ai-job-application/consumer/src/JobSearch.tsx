@@ -15,7 +15,7 @@ import { isAgentDevelopmentSearch } from './jobKeywords'
 import { useJobSelection } from './useJobSelection'
 import { JobSearchHeader, JobSearchHeading, JobSourceSelector, type JobSourceMode } from './JobSearchChrome'
 import { industryOptions as industries, jobDirections as roles, jobFilterIssues } from './model'
-import { bossLastRequestPage } from './reader'
+import { bossJobClosedEvent, bossLastRequestPage } from './reader'
 import { cachedQueries } from './jobCache'
 import { useAppliedBossJobs } from './useAppliedBossJobs'
 import { bridge } from './bridge'
@@ -127,6 +127,13 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
   }, [refreshStatus])
 
   useEffect(() => {
+    if (platform !== 'boss') return
+    const refreshClosed = () => { void refreshStatus() }
+    window.addEventListener(bossJobClosedEvent, refreshClosed)
+    return () => window.removeEventListener(bossJobClosedEvent, refreshClosed)
+  }, [platform, refreshStatus])
+
+  useEffect(() => {
     let cancelled = false
     const poll = async () => {
       try { if (!cancelled) await refreshStatus() } catch (problem) {
@@ -145,6 +152,8 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
     const timer = setTimeout(() => {
       listJobs(filters, page, scope, applied).then(result => {
         if (version !== requestVersion.current) return
+        const lastPage = Math.max(1, Math.ceil(result.total / result.page_size))
+        if (page > lastPage) { setPage(lastPage); return }
         setCatalogue(result)
         setQueryError('')
       }).catch(problem => {
@@ -316,7 +325,7 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
         </div>
 
         <p className={styles.filterHint}>学历按岗位要求精确匹配；招聘类型为“不限”时，含“实习”的关键词会自动选择实习</p>
-        {platform !== 'boss' && isAgentDevelopmentSearch(filters.keyword) && <p className={styles.filterHint}>按 Agent 主题检索，并核对岗位的实际开发职责。</p>}
+        {isAgentDevelopmentSearch(filters.keyword) && <p className={styles.filterHint}>按岗位名称和职责核对 Agent 开发方向。{platform === 'boss' && '职责待核实的岗位可在“查看未匹配岗位”中查看。'}</p>}
         <div className={styles.additionalFilters}>
           {filters.job_type === '校招' ? <label className={styles.field}>毕业届数<select value={filters.graduate_year} onChange={event => change('graduate_year', event.target.value)}><Options values={Array.from({ length: 4 }, (_, index) => String(new Date().getFullYear() - 1 + index))} /></select></label>
             : <label className={styles.field}>经验要求<select value={filters.experience} onChange={event => change('experience', event.target.value)}><Options values={['经验不限', '在校', '应届', '1年以内', '1-3年', '3-5年', '5-10年']} /></select></label>}
@@ -330,7 +339,7 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
       <section className={styles.results} aria-labelledby="job-results-heading" aria-busy={loading}>
         <div className={styles.resultsToolbar}>
           <div className={styles.resultsLead}>
-            <JobBatchAction key={selectionScope} action="greet" disabled={!enabled || total === 0 || scope === 'review'}
+            <JobBatchAction key={selectionScope} disabled={!enabled || total === 0 || scope === 'review'}
               selecting={selection.active} selectedCount={selection.selectedRows.length} onStart={selection.start} onCancel={selection.cancel}
               onSelectPage={!loading && scope === 'matched' && resultRows.length > 0 ? () => selection.toggle(resultRows, true) : undefined}
               selection={() => ({ type: 'platform_jobs', jobs: platformJobTargets(sessionJobs().filter(job => selection.selectedKeys.has(`${platform}:${job.id}`))) })} />
@@ -373,6 +382,9 @@ function PlatformJobSearch({ platform, onModeChange }: { platform: JobPlatform; 
             <button type="button" className={styles.readButton} disabled={connecting} onClick={() => { void connect(bossVerification) }}>{platformActionLabel}</button>}
         </div>}
 
+        {Boolean(status?.closed_jobs) && <p className={styles.detailStatus} role="status">
+          已确认 {status?.closed_jobs} 个职位关闭，已从岗位列表移除。
+        </p>}
         {resultRows.length > 0 ? <JobResults jobs={resultRows} sort={filters.sort} applied={applied}
           selection={scope === 'matched' && selection.active ? { selectedKeys: selection.selectedKeys, onChange: selection.toggle } : undefined} /> : <div className={styles.empty}>
           {loading || collecting ? <LoaderCircle size={30} className={styles.spin} /> : <Search size={30} strokeWidth={1.4} />}

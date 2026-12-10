@@ -1,4 +1,5 @@
 .container {
+  --chat-column-width: min(52rem, calc(100% - 48px));
   display: flex;
   align-items: center;
   width: 100%;
@@ -39,10 +40,48 @@
 .sessionMenu { border: 0; background: transparent; padding: 3px 5px; color: var(--text-secondary); cursor: pointer; border-radius: 5px; }
 .careerHistoryError { padding: 10px; font-size: 12px; color: var(--text-secondary); span { display: block; margin-bottom: 8px; } }
 @media (max-width: 700px) {
-  .careerMode { flex-direction: column; align-items: stretch; position: relative; }
-  .careerMode .historyToggle { display: block; align-self: flex-start; margin: 8px 16px 0; flex-shrink: 0; }
-  .careerMode .left { display: none; }
-  .careerMode .historyOpen { display: flex; position: absolute; z-index: 5; top: 44px; left: 0; bottom: 0; width: 240px; height: auto; box-shadow: 4px 0 16px #0002; }
+  .container { --chat-column-width: calc(100% - 24px); flex-direction: column; align-items: stretch; position: relative; }
+  .container .right { width: 100%; min-height: 0; flex: 1; }
+  .container .historyToggle { display: block; align-self: flex-start; margin: 8px 16px 0; flex-shrink: 0; }
+  .container .left { display: none; }
+  .container .historyOpen { display: flex; position: absolute; z-index: 5; top: 44px; left: 0; bottom: 0; width: 240px; height: auto; box-shadow: 4px 0 16px #0002; }
+}
+
+.left, .historyChat { scrollbar-width: none; }
+
+.sideConversation {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  flex: 0 0 clamp(340px, 34%, 510px);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-inline-start: 1px solid var(--border-color);
+  background: var(--bg-color);
+
+  > header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 14px;
+    a { color: var(--text-color); }
+    button { border: 0; border-radius: 6px; padding: 5px; color: var(--text-secondary); background: transparent; cursor: pointer; }
+    button:hover { background: var(--theme-color-hover); }
+  }
+}
+
+@media (max-width: 900px) {
+  .container { position: relative; }
+  .sideConversation {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 8;
+    width: min(100%, 480px);
+    box-shadow: -6px 0 24px #0002;
+  }
 }
 
 .left {
@@ -68,6 +107,8 @@
   }
 
   .newChat {
+    font: inherit;
+    border: 1px solid var(--border-color);
     box-sizing: border-box;
     width: 80%;
     display: flex;
@@ -78,7 +119,7 @@
     color: var(--text-color);
     border-radius: 25px;
     background-color: var(--bg-color);
-    box-shadow: var(--shadow-sm);
+    &:hover { background: var(--theme-color-hover); }
     cursor: pointer;
   }
 
@@ -111,7 +152,7 @@
         border-radius: 10px;
         padding: 8.5px 9.5px;
         color: #1d1d1f;
-        background-color: #ECF2FB;
+        background-color: var(--active-bg);
         font-size: 15px;
         overflow: hidden; // 超出部分隐藏
         white-space: nowrap; // 不换行
@@ -156,7 +197,7 @@
         }
 
         &.historyActive {
-          background-color: #ECF2FB;
+          background-color: var(--active-bg);
         }
       }
     }
@@ -175,131 +216,10 @@
   .introductory {
     display: flex;
     gap: 10px;
-    font-size: 23px;
+    margin: 0;
+    text-align: center;
+    font-size: clamp(21px, 2vw, 28px);
     font-weight: 600;
     color: var(--text-color);
-  }
-
-  .chatBox {
-    display: flex;
-    flex-direction: column;
-    padding: 10px;
-    width: 60%;
-    height: auto;
-    border: 0.5px solid rgba(197, 196, 196, 0.6);
-    border-radius: 20px;
-    box-shadow: var(--shadow-sm);
-    cursor: text;
-
-    [data-theme="dark"] & {
-      border: none;
-      background: #192645b2;
-    }
-
-    .chatInput {
-      width: 97%;
-      height: auto;
-      overflow: hidden;
-      padding: 5px 10px;
-      border: none;
-      outline: none;
-      resize: none;
-      font-size: 1.0rem;
-      color: var(--text-color);
-      background-color: var(--bg-color);
-      font-family: inherit; // 继承页面主体字体
-
-      [data-theme="dark"] & {
-        border: none;
-        background: #16223D;
-      }
-
-      &::placeholder {
-        color: #636363;
-      }
-    }
-
-    .chatSubmit {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      padding: 0 10px;
-      position: relative;
-
-      .chatThinking {
-        border: 1px solid var(--border-color);
-        border-radius: 30px;
-        padding: 5px 10px;
-        cursor: pointer;
-        background-color: var(--bg-color);
-        color: var(--text-color);
-        transition: background-color 0.3s ease;
-        transition-delay: 0s;
-        user-select: none;
-
-        &:hover {
-          background-color: var(--theme-color-hover);
-        }
-
-        &.active {
-          background-color: var(--active-bg);
-          color: var(--accent-color);
-          border-color: var(--accent-color);
-        }
-      }
-
-      .llmMode {
-        font-size: 14px;
-        padding: 5px 10px;
-        border-radius: 5px;
-        color: var(--text-color);
-        cursor: pointer;
-        transition: background 0.2s ease 0s;
-
-        &:hover {
-          background-color: var(--chat-model-hover);
-        }
-      }
-
-      .submitImg {
-        position: absolute;
-        right: 10px;
-        top: 0px;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        width: 35px;
-        height: 35px;
-        background: var(--primary-color);
-        border-radius: 50%;
-        font-size: 20px;
-        color: #fff;
-        cursor: pointer;
-
-        &.inputActive {
-          color: #fff;
-          background: #a6bfd3;
-          cursor: not-allowed; // 显示禁止光标
-        }
-      }
-    }
-  }
-}
-
-// 悬浮
-.apikeyConfig {
-  position: fixed;
-  top: 100px;
-  right: 20px;
-  background: var(--primary-color);
-  color: #ffffff;
-  border-radius: 5px;
-  padding: 10px 10px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.2s ease 0s;
-
-  &:hover {
-    background: var(--primary-color-hover);
   }
 }

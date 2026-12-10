@@ -9,7 +9,7 @@
   const commands = new Set(['PING', 'OPEN_BOSS', 'OPEN_LIEPIN', 'OPEN_SHIXISENG', 'PREPARE', 'FETCH_PAGE', 'FETCH_DETAIL', 'READ_METADATA',
     'SEND_GREETING', 'FOCUS_GREETING', 'FINISH_GREETING_BATCH', 'VERIFY_BOSS_CONTACTS',
     'READ_BOSS_APPLICATIONS', 'READ_FOLLOWUP', 'CONNECT_FOLLOWUP', 'DISCONNECT_FOLLOWUP', 'ACK_FOLLOWUP', 'OPEN_JOB', 'JOB_OPEN_STATUS', 'FOCUS_JOB',
-    'AUTOFILL_START', 'AUTOFILL_STATUS', 'AUTOFILL_CANCEL', 'AUTOFILL_FOCUS']);
+    'AUTOFILL_START', 'AUTOFILL_STATUS', 'AUTOFILL_CANCEL', 'AUTOFILL_FOCUS', 'AUTOFILL_APPLIED', 'AUTOFILL_RESPOND']);
   const receive = async event => {
     const message = event.data;
     if (event.source !== window || event.origin !== location.origin || message?.channel !== 'knowvia-jobs-request'
@@ -20,8 +20,16 @@
     window.postMessage({ channel: 'knowvia-jobs-response', version: 1, id: message.id, ...response }, location.origin);
   };
   window.addEventListener('message', receive);
+  const progress = (message, sender) => {
+    if (sender.id === chrome.runtime.id && message?.channel === 'knowvia-application-progress' &&
+      typeof message.taskId === 'string') {
+      window.dispatchEvent(new CustomEvent('knowvia-application-progress', { detail: { taskId: message.taskId } }));
+    }
+  };
+  chrome.runtime.onMessage.addListener(progress);
   document.addEventListener(replaced, () => {
     window.removeEventListener('message', receive);
+    try { chrome.runtime.onMessage.removeListener(progress); } catch { /* Previous extension context was reloaded. */ }
   }, { once: true });
   window.postMessage({ channel: 'knowvia-jobs-ready', version: 1 }, location.origin);
 })();

@@ -7,12 +7,20 @@ import { normalizeCareerTask } from './careerCompatibility'
 import type { InterviewHandoff } from './interviewLearning'
 import type { InterviewCoachState } from './interviewCoach'
 import { interviewSteps, interviewStepOpening } from './interviewGuide'
+import type { ChatAttachment, ChatAttachmentSummary } from './chatAttachments'
 
 export type Workspace = Record<string, any>
 export type Snapshot = { data: Workspace | null; revision: number }
 export type Project = { id: string; name: string; kind: string | null; created_at: string; updated_at: string }
 export type Session = { id: number; uuid: string; session_title: string; scene_type: string; user_id: number; created_at: string; updated_at: string; project_id: string | null; career_task_id: string | null }
-export type ChatMessage = { id: number; session_id: number; role: 'user' | 'ai'; content: string; thinking_mode: number; created_at: string; career_message_id?: string | null; partial?: number }
+export type ChatMessage = { id: number; session_id: number; role: 'user' | 'ai'; content: string; thinking_mode: number; created_at: string; career_message_id?: string | null; partial?: number;
+  reply_to_id?: number | null; client_request_id?: string | null; generation_request_id?: string | null; reply_error_code?: string | null; reply_retryable?: number | null;
+  application_cards?: string | null }
+export type ChatApplicationCard = { jobId: string; label: string }
+export type OptionalModelSlot = 'auxiliary' | 'speech'
+export type ChatGenerationFailure = { code: string; message: string; retryable: boolean; status?: number }
+type ChatReceipt = { state: 'pending' | 'completed' | 'failed'; failure: string | null }
+type StoredModel = { provider: string; model: string; secret: string; models?: string; baseUrl?: string | null; relayFamily?: string | null }
 
 export class WorkspaceConflict extends Error {
   constructor(public current: Snapshot) { super('工作区已在其他页面更新，请保留副本后重新加载') }
@@ -32,7 +40,13 @@ export class LearningStorage {
       CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(owner, updated_at);
       CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
         role TEXT NOT NULL CHECK(role IN ('user','ai')), content TEXT NOT NULL, thinking_mode INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS chat_attachments (
+        message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE, summaries TEXT NOT NULL, payload TEXT NOT NULL, image_model TEXT);
       CREATE TABLE IF NOT EXISTS model_configs (owner TEXT PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL, secret TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS optional_model_configs (
+        owner TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        slot TEXT NOT NULL CHECK(slot IN ('auxiliary','speech')),
+        provider TEXT NOT NULL, model TEXT NOT NULL, secret TEXT NOT NULL, PRIMARY KEY(owner,slot));
       CREATE TABLE IF NOT EXISTS career_tasks (id TEXT PRIMARY KEY, owner TEXT NOT NULL, source_key TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(owner,source_key));
       CREATE INDEX IF NOT EXISTS career_tasks_owner ON career_tasks(owner, updated_at);
       CREATE TABLE IF NOT EXISTS career_requests (task_id TEXT NOT NULL REFERENCES career_tasks(id) ON DELETE CASCADE, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL, response TEXT NOT NULL, PRIMARY KEY(task_id,request_id));
@@ -47,6 +61,12 @@ export class LearningStorage {
       if (!(this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some(column => column.name === name)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`)
     }
     addColumn('sessions', 'project_id', 'TEXT REFERENCES chat_projects(id) ON DELETE CASCADE')
+    addColumn('chat_attachments', 'image_model', 'TEXT')
+    for (const table of ['model_configs', 'optional_model_configs']) {
+      addColumn(table, 'models', "TEXT NOT NULL DEFAULT '[]'")
+      addColumn(table, 'base_url', 'TEXT')
+      addColumn(table, 'relay_family', 'TEXT')
+    }
     addColumn('sessions', 'career_task_id', 'TEXT')
     addColumn('interview_learning', 'step_index', 'INTEGER NOT NULL DEFAULT 0')
     addColumn('interview_learning', 'step_start', 'INTEGER')
@@ -54,6 +74,19 @@ export class LearningStorage {
     addColumn('interview_learning', 'coach_state', 'TEXT')
     addColumn('messages', 'career_message_id', 'TEXT')
     addColumn('messages', 'partial', 'INTEGER NOT NULL DEFAULT 0')
+    addColumn('messages', 'client_request_id', 'TEXT')
+    addColumn('messages', 'reply_to_id', 'INTEGER REFERENCES messages(id) ON DELETE CASCADE')
+    addColumn('messages', 'application_cards', 'TEXT')
+    addColumn('messages', 'generation_request_id', 'TEXT')
+    addColumn('messages', 'reply_error_code', 'TEXT')
+    addColumn('messages', 'reply_retryable', 'INTEGER')
+    this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS chat_user_requests ON messages(session_id,client_request_id) WHERE client_request_id IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS chat_turn_replies ON messages(reply_to_id) WHERE reply_to_id IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS chat_regenerations (answer_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        request_id TEXT NOT NULL, PRIMARY KEY(answer_id, request_id));`)
+    // Before receipts tracked failures, every row represented a completed regeneration.
+    addColumn('chat_regenerations', 'state', "TEXT NOT NULL DEFAULT 'completed'")
+    addColumn('chat_regenerations', 'failure', 'TEXT')
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS messages_career_id ON messages(session_id,career_message_id) WHERE career_message_id IS NOT NULL')
     this.db.exec('BEGIN IMMEDIATE')
     try {
@@ -238,13 +271,91 @@ export class LearningStorage {
       .run(sessionId, message.role === 'assistant' ? 'ai' : 'user', message.content, message.createdAt, message.id, message.partial ? 1 : 0)
     this.db.prepare('UPDATE sessions SET updated_at=? WHERE id=?').run(task.updatedAt, sessionId)
   }
-  messages(id: number) { return this.db.prepare('SELECT * FROM messages WHERE session_id=? ORDER BY id').all(id) as ChatMessage[] }
+  messages(id: number) { return this.db.prepare('SELECT * FROM messages WHERE session_id=? ORDER BY COALESCE(reply_to_id,id),id').all(id) as ChatMessage[] }
+  savedChatRequest(sessionId: number, requestId: string) {
+    return this.db.prepare(`SELECT m.id,m.content,a.payload FROM messages m LEFT JOIN chat_attachments a ON a.message_id=m.id
+      WHERE m.session_id=? AND m.client_request_id=?`).get(sessionId, requestId) as { id: number; content: string; payload: string | null } | undefined
+  }
+  claimChatRegeneration(answerId: number, requestId: string) {
+    const claim = this.db.prepare("INSERT INTO chat_regenerations(answer_id,request_id,state) VALUES(?,?,'pending') ON CONFLICT DO NOTHING").run(answerId, requestId)
+    if (claim.changes) return
+    const row = this.db.prepare('SELECT state,failure FROM chat_regenerations WHERE answer_id=? AND request_id=?').get(answerId, requestId) as ChatReceipt
+    return { state: row.state, failure: row.failure && JSON.parse(row.failure) as ChatGenerationFailure }
+  }
+  recoverChatRegenerations() {
+    // This service has one loopback listener. At service startup its previous streams are gone.
+    const failure: ChatGenerationFailure = { code: 'provider', message: '服务重启中断了这次生成，可以重新生成。', retryable: true }
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      this.db.prepare(`UPDATE messages SET reply_error_code=?,reply_retryable=1 WHERE id IN
+        (SELECT r.answer_id FROM chat_regenerations r WHERE r.state='pending' AND NOT EXISTS
+          (SELECT 1 FROM chat_regenerations newer WHERE newer.answer_id=r.answer_id AND newer.rowid>r.rowid))`).run(failure.code)
+      this.db.prepare("UPDATE chat_regenerations SET state='failed',failure=? WHERE state='pending'").run(JSON.stringify(failure))
+      this.db.exec('COMMIT')
+    } catch (error) { this.db.exec('ROLLBACK'); throw error }
+  }
+  recordChatFailure(answerId: number, failure: ChatGenerationFailure, generationId?: string) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const updated = !generationId || this.db.prepare(`UPDATE chat_regenerations SET state='failed',failure=?
+        WHERE answer_id=? AND request_id=? AND state='pending'`).run(JSON.stringify(failure), answerId, generationId).changes
+      if (updated) this.db.prepare('UPDATE messages SET reply_error_code=?,reply_retryable=? WHERE id=?').run(failure.code, Number(failure.retryable), answerId)
+      this.db.exec('COMMIT')
+    } catch (error) { this.db.exec('ROLLBACK'); throw error }
+  }
+  saveChatReply(sessionId: number, answerId: number, existingReplyId: number | undefined, content: string, mode: number, partial: boolean,
+    generationId?: string, applicationCards?: ChatApplicationCard[]) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const now = new Date().toISOString()
+      const cards = applicationCards ? JSON.stringify(applicationCards) : null
+      let id = existingReplyId
+      if (id !== undefined) {
+        const update = this.db.prepare(`UPDATE messages SET content=?,thinking_mode=?,partial=?,reply_to_id=?,generation_request_id=?,application_cards=?
+          WHERE id=? AND session_id=? AND role='ai'`).run(content, mode, Number(partial), answerId, generationId ?? null, cards, id, sessionId)
+        if (!update.changes) throw new Error('Chat reply has changed')
+      } else {
+        const result = this.db.prepare(`INSERT INTO messages(session_id,role,content,thinking_mode,created_at,partial,reply_to_id,generation_request_id,application_cards)
+          VALUES (?,'ai',?,?,?,?,?,?,?)`).run(sessionId, content, mode, now, Number(partial), answerId, generationId ?? null, cards)
+        id = Number(result.lastInsertRowid)
+      }
+      if (!partial) {
+        this.db.prepare('UPDATE messages SET reply_error_code=NULL,reply_retryable=NULL WHERE id=?').run(answerId)
+        if (generationId) {
+          const updated = this.db.prepare(`UPDATE chat_regenerations SET state='completed' WHERE answer_id=? AND request_id=? AND state='pending'`).run(answerId, generationId)
+          if (!updated.changes) throw new Error('Chat regeneration already settled')
+        }
+      }
+      this.db.prepare('UPDATE sessions SET updated_at=? WHERE id=?').run(now, sessionId)
+      this.db.exec('COMMIT')
+      return id
+    } catch (error) { this.db.exec('ROLLBACK'); throw error }
+  }
+  attachmentSummaries(sessionId: number) {
+    const rows = this.db.prepare(`SELECT chat_attachments.message_id, summaries FROM chat_attachments
+      JOIN messages ON messages.id=chat_attachments.message_id WHERE messages.session_id=?`).all(sessionId) as Array<{ message_id: number; summaries: string }>
+    return new Map(rows.map(row => [row.message_id, JSON.parse(row.summaries) as ChatAttachmentSummary[]]))
+  }
+  recentChatAttachments(sessionId: number, throughMessageId = Number.MAX_SAFE_INTEGER) {
+    const rows = this.db.prepare(`SELECT chat_attachments.message_id, payload, image_model FROM chat_attachments
+      JOIN messages ON messages.id=chat_attachments.message_id WHERE messages.session_id=? AND messages.id<=?
+      ORDER BY chat_attachments.message_id DESC LIMIT 3`).all(sessionId, throughMessageId) as Array<{ message_id: number; payload: string; image_model: string | null }>
+    return new Map(rows.map(row => [row.message_id, { attachments: JSON.parse(row.payload) as ChatAttachment[], imageModel: row.image_model }]))
+  }
+  recordAttachmentImageModel(messageId: number, imageModel: string) {
+    this.db.prepare('UPDATE chat_attachments SET image_model=? WHERE message_id=?').run(imageModel, messageId)
+  }
   addMessage(session: Session, role: 'user' | 'ai', content: string, mode = 0, guideStartId?: number, coach?: InterviewCoachState,
-    coachAdvance?: { index: number; opening: string }) {
+    coachAdvance?: { index: number; opening: string }, attachments?: ChatAttachment[], clientRequestId?: string) {
     const now = new Date().toISOString()
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      const result = this.db.prepare('INSERT INTO messages(session_id,role,content,thinking_mode,created_at) VALUES (?,?,?,?,?)').run(session.id, role, content, mode, now)
+      const result = this.db.prepare('INSERT INTO messages(session_id,role,content,thinking_mode,created_at,client_request_id) VALUES (?,?,?,?,?,?)').run(session.id, role, content, mode, now, clientRequestId ?? null)
+      if (attachments?.length) {
+        const summaries = attachments.map(({ kind, name }) => ({ kind, name }))
+        this.db.prepare('INSERT INTO chat_attachments(message_id,summaries,payload) VALUES (?,?,?)')
+          .run(result.lastInsertRowid, JSON.stringify(summaries), JSON.stringify(attachments))
+      }
       if (coach) this.db.prepare('UPDATE interview_learning SET coach_state=?, step_feedback=? WHERE session_id=?')
         .run(JSON.stringify(coach), guideStartId === undefined ? null : result.lastInsertRowid, session.id)
       else if (guideStartId !== undefined) this.db.prepare('UPDATE interview_learning SET step_feedback=? WHERE session_id=? AND step_start=?')
@@ -259,10 +370,23 @@ export class LearningStorage {
     return this.db.prepare('DELETE FROM messages WHERE id=? AND session_id IN (SELECT id FROM sessions WHERE owner=?)').run(id, owner).changes
   }
   model(owner: string) {
-    return this.db.prepare('SELECT provider,model,secret FROM model_configs WHERE owner=?').get(owner) as { provider: string; model: string; secret: string } | undefined
+    return this.db.prepare('SELECT provider,model,secret,models,base_url AS baseUrl,relay_family AS relayFamily FROM model_configs WHERE owner=?').get(owner) as StoredModel | undefined
   }
-  saveModel(owner: string, provider: string, model: string, secret: string) {
-    this.db.prepare('INSERT INTO model_configs(owner,provider,model,secret) VALUES (?,?,?,?) ON CONFLICT(owner) DO UPDATE SET provider=excluded.provider,model=excluded.model,secret=excluded.secret').run(owner, provider, model, secret)
+  saveModel(owner: string, provider: string, model: string, secret: string, models: string[] = [], baseUrl?: string, relayFamily?: string) {
+    this.db.prepare(`INSERT INTO model_configs(owner,provider,model,secret,models,base_url,relay_family) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(owner) DO UPDATE SET provider=excluded.provider,model=excluded.model,secret=excluded.secret,models=excluded.models,base_url=excluded.base_url,relay_family=excluded.relay_family`)
+      .run(owner, provider, model, secret, JSON.stringify(models), baseUrl ?? null, relayFamily ?? null)
+  }
+  optionalModel(owner: string, slot: OptionalModelSlot) {
+    return this.db.prepare('SELECT provider,model,secret,models,base_url AS baseUrl,relay_family AS relayFamily FROM optional_model_configs WHERE owner=? AND slot=?').get(owner, slot) as StoredModel | undefined
+  }
+  saveOptionalModel(owner: string, slot: OptionalModelSlot, { provider, model, secret, models = '[]', baseUrl, relayFamily }: StoredModel) {
+    this.db.prepare(`INSERT INTO optional_model_configs(owner,slot,provider,model,secret,models,base_url,relay_family) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT(owner,slot) DO UPDATE SET provider=excluded.provider,model=excluded.model,secret=excluded.secret,models=excluded.models,base_url=excluded.base_url,relay_family=excluded.relay_family`)
+      .run(owner, slot, provider, model, secret, models, baseUrl ?? null, relayFamily ?? null)
+  }
+  deleteOptionalModel(owner: string, slot: OptionalModelSlot) {
+    this.db.prepare('DELETE FROM optional_model_configs WHERE owner=? AND slot=?').run(owner, slot)
   }
   careerTask(owner: string, id: string): CareerTask | undefined {
     const row = this.db.prepare('SELECT data FROM career_tasks WHERE owner=? AND id=?').get(owner, id) as { data: string } | undefined

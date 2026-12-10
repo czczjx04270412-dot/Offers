@@ -39,6 +39,42 @@ test('后台MCP观察到的校招节点结构回放，拆分span仍能提取毕�
   expect(applyJobDetails(job, result)).toMatchObject({ graduate_year: '2026', deadline: '2026-10-31' })
 })
 
+test('成功读取并核对岗位身份后才可从状态字段或该岗位页面确认已关闭', async ({ page }) => {
+  const jobId = 'closure-fixture'
+  let jobInfo = { encryptId: jobId, jobStatusDesc: '已关闭' }
+  let redirect = false
+  let html = '<h1>合成岗位</h1><div class="job-banner"><div class="op-btn"><button>该职位已关闭</button></div></div>'
+  await page.route('https://www.zhipin.com/**', route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('detail.json')) return route.fulfill({ json: { code: 0, zpData: { jobInfo } } })
+    if (redirect && url.pathname.endsWith('/' + jobId + '.html'))
+      return route.fulfill({ status: 302, headers: { Location: '/' } })
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
+  })
+  await page.goto('https://www.zhipin.com/web/geek/job')
+  const input = { jobId, securityId: 'synthetic' }
+  expect(await page.evaluate(detailScript(input))).toEqual({ jobClosed: true })
+  jobInfo = { encryptId: 'different-job', jobStatusDesc: '已关闭' }
+  expect(await page.evaluate(detailScript(input))).not.toHaveProperty('jobClosed')
+  jobInfo = { encryptId: jobId, jobStatusDesc: '' }
+  expect(await page.evaluate(detailScript(input))).toMatchObject({ jobClosed: true })
+  html = '<h1>合成岗位</h1><aside class="job-recommend"><span class="job-status">该职位已关闭</span></aside>'
+  expect(await page.evaluate(detailScript(input))).not.toHaveProperty('jobClosed')
+  html = '<h1>请完成安全验证</h1><div class="job-status">该职位已关闭</div>'
+  const verification = await page.evaluate(detailScript(input))
+  expect(verification).not.toHaveProperty('jobClosed')
+  expect(verification).toMatchObject({ detailAccess: { state: 'verification_required' } })
+  html = '<h1>合成岗位</h1><section class="job-sec-text">负责安全验证产品</section><footer>安全验证说明</footer><div role="dialog" hidden>请完成安全验证</div>'
+  expect(await page.evaluate(detailScript(input))).not.toHaveProperty('detailAccess')
+  const livePath = '/job_detail/' + jobId + '.html'
+  await page.goto('https://www.zhipin.com' + livePath)
+  expect(await page.evaluate(parseBossDocument, { jobId, livePath, navigation: true })).toMatchObject({ state: 'ready' })
+  await page.locator('[role=dialog]').evaluate(node => node.removeAttribute('hidden'))
+  expect(await page.evaluate(parseBossDocument, { jobId, livePath, navigation: true })).toMatchObject({ state: 'verification' })
+  redirect = true
+  expect(await page.evaluate(detailScript(input))).toMatchObject({ detailAccess: { state: 'unavailable' } })
+})
+
 test('详情失败保留HTTP状态和业务码，不把不同错误统一判成登录失效', async ({ page }) => {
   await page.route('https://www.zhipin.com/web/geek/job', route => route.fulfill({ contentType: 'text/html', body: '<h1>合成搜索页</h1>' }))
   let response = { status: 429, body: 'limited', contentType: 'text/plain' }
@@ -215,6 +251,8 @@ test('真实扩展后台链路：关闭BOSS后读取，保留并发、缓存、�
     await expect(firstWebsite.getByText('助手已连接，平台状态待确认', { exact: true })).toBeVisible()
     await firstWebsite.close()
     const page = await context.newPage()
+    // Keep the production list pacing from making this synthetic read timing-dependent.
+    await page.addInitScript(() => { Math.random = () => 0 })
     await page.goto('http://127.0.0.1:5197/applications?source=boss')
     await expect(page.getByText('助手已连接，平台状态待确认', { exact: true })).toBeVisible()
     await expect.poll(() => context.pages().filter(tab => tab.url().startsWith('https://www.zhipin.com/')).length).toBe(1)
@@ -248,10 +286,12 @@ test('真实扩展后台链路：关闭BOSS后读取，保留并发、缓存、�
     await page.screenshot({ path: '../.local-preview/job-search-details-mobile.png', fullPage: true })
     // Closing every platform tab still permits another complete read.
     const pagesBeforeRefresh = listParameters.length
+    const detailsBeforeRefresh = requests.filter(url => url.includes('/wapi/zpgeek/job/detail.json')).length
     await page.getByRole('button', {name:'读取最新',exact:true}).click()
     await expect.poll(() => listParameters.length).toBe(pagesBeforeRefresh + 1)
     await expect(page.getByRole('button', {name:'停止读取',exact:true})).toHaveCount(0)
     await expectCompletedDetails(page, 1, 15000)
+    expect(requests.filter(url => url.includes('/wapi/zpgeek/job/detail.json'))).toHaveLength(detailsBeforeRefresh)
     await expect(page.getByRole('article')).toContainText('2027届')
     expect(backgroundMetadataVisits).toBe(0)
     expect(context.pages().filter(tab=>tab.url().startsWith('https://www.zhipin.com/'))).toHaveLength(0)

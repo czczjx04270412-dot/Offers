@@ -1034,19 +1034,19 @@ test('其他页面已跳过问题，保留未发送的回答供编辑，不向�
   await expect(page.getByRole('button', { name: '重试回复' })).toHaveCount(0)
 })
 
-test('模型设置入口打开真实配置框，保存后继续先前的请求', async ({ page }) => {
+test('模型设置从工作台打开，原对话可重试同一个请求', async ({ page }) => {
   const ids: string[] = []
   await page.route('**/api/agent/chat/call', route => {
     ids.push(route.request().postDataJSON().career.requestId)
     return ids.length === 1 ? route.fulfill({ status: 409, json: { code: 'configuration', message: '需要配置模型' } }) : route.continue()
   })
-  await page.route('**/api/agent/chat/uploadAiModel', route => route.fulfill({ json: { data: { model_version: 'synthetic' } } }))
   await enterCareer(page)
-  await page.getByRole('button', { name: '打开模型设置' }).click()
-  const dialog = page.getByRole('dialog', { name: '添加 AI 提供商' })
-  await dialog.getByText('Deepseek', { exact: true }).click()
-  await dialog.getByPlaceholder('sk-ant-api01-...').fill('synthetic-key')
-  await dialog.getByRole('button', { name: '添加提供商' }).click()
+  const link = page.getByRole('link', { name: '打开工作台模型设置' })
+  await expect(link).toHaveAttribute('href', '/workspace/models')
+  const [workbench] = await Promise.all([page.waitForEvent('popup'), link.click()])
+  await expect(workbench.getByRole('heading', { name: '模型设置', exact: true })).toBeVisible()
+  await workbench.close()
+  await page.getByRole('button', { name: '配置后重试' }).click()
   await expect(page.getByRole('region', { name: '当前问题' })).toBeVisible()
   expect(ids).toHaveLength(2)
   expect(ids[1]).toBe(ids[0])

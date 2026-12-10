@@ -1,4 +1,4 @@
-import type { CatalogJobDetail, CatalogJobSummary, CatalogSearchQuery, CatalogSearchResult } from '../../catalog/contracts/search'
+import type { CatalogJobDetail, CatalogJobSummary, CatalogSearchOrder, CatalogSearchQuery, CatalogSearchResult } from '../../catalog/contracts/search'
 
 type ClientErrorCode = 'INVALID_REQUEST' | 'JOB_NOT_FOUND' | 'CATALOG_UNAVAILABLE' | 'INVALID_RESPONSE' | 'TIMEOUT'
 export class CatalogClientError extends Error {
@@ -47,7 +47,7 @@ function isSummary(value: unknown): value is CatalogJobSummary {
     && isDate(value.publishedAt) && isDate(value.sourceUpdatedAt) && isDate(value.deadlineAt)
     && ['open', 'closed', 'expired', 'unknown'].includes(String(value.recruitmentStatus))
 }
-async function readJson(path: string, signal: AbortSignal, maxBytes: number): Promise<unknown> {
+async function readJson(path: string, signal: AbortSignal, maxBytes: number, order?: CatalogSearchOrder): Promise<unknown> {
   const controller = new AbortController()
   let timedOut = false
   const cancel = () => controller.abort()
@@ -55,7 +55,11 @@ async function readJson(path: string, signal: AbortSignal, maxBytes: number): Pr
   if (signal.aborted) controller.abort()
   const timer = setTimeout(() => { timedOut = true; controller.abort() }, 10_000)
   try {
-    const response = await fetch(`/api/catalog/v1${path}`, { signal: controller.signal, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    const response = await fetch(`/api/catalog/v1${path}`, {
+      signal: controller.signal, credentials: 'same-origin',
+      headers: { Accept: 'application/json', ...(order ? { 'Content-Type': 'application/json' } : {}) },
+      ...(order ? { method: 'POST', body: JSON.stringify(order) } : {}),
+    })
     if (!response.ok) {
       void response.body?.cancel()
       throw new CatalogClientError(response.status === 400 ? 'INVALID_REQUEST' : response.status === 404 ? 'JOB_NOT_FOUND' : 'CATALOG_UNAVAILABLE')
@@ -88,12 +92,14 @@ async function readJson(path: string, signal: AbortSignal, maxBytes: number): Pr
     throw new CatalogClientError('CATALOG_UNAVAILABLE')
   } finally { clearTimeout(timer); signal.removeEventListener('abort', cancel) }
 }
-export async function searchCatalog(query: CatalogSearchQuery, signal: AbortSignal): Promise<CatalogSearchResult> {
+export async function searchCatalog(query: CatalogSearchQuery, signal: AbortSignal, order?: CatalogSearchOrder): Promise<CatalogSearchResult> {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value))
-  const result = await readJson(`/jobs?${params}`, signal, 512 * 1024)
+  const result = await readJson(`/jobs${order ? '/search' : ''}?${params}`, signal, 512 * 1024, order)
   if (!isObject(result) || !Array.isArray(result.items) || result.items.length > query.pageSize || !result.items.every(isSummary)
-    || !Number.isSafeInteger(result.total) || (result.total as number) < 0 || result.page !== query.page || result.pageSize !== query.pageSize) throw new CatalogClientError('INVALID_RESPONSE')
+    || !Number.isSafeInteger(result.total) || (result.total as number) < 0 || result.page !== query.page || result.pageSize !== query.pageSize
+    || order && (typeof result.unappliedTotal !== 'number' || !Number.isSafeInteger(result.unappliedTotal)
+      || result.unappliedTotal < 0 || result.unappliedTotal > (result.total as number))) throw new CatalogClientError('INVALID_RESPONSE')
   return result as unknown as CatalogSearchResult
 }
 export async function getCatalogJob(id: string, signal: AbortSignal): Promise<CatalogJobDetail> {

@@ -11,17 +11,20 @@ import '@/shared/styles/local-preview.css'
 import store, { LOCAL_PREVIEW_USER_ID } from '@/shared/store'
 import { loadUserResumes } from '@resume/store/resumeStore'
 import { registerAutofillProfiles } from '@jobs/autofillProfiles'
-import { createJobAutofillProvider } from '@/app/jobAutofill'
+import { applicationTemplateProvider, initializeApplicationTemplates } from '@workspace/adapters/applicationTemplates'
 import { registerGreetingResumeSource } from '@jobs/greetings'
 import { createJobGreetingSource } from '@/app/jobGreetings'
 import AppRoutes from '@/app/routes'
 
-registerAutofillProfiles(createJobAutofillProvider(store.getState, store.subscribe))
+registerAutofillProfiles(applicationTemplateProvider)
 registerGreetingResumeSource(createJobGreetingSource(store.getState))
 
 async function startPreview() {
   localStorage.setItem('userId', LOCAL_PREVIEW_USER_ID)
-  await store.dispatch(loadUserResumes(LOCAL_PREVIEW_USER_ID)).unwrap()
+  await Promise.all([
+    store.dispatch(loadUserResumes(LOCAL_PREVIEW_USER_ID)).unwrap(),
+    initializeApplicationTemplates(),
+  ])
   createRoot(document.getElementById('root')!).render(
     <Provider store={store}>
       <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#2e5995', borderRadius: 8 } }}>

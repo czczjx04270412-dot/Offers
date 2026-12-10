@@ -159,6 +159,8 @@ test('首屏验证每次中断只弹一次，打开验证页后等待手动恢�
   await search(page, 'Agent开发')
   const dialog = page.getByRole('dialog', { name: '请前往 BOSS 完成安全验证' })
   await expect(dialog).toBeVisible()
+  // The modal receives keyboard focus when its opening animation finishes.
+  await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true)
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   // The same first-page failure is served from cache, even without any saved jobs.

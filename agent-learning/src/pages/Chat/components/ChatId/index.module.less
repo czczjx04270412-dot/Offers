@@ -36,6 +36,7 @@
   background: var(--bg-color);
 }
 .studyScoreDetails p { margin: 0 0 8px; }
+.studyPage { --chat-column-width: min(52rem, calc(100% - 112px)); }
 .studyScoreDetails dl, .studyScoreDetails dd { margin: 0; }
 .studyScoreDetails dl > div { display: flex; justify-content: space-between; padding-block: 2px; }
 .studyStatus { color: var(--text-secondary); font-size: 14px; margin: 0 0 5px; }
@@ -50,7 +51,7 @@
 }
 .nextStep:disabled { opacity: .55; cursor: default; }
 @media (max-width: 700px) {
-  .container.studyPage { flex: 1; min-height: 0; height: auto; }
+  .container.studyPage { --chat-column-width: calc(100% - 24px); flex: 1; min-height: 0; height: auto; }
   .top .chatConversation.guidedConversation { --message-left: 38px; --message-width: calc(100% - 50px); }
   .studyContext { align-self: flex-end; width: calc(100% - 56px); margin-right: 12px; box-sizing: border-box; }
   .studyScore { position: relative; top: auto; left: auto; align-self: flex-start; width: min(170px, calc(100% - 56px)); margin: 0 0 8px 44px; }
@@ -64,6 +65,15 @@
   min-width: 0;
   background-color: var(--bg-color);
 }
+
+.container.sideChat {
+  --chat-column-width: calc(100% - 20px);
+  width: 100%;
+  height: auto;
+  flex: 1;
+}
+
+.jumpToBottom { position: absolute; bottom: 8px; }
 
 .top {
   position: relative;
@@ -89,44 +99,66 @@
 
   .chatConversation {
     // 共用消息列边界，避免气泡用固定右边距与回复错位。
-    --message-width: calc(59.6% + 32px);
-    --message-left: min(280px, calc(100% - var(--message-width) - 16px));
+    --message-width: var(--chat-column-width);
+    --message-left: calc((100% - var(--message-width)) / 2);
     width: 100%;
     flex: 1;
     display: flex;
     flex-direction: column;
     overflow-y: auto; // 允许滚动
+    scrollbar-width: none;
+
+    > .userQuestion, .userMessage {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      align-self: flex-end;
+      gap: 8px;
+      max-width: var(--message-width);
+      margin: 20px 0;
+      margin-right: calc(100% - var(--message-left) - var(--message-width));
+    }
 
     .userQuestion {
-      align-self: flex-end;
       box-sizing: border-box;
-      min-width: 0;
-      max-width: var(--message-width);
-      background: var(--primary-color);
-      color: #ffffff;
+      background: var(--active-bg);
+      color: var(--text-color);
       padding: 10px 16px;
       border-radius: 16px;
       word-wrap: break-word;
       white-space: pre-wrap;
       line-height: 1.5;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-      margin: 20px 0px;
-      margin-right: calc(100% - var(--message-left) - var(--message-width));
     }
+    .userMessage > .userQuestion { max-width: 100%; }
 
     .aiReply {
       align-self: flex-start;
       box-sizing: border-box;
       max-width: var(--message-width);
-      color: #1d1d1f;
-      padding: 10px 16px;
+      color: var(--text-color);
+      padding: 10px 0;
       word-wrap: break-word;
       line-height: 1.5;
       margin-left: var(--message-left);
     }
+    .applicationTask { width: var(--message-width); }
+    .applicationResults {
+      display: grid;
+      gap: 6px;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      button { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
+    }
 
     // 流式生成内容样式
     .markdownContent {
+      max-width: 100%;
+
+      :global(.markdown-body pre), :global(.markdown-body table) {
+        scrollbar-width: none;
+      }
+
       :global(.markdown-body) {
         max-width: none;
         margin: 0;
@@ -349,21 +381,6 @@
       pointer-events: none;
     }
 
-    .cursorBlock {
-      padding: 4px 0;
-      min-height: 24px;
-    }
-
-    .cursorInline {
-      display: inline-block;
-      margin-left: 2px;
-      color: var(--primary-color);
-      font-size: 18px;
-      line-height: 1;
-      font-weight: 600;
-      animation: blink 1s infinite;
-      pointer-events: none;
-    }
   }
 }
 
@@ -407,7 +424,70 @@
   }
 }
 
+.followups {
+  box-sizing: border-box;
+  width: var(--chat-column-width);
+  padding: 7px 9px 8px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+
+  p { margin: 0 0 4px; padding-inline: 4px; }
+  ol { max-height: min(28dvh, 13rem); overflow-y: auto; margin: 0; padding: 0; list-style: none; scrollbar-width: none; }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 3px 0;
+    padding: 5px 6px;
+    border-radius: 9px;
+    background: var(--theme-color-hover);
+  }
+  button {
+    padding: 2px 5px;
+    border: 0;
+    border-radius: 4px;
+    color: var(--text-secondary);
+    background: transparent;
+    cursor: pointer;
+    &:hover { color: var(--text-color); }
+    &:disabled { opacity: .46; cursor: default; }
+  }
+}
+
+.followupActions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; white-space: nowrap; }
+.followupIcon { color: var(--text-secondary); }
+.followupEditing { flex-wrap: wrap; }
+.editFollowup {
+  flex: 0 0 100%;
+  display: grid;
+  gap: 4px;
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 8px;
+    resize: vertical;
+    border: 1px solid var(--border-color);
+    border-radius: 7px;
+    background: var(--bg-color);
+    color: var(--text-color);
+    font: inherit;
+  }
+  div { display: flex; justify-content: flex-end; gap: 6px; }
+}
+
+.followupText {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-color);
+  span, small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { color: var(--text-secondary); }
+}
+
 .bottom {
+  width: 100%;
   flex-shrink: 0; // 底部不被压扁
   display: flex;
   flex-direction: column;
@@ -418,15 +498,18 @@
     display: flex;
     flex-direction: column;
     padding: 10px;
-    width: 60%;
+    box-sizing: border-box;
+    width: var(--chat-column-width);
     height: auto;
-    border: 0.5px solid rgba(197, 196, 196, 0.6);
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
     border-radius: 20px;
-    box-shadow: var(--shadow-sm);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .045);
     cursor: text;
 
     .chatInput {
-      width: 97%;
+      box-sizing: border-box;
+      width: 100%;
       height: auto;
       padding: 5px 10px;
       border: none;
@@ -434,7 +517,7 @@
       resize: none;
       font-size: 1rem;
       color: var(--text-color);
-      background-color: var(--bg-color);
+      background: transparent;
       font-family: inherit; // 继承页面主体字体
 
       &::placeholder {
@@ -449,10 +532,30 @@
 
     .chatSubmit {
       display: flex;
-      gap: 20px;
+      gap: 8px;
       align-items: center;
       padding: 0 10px;
       position: relative;
+
+      .composerActions {
+        display: flex;
+        gap: 6px;
+        margin-left: auto;
+      }
+
+      .queueToggle {
+        display: grid;
+        place-items: center;
+        flex: 0 0 27px;
+        height: 31px;
+        padding: 0;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+        &[aria-pressed='true'], &:hover { background: var(--theme-color-hover); color: var(--primary-color); }
+      }
 
       .chatThinking {
         font: inherit;
@@ -497,9 +600,7 @@
 
       .submitImg {
         border: 0;
-        position: absolute;
-        right: 10px;
-        top: 0px;
+        flex: 0 0 35px;
         display: flex;
         justify-content: center;
         align-items: center;
@@ -514,7 +615,7 @@
         &.inputActive {
           color: #fff;
           background: #a6bfd3;
-          cursor: not-allowed; // 显示禁止光标
+          cursor: default;
         }
 
         &.stopActive {
@@ -531,23 +632,19 @@
 }
 
 @media (max-width: 700px) {
-  .container { width: 100%; }
+  .container { width: 100%; flex: 1; min-height: 0; }
   .top .title { width: 90%; max-width: 90%; padding: 12px; }
   .top .chatConversation {
-    --message-width: calc(100% - 24px);
-    --message-left: 12px;
-    .aiReply { padding: 10px 8px; }
+    .aiReply { padding: 10px 0; }
   }
   .bottom .chatBoxId {
     box-sizing: border-box;
-    width: calc(100% - 24px);
     .chatInput { box-sizing: border-box; width: 100%; }
     .chatSubmit {
       gap: 8px;
       padding: 0 4px;
       .chatThinking { flex-shrink: 0; font-size: 13px; }
       .llmMode { font-size: 12px; padding: 5px 0; }
-      .submitImg { right: 4px; }
     }
   }
 }

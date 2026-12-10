@@ -42,7 +42,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('工作台内容区只展示记录及查看入口', async ({ page }) => {
+test('工作台的简历上传在站内完成', async ({ page }) => {
   for (const url of [
     '/workspace',
     '/workspace/resumes',
@@ -57,7 +57,7 @@ test('工作台内容区只展示记录及查看入口', async ({ page }) => {
       ),
     ).toHaveCount(0)
     await expect(
-      main.getByRole('button', { name: /上传简历|优化简历|开始模拟面试|查找岗位|继续编辑/ }),
+      main.getByRole('button', { name: /优化简历|开始模拟面试|查找岗位|继续编辑/ }),
     ).toHaveCount(0)
   }
 })
@@ -107,7 +107,7 @@ test('六个分区支持独立路径和手机导航，未接入功能显示实�
     ['/workspace/email', '邮箱投递', '邮箱投递'],
     ['/workspace/greetings', '招呼设置', '招呼设置'],
     ['/workspace/interviews', '模拟面试记录', '模拟面试记录'],
-    ['/workspace/resumes', '简历优化记录', '简历优化记录'],
+    ['/workspace/resumes', '投递简历模板', '投递简历模板'],
   ] as const
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
@@ -250,179 +250,31 @@ test('异常历史响应不会生成报告链接，加载状态与空状态分�
   await expect(page.getByRole('link', { name: '查看报告', exact: true })).toHaveCount(0)
 })
 
-test('工作台总览精简优化记录并预览简历，记录页保留对比与采纳状态', async ({ page }, testInfo) => {
-  let optimizationCalls = 0
-  await page.route('**/api/resume/optimize', (route) => {
-    optimizationCalls++
-    const input = route.request().postDataJSON()
-    const project = input.resume.projects[0]
-    return route.fulfill({
-      json: {
-        changes: [
-          {
-            section: 'projects',
-            itemId: project.id,
-            before: project.description,
-            after: '梳理报名需求，完成原型设计并整理测试反馈。',
-            reason: '突出岗位相关工作。',
-          },
-        ],
-        questions: [],
-      },
-    })
-  })
-  await page.route('**/api/resume/match', (route) => {
-    const input = route.request().postDataJSON()
-    return route.fulfill({
-      json: {
-        requestId: input.requestId,
-        sourceSnapshotHash: input.sourceSnapshotHash,
-        optimizedSnapshotHash: input.optimizedSnapshotHash,
-        requirements: [],
-      },
-    })
-  })
+test('完成简历优化不会在工作台自动创建投递模板', async ({ page }) => {
   await page.goto('/resume')
   await page
     .locator('input[type=file]')
     .setInputFiles(path.join(import.meta.dirname, 'fixtures/original-resume.docx'))
   await page.getByRole('button', { name: '使用极简模板', exact: true }).click()
   await expect(page.getByTestId('resume-preview')).toContainText('林小橙')
-  const resumeUrl = page.url()
-  await page.getByRole('button', { name: 'AI 简历优化', exact: true }).click()
-  await page.getByLabel('岗位要求').fill('参与需求分析、原型设计和用户反馈整理，具备团队协作能力。')
-  await page.getByRole('button', { name: /开始优化/ }).click()
-  await expect(page.getByRole('heading', { name: '简历优化结果', exact: true })).toBeVisible()
-  await page
-    .getByRole('navigation', { name: '主要功能' })
-    .getByRole('link', { name: '我的工作台' })
-    .click()
-  const recentOptimizations = page.getByRole('region', {
-    name: '简历优化记录',
-    exact: true,
-  })
-  await expect(recentOptimizations.getByRole('listitem')).toHaveCount(1)
-  await expect(recentOptimizations.getByText('待确认', { exact: true })).toHaveCount(0)
-  await expect(recentOptimizations.getByText('查看对比', { exact: true })).toHaveCount(0)
-  await expect(recentOptimizations).not.toContainText('参与需求分析')
-  const optimizedAt = await page.evaluate(async () => {
+  // Seed a completed result without invoking the separate model or layout services.
+  await page.evaluate(async () => {
     const { default: store } = await import('/src/shared/store/index.ts')
-    const { resume, optimization } = store.getState()
-    return optimization.sessions[resume.resumes[0].id].completed.optimized.updatedAt
+    const state = store.getState().resume
+    const resume = state.resumes.find((item: { id: string }) => item.id === state.activeResumeId)
+    store.dispatch({ type: 'optimization/setOptimizationJob', payload: { id: resume.id, text: '合成岗位要求' } })
+    store.dispatch({ type: 'optimization/setOptimizationResult', payload: {
+      id: resume.id,
+      completed: { original: resume, optimized: resume, result: { changes: [], questions: [] }, confirmed: true },
+    } })
+    if (!store.getState().optimization.sessions[resume.id]?.completed) throw new Error('合成优化记录未建立')
   })
-  await expect(recentOptimizations.locator('time')).toHaveAttribute('datetime', optimizedAt)
-  for (const width of [1440, 320]) {
-    await page.setViewportSize({ width, height: 1050 })
-    await recentOptimizations.getByRole('button', { name: '查看简历', exact: true }).click()
-    const preview = page.getByRole('dialog')
-    await expect(preview.getByTestId('resume-preview')).toContainText('梳理报名需求')
-    await expect(page).toHaveURL(/\/workspace$/)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await expect
-      .poll(() => preview.evaluate((dialog) => dialog.contains(document.activeElement)))
-      .toBe(true)
-    await page.screenshot({
-      path: testInfo.outputPath(`overview-optimized-resume-${width}.png`),
-      fullPage: true,
-    })
-    await page.keyboard.press('Escape')
-    await expect(preview).toBeHidden()
-  }
-  await page.setViewportSize({ width: 1440, height: 1050 })
-  await page.screenshot({
-    path: testInfo.outputPath('overview-optimization-summary.png'),
-    fullPage: true,
-  })
-  expect(optimizationCalls).toBe(1)
-  await page
-    .getByRole('navigation', { name: '工作台分区' })
-    .getByRole('link', { name: '简历优化记录', exact: true })
-    .click()
-  await expect(page.getByText('待确认', { exact: true })).toBeVisible()
-  await page.getByText('查看对比', { exact: true }).click()
-  await expect(page).toHaveURL(/\/workspace\/resumes$/)
-  await expect(page.getByRole('region', { name: '优化前', exact: true })).toContainText(
-    '梳理报名流程',
-  )
-  await expect(page.getByRole('region', { name: '优化后', exact: true })).toContainText(
-    '梳理报名需求',
-  )
-  await expect(page.getByRole('button', { name: '确认并调整样式', exact: true })).toHaveCount(0)
-  expect(optimizationCalls).toBe(1)
-  await page.screenshot({
-    path: testInfo.outputPath('optimization-comparison-desktop.png'),
-    fullPage: true,
-  })
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 1000 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await expect(page.getByRole('region', { name: '优化后', exact: true })).toContainText(
-      '梳理报名需求',
-    )
-    await page.screenshot({
-      path: testInfo.outputPath(`optimization-comparison-${width}.png`),
-      fullPage: true,
-    })
-  }
-  await page.setViewportSize({ width: 1440, height: 1050 })
-  await page.goBack()
-  await page.goBack()
-  await page.getByRole('button', { name: '确认并调整样式', exact: true }).click()
-  await expect(page).toHaveURL(resumeUrl)
   await page
     .getByRole('navigation', { name: '主要功能' })
     .getByRole('link', { name: '我的工作台' })
     .click()
-  await page
-    .getByRole('navigation', { name: '工作台分区' })
-    .getByRole('link', { name: '简历优化记录', exact: true })
-    .click()
-  await expect(page.getByText('已采纳', { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: '继续编辑', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '下一页', exact: true })).toHaveCount(0)
-  expect(optimizationCalls).toBe(1)
-
-  const projectRoot = path.resolve(import.meta.dirname, '../../..')
-  await page.evaluate(
-    async ({ resumeModuleUrl, optimizationModuleUrl }) => {
-      const { default: store } = await import('/src/shared/store/index.ts')
-      const { createResume } = await import(resumeModuleUrl)
-      const { setOptimizationJob, setOptimizationResult } = await import(optimizationModuleUrl)
-      const source = store.getState().resume.resumes[0]
-      const session = store.getState().optimization.sessions[source.id]
-      for (let index = 1; index <= 10; index++) {
-        const id = crypto.randomUUID()
-        store.dispatch(
-          createResume({
-            id,
-            title: `合成优化记录 ${index}`,
-            templateId: source.templateId,
-            prefill: source,
-          }),
-        )
-        store.dispatch(setOptimizationJob({ id, text: session.jobDescription }))
-        store.dispatch(
-          setOptimizationResult({
-            id,
-            completed: {
-              ...session.completed,
-              original: { ...session.completed.original, id },
-              optimized: { ...session.completed.optimized, id },
-            },
-          }),
-        )
-      }
-    },
-    {
-      resumeModuleUrl: `/@fs/${path.join(projectRoot, 'ai-resume-optimization/src/store/resumeStore.ts').replaceAll('\\', '/')}`,
-      optimizationModuleUrl: `/@fs/${path.join(projectRoot, 'ai-resume-optimization/src/store/optimizationStore.ts').replaceAll('\\', '/')}`,
-    },
-  )
-  const results = page.getByRole('region', { name: '优化结果', exact: true })
-  await expect(results.getByRole('listitem')).toHaveCount(10)
-  await page.getByRole('button', { name: '下一页', exact: true }).click()
-  await expect(results.getByRole('listitem')).toHaveCount(1)
-  await expect(page.getByRole('heading', { name: '合成优化记录 10', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '上一页', exact: true }).click()
-  await expect(results.getByRole('listitem')).toHaveCount(10)
+  const templates = page.getByRole('region', { name: '投递简历模板', exact: true })
+  await expect(templates).toBeVisible()
+  await expect(templates.getByRole('listitem')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '简历优化记录' })).toHaveCount(0)
 })
