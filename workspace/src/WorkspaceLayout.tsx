@@ -9,10 +9,12 @@ import {
 import {
   BriefcaseBusiness,
   FileText,
+  FolderOpen,
   LayoutDashboard,
   Mail,
   RefreshCw,
   Settings2,
+  SlidersHorizontal,
   Video,
 } from 'lucide-react'
 import { useInterviewHistory } from './adapters/interview'
@@ -30,7 +32,9 @@ const sections = [
   { path: '/workspace/greetings', label: '招呼设置', icon: Settings2 },
   { path: '/workspace/interviews', label: '模拟面试记录', icon: Video },
   { path: '/workspace/email', label: '邮箱投递', icon: Mail },
-  { path: '/workspace/resumes', label: '简历优化记录', icon: FileText },
+  { path: '/workspace/resumes', label: '投递简历模板', icon: FileText },
+  { path: '/workspace/materials', label: '网申资料库', icon: FolderOpen },
+  { path: '/workspace/models', label: '模型设置', icon: SlidersHorizontal },
 ]
 
 interface WorkspaceContext {

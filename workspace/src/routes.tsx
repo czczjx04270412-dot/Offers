@@ -4,6 +4,8 @@ import { InterviewsPage, OverviewPage, ResumesPage } from './pages/WorkspacePage
 import GreetingsPage from './pages/GreetingsPage'
 import EmailPage from './pages/EmailPage'
 import ApplicationsPage from './pages/ApplicationsPage'
+import ModelSettingsPage from './pages/ModelSettingsPage'
+import MaterialsPage from './pages/MaterialsPage'
 
 export const workspaceRoutes: RouteObject[] = [
   {
@@ -16,6 +18,8 @@ export const workspaceRoutes: RouteObject[] = [
       { path: 'greetings', element: <GreetingsPage /> },
       { path: 'interviews', element: <InterviewsPage /> },
       { path: 'resumes', element: <ResumesPage /> },
+      { path: 'materials', element: <MaterialsPage /> },
+      { path: 'models', element: <ModelSettingsPage /> },
     ],
   },
 ]

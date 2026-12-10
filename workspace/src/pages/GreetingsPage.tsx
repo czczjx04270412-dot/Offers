@@ -314,31 +314,14 @@ function GreetingSettingsForm({ userId }: { userId: string }) {
                     重新生成
                   </button>
                   <p className={styles.greetingHint}>
-                    根据简历中的求职方向突出真实项目亮点，生成后可直接修改，发送前可预览确认。
+                    根据简历中的求职方向突出真实项目亮点，生成后可直接修改，确认后才发送。
                   </p>
                 </>
               )}
               {template.method === 'template' && (
-                <>
-                  <label className={styles.greetingToggle}>
-                    <input
-                      type="checkbox"
-                      checked={settings.autoSend}
-                      onChange={(event) =>
-                        setSettings({
-                          ...settings,
-                          autoSend: event.target.checked,
-                        })
-                      }
-                    />
-                    自动发送
-                  </label>
-                  <p className={styles.greetingHint}>
-                    {settings.autoSend
-                      ? '点击“一键打招呼”后发送给本次勾选岗位的招聘者。'
-                      : '一键打招呼时先预览和编辑内容，再确认发送。'}
-                  </p>
-                </>
+                <p className={styles.greetingHint}>
+                  一键打招呼时先预览和编辑内容，再确认发送。
+                </p>
               )}
               <p className={styles.greetingHint}>
                 模板与绑定关系按用户保存在当前浏览器。

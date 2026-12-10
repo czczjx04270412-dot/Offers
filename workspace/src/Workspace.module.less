@@ -348,6 +348,7 @@
   gap: 12px;
   flex-shrink: 0;
 }
+.materialEditor { padding: 20px clamp(16px, 3vw, 24px); }
 .inlineLink {
   display: inline-flex;
   align-items: center;
@@ -376,13 +377,79 @@
     font-size: 12px;
   }
 }
-.recordList > .optimizationRecord {
-  display: block;
+.templateBody {
+  padding: 18px 24px;
 }
-.optimizationPreview {
-  max-height: 70vh;
-  overflow: auto;
+.templateDrop {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 22px 14px;
+  border: 1px dashed var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-color);
+  color: var(--accent-color);
+  strong { font-weight: 550; }
+  span { color: var(--text-secondary); font-size: 12px; }
+  svg { margin-bottom: 3px; }
+  &:hover:not(:disabled), &[data-dragging] {
+    border-color: var(--accent-color);
+    background: var(--active-bg);
+  }
 }
+.templateNotice, .templateError {
+  margin: 10px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.templateNotice { color: var(--text-secondary); }
+.templateError { color: #ac3131; }
+.templateList {
+  margin: 0;
+  padding: 0 24px;
+  list-style: none;
+  li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    border-top: 1px solid var(--border-color);
+    padding: 14px 0;
+  }
+  svg, time { color: var(--text-secondary); }
+  strong { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+  time { font-size: 12px; }
+  a { color: var(--accent-color); font-size: 13px; }
+}
+.templateReview {
+  margin: 0 24px 20px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 18px;
+  h3 { font-size: 16px; margin: 0; }
+  > p { margin: 2px 0 14px; overflow-wrap: anywhere; }
+}
+.templateFields {
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px 14px;
+  legend { padding: 0; margin-bottom: 6px; font-weight: 550; }
+  label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 13px; }
+  input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-color);
+    background: var(--glass-bg);
+    font: inherit;
+  }
+}
+.templateActions { display: flex; gap: 10px; margin-top: 16px; }
 .greetingForm {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -403,7 +470,7 @@
   }
   fieldset { display: flex; flex-wrap: wrap; gap: 20px; margin: 0; padding: 0; border: 0; }
   legend { margin-bottom: 12px; }
-  fieldset label, .greetingToggle { display: flex; align-items: center; gap: 8px; }
+  fieldset label { display: flex; align-items: center; gap: 8px; }
   small { color: var(--text-secondary); font-size: 12px; }
   button { justify-self: start; }
   button:not(.primaryButton) {
@@ -501,50 +568,6 @@
   font-size: 13px;
 }
 .greetingHint { margin: -8px 0 0; color: var(--text-secondary); font-size: 13px; }
-.optimizationSummary {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  list-style: none;
-  cursor: pointer;
-  &::-webkit-details-marker {
-    display: none;
-  }
-}
-details[open] > .optimizationSummary > .inlineLink svg {
-  transform: rotate(180deg);
-}
-.recordComparison {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border-color);
-  font-size: 13px;
-  h4 {
-    margin: 0 0 12px;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  > article + article {
-    margin-top: 24px;
-    padding-top: 24px;
-    border-top: 1px solid var(--border-color);
-  }
-}
-.comparisonColumns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  section {
-    min-width: 0;
-    overflow-x: auto;
-  }
-}
-.changeReason {
-  margin: 12px 0 0;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
 .feedback {
   padding: 40px 24px;
   margin: 0;
@@ -787,12 +810,6 @@ details[open] > .optimizationSummary > .inlineLink svg {
   }
   .recordAction {
     justify-content: flex-start;
-  }
-  .optimizationSummary {
-    flex-wrap: wrap;
-  }
-  .comparisonColumns {
-    grid-template-columns: minmax(0, 1fr);
   }
   .recordDetails {
     flex: 1 1 100%;

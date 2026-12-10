@@ -134,14 +134,12 @@ export function useFollowup(refreshVersion: number) {
                     hasNewReply: false,
                   }),
                 )
-                result.snapshot.records = [
-                  ...new Map(
-                    [...history, ...result.snapshot.records].map((row) => [
-                      row.id,
-                      row,
-                    ]),
-                  ).values(),
-                ]
+                const currentIds = new Set(
+                  result.snapshot.records.map((row) => row.id),
+                )
+                result.snapshot.records.push(
+                  ...history.filter((row) => !currentIds.has(row.id)),
+                )
               }
             }
           } catch {
