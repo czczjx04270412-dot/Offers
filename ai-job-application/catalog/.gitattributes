@@ -3,3 +3,4 @@ docs/dependency-inventory.json -text
 docs/t05-dependency-inventory.json -text
 licenses/npm/THIRD_PARTY_LICENSES.txt -text
 licenses/npm/T05_THIRD_PARTY_LICENSES.txt -text
+config/reviewed/*.json -text
