@@ -1,21 +1,47 @@
-MIT License
+KNOWVIA Noncommercial Source License 1.0
 
-Copyright (c) 2026 respect-778
+Copyright (c) 2026 the KNOWVIA copyright holders.
+Project maintainer: czczjx04270412-dot
+Project: https://github.com/czczjx04270412-dot/KNOWVIA
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Scope
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+This license covers the original software and accompanying documentation that
+the KNOWVIA copyright holders make available under this license, to the extent
+they have the right to license it. Third-party material remains subject to its
+own licenses and notices. This license does not limit permissions previously
+granted under other licenses or rights provided by applicable law. The
+upstream MIT text is reproduced in LICENSES/MIT-respect-778.txt. Upstream
+notices also appear in the relevant component directories.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Permission
+
+Subject to the conditions below, you may use, copy, study, modify, and
+redistribute the covered work and your modifications solely for noncommercial
+purposes. When redistributing any covered part, include this license and retain
+the applicable copyright, attribution, and third-party license notices. Apply
+these same noncommercial terms to any covered material you redistribute.
+
+3. Noncommercial use
+
+A noncommercial purpose is one that is not intended for or directed toward
+commercial advantage or monetary compensation. Selling or licensing the work
+for payment, providing a paid product, service, or course that uses the work,
+and using the work internally to support a for-profit business are commercial
+uses, even when end users are not charged separately for the work. Commercial
+use requires separate written permission from the relevant copyright holders.
+Institutional status alone does not make a commercial use noncommercial.
+
+4. Reserved rights
+
+All rights not expressly granted are reserved. This license does not grant
+rights in third-party material or permission to use any trademark or logo.
+If you violate the conditions of this license, your rights under it terminate.
+
+5. Disclaimer
+
+THE COVERED WORK IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE, AND NONINFRINGEMENT. TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT
+HOLDERS AND CONTRIBUTORS ARE NOT LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY ARISING FROM THE WORK OR ITS USE.

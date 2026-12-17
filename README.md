@@ -1,36 +1,46 @@
 # KNOWVIA
 
-`main` 保存完整官网及已接入的简历、网申、模拟面试模块。功能分支按下表维护，官网直接在 main 维护。
+KNOWVIA 是一套 AI 求职与学习工作台。它把简历优化、模拟面试、网申投递和后续学习放在同一个工作流里，帮助求职者把岗位要求转成可以练习和验证的任务。
 
-| 分支 | 业务代码 | 说明 |
+## 功能
+
+| 模块 | 可以做什么 | 代码分支 |
 | --- | --- | --- |
-| main | website/ 以及下列模块 | 完整官网；不再使用 codex/website |
-| codex/ai-resume-optimization | ai-resume-optimization/src/ | 简历优化；该分支另保留独立前端与原 server/packages/knowledge |
-| codex/ai-job-application | ai-job-application/ | 岗位检索、浏览器助手、官网岗位库和原型 |
-| codex/ai-mock-interview | ai-mock-interview/ | 模拟面试网页、Python 服务及官网接入 |
+| AI 简历优化 | 导入 PDF 或 Word，编辑模板，按目标岗位或通用标准优化。查看匹配依据，确认修改后导出简历。需要补充真实经历时，可在集成版转入 Agent 学习。 | [简历优化](https://github.com/czczjx04270412-dot/KNOWVIA/tree/codex/ai-resume-optimization) |
+| AI 模拟面试 | 结合简历与目标岗位准备语音模拟面试，查看评分和复盘报告。在集成版可将报告和薄弱项带入 Agent 学习。 | [模拟面试](https://github.com/czczjx04270412-dot/KNOWVIA/tree/codex/ai-mock-interview) |
+| AI 网申投递 | 搜索企业官网岗位库及浏览器助手接入的 BOSS 直聘、猎聘、实习僧岗位。对已适配的企业官网，可复用投递材料、辅助填写表单并跟进进度。 | [网申投递](https://github.com/czczjx04270412-dot/KNOWVIA/tree/codex/ai-job-application) |
+| Agent 学习 | 从简历匹配结果或面试报告发起学习，围绕真实经历、薄弱项和岗位技能逐步练习。学习助手支持文档学习、项目会话、笔记和知识图谱。 | [Agent 学习与集成版](https://github.com/czczjx04270412-dot/KNOWVIA/tree/codex/agent-learning) |
+| 我的工作台 | 查看投递跟进、模拟面试和简历记录，管理投递材料、招呼模板、邮箱及模型设置。 | [工作台](https://github.com/czczjx04270412-dot/KNOWVIA/tree/codex/workspace) |
+| AI 辅助面试 | 官网保留入口，实时转写、回答建议和截图解题属于规划功能。 | [官网路由](website/frontend/src/app/routes.tsx) |
 
-## 运行完整官网
+`main` 提供官网、简历、网申和模拟面试的基础集成版本。`codex/agent-learning` 提供包含 Agent 学习与工作台的集成版本。
 
-使用 Node 24.12+（24.x），在仓库根目录执行：
+## 本地运行
+
+在 Node.js 24 环境运行以下命令。集成版所需的 npm 版本见分支的 `package.json`。
 
 ```sh
-npm ci
+git clone --branch codex/agent-learning https://github.com/czczjx04270412-dot/KNOWVIA.git
+cd KNOWVIA
+npm run setup
 npm run dev
 ```
 
-打开 http://127.0.0.1:5186/ 。构建：`npm run build`；浏览器回归：`npm run test:e2e`（Windows 使用 Edge，其他平台需安装 Playwright Chromium）。
+打开 [本地官网](http://127.0.0.1:5186/)。简历与学习使用各自的服务端模型配置，模拟面试需要配置 LiveKit 和语音服务，企业官网岗位库需要单独启动 API。浏览器助手在本机 Chrome 或 Edge 内安装，各平台按实际登录和表单状态提供功能。
 
-## 按需启动业务服务
+- [简历功能与服务说明](ai-resume-optimization/README.md)
+- [模拟面试部署说明](ai-mock-interview/README.md)
+- [企业官网岗位库运行说明](ai-job-application/catalog/README.md)
+- [Agent 学习配置说明](https://github.com/czczjx04270412-dot/KNOWVIA/tree/codex/agent-learning/agent-learning)
 
-- 简历：当前全部业务源码在 `ai-resume-optimization/src/`。原简历分支 API、共享契约和知识库保存在 `ai-resume-optimization/service/`，按该目录 README 执行 `npm ci` 与 `npm run dev:api`，监听 5190。将 `website/frontend/.env.example` 复制为 `.env.local` 后重启官网，使用同源简历 API。
-- BOSS：开发版助手在 `ai-job-application/consumer/extension/`，需要用户当前 Chrome/Edge 安装并登录 BOSS；官网实时搜索结果不整体入库。当前网页读取不调用 AI。
-- 企业官网岗位库：见 `ai-job-application/catalog/README.md`；运行 API 使用 `npm run catalog:api`（5198），生产采集/数据库需要独立配置，不包含本地已有岗位数据。数据库操作需模块文档指定的 Linux 环境。
-- 模拟面试：进入 `ai-mock-interview/` 执行 `pnpm install --frozen-lockfile`，按其 README 配置 Python API、LiveKit 与模型服务；回到根目录运行 `npm run interview:dev`（3001）。官网 `/interview` 经同源 `/mock-interview` 接入。
+## 许可
 
-浏览器页面可以独立启动，真实 AI、语音和岗位库服务需要各自配置；缺少服务配置不代表代码缺失。API 密钥只放服务端环境文件。
+KNOWVIA 有权授权的原创代码和文档采用 [KNOWVIA 非商业源代码许可 1.0](LICENSE)。允许非商业学习、研究、修改和分享。付费服务、商业培训和营利业务内部使用须取得权利人书面许可。转载须保留相应的版权和许可声明。
 
-## 同步规则
+第三方组件及先前已取得的许可依照各自条款。KNOWVIA 的原创部分和上游代码可以存在于同一目录，具体以相应代码的权利来源为准。
 
-各功能分支保持对应业务目录名称。网申和面试模块从功能分支同步同名目录；简历业务同步 `ai-resume-optimization/src/`，其独立分支的 `server/`、`packages/`、`knowledge/` 对应 main 的 `ai-resume-optimization/service/` 内同名目录。
-本次未上传 `workspace/`、工作台交接文档、真实简历、浏览器登录会话、运行数据库、日志、依赖目录和构建产物。`codex/workspace`、`codex/agent-learning` 保持原状。
-各模块原许可证保留在其目录。此仓库是代码交付，并非已完成线上部署或扩展商店发布。
+| 来源 | 许可证与声明 |
+| --- | --- |
+| respect-778 的智图及相关复用代码 | [原 MIT 版权和许可](LICENSES/MIT-respect-778.txt) |
+| 原 BOSS 求职助手 | [上游 MIT 许可证](ai-job-application/LICENSE) |
+| DeepInterview | [Apache 2.0 许可证](ai-mock-interview/LICENSE) · [NOTICE](ai-mock-interview/NOTICE) |
