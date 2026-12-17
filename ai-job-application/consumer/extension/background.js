@@ -126,7 +126,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const exclusive = message.command !== 'PING';
   const readerBusy = inFlight.has(readerTabId) || (busyUntil.get(readerTabId) || 0) > Date.now();
   if (exclusive && readerBusy && readerTabId !== key) {
-    reply({ ok: false, error: '另一个 Knowvia 页面正在读取 BOSS，请先停止该任务或等待完成。' });
+    reply({ ok: false, error: '另一个 offers 页面正在读取 BOSS，请先停止该任务或等待完成。' });
     return false;
   }
   if (exclusive && inFlight.size) { reply({ ok: false, error: '上一次 BOSS 操作尚未结束，请稍后重试。' }); return false; }

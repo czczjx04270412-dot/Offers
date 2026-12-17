@@ -177,7 +177,7 @@ function BossJobSearch({ onModeChange }: { onModeChange: (mode: JobSourceMode) =
 
       {status && !status.extension_installed && <details className={styles.connectionGuide}>
         <summary>先连接你正在使用的浏览器</summary>
-        <p>在当前 Chrome 或 Edge 安装一次「Knowvia 岗位读取助手」，之后 BOSS 登录、搜索和岗位详情都在这个浏览器中打开。</p>
+        <p>在当前 Chrome 或 Edge 安装一次「offers 岗位读取助手」，之后 BOSS 登录、搜索和岗位详情都在这个浏览器中打开。</p>
         <ol><li>打开浏览器的扩展管理页：Chrome 输入 <code>chrome://extensions</code>，Edge 输入 <code>edge://extensions</code>。</li>
           <li>开启“开发者模式”，点击“加载已解压的扩展程序”，选择 <code>D:\knownai\ai-job-application\consumer\extension</code>。</li>
           <li>刷新本页，点击“连接 BOSS”，在新标签页登录，然后返回这里搜索。</li></ol>

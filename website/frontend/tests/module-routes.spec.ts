@@ -20,7 +20,7 @@ for (const feature of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     }
     await page.setViewportSize({ width: 1440, height: 1050 })
-    await page.getByRole('link', { name: '返回 KNOWVIA 首页', exact: true }).click()
+    await page.getByRole('link', { name: '返回 offers 首页', exact: true }).click()
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByRole('navigation', { name: '主要功能' })).toBeVisible()
   })

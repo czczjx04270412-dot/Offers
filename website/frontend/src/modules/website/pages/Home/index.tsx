@@ -30,7 +30,7 @@ export default function Home() {
   }
   return <><div className={styles.page}>
     <header className={styles.header}>
-      <Link to="/" className={styles.brand} aria-label="KNOWVIA 首页"><img src="/imgs/knowvia-logo.png" alt="KNOWVIA" /></Link>
+      <Link to="/" className={styles.brand} aria-label="offers 首页"><img src="/imgs/offers-logo.png" alt="offers" /></Link>
       <nav className={styles.navigation} aria-label="主要功能">
         <Link to="/resume">AI简历优化</Link>
         <button type="button" onClick={() => unavailable('AI辅助面试')}>AI辅助面试</button>
