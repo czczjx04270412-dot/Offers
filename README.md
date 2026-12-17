@@ -1,6 +1,9 @@
-# KNOWVIA
+# offers
 
-KNOWVIA 是一套 AI 求职与学习工作台。它把简历优化、模拟面试、网申投递和后续学习放在同一个工作流里，帮助求职者把岗位要求转成可以练习和验证的任务。
+<img src="website/frontend/public/imgs/offers-logo.png" alt="offers" width="160" />
+
+
+offers 是一套 AI 求职与学习工作台。它把简历优化、模拟面试、网申投递和后续学习放在同一个工作流里，帮助求职者把岗位要求转成可以练习和验证的任务。
 
 ## 功能
 
@@ -20,8 +23,8 @@ KNOWVIA 是一套 AI 求职与学习工作台。它把简历优化、模拟面�
 在 Node.js 24 环境运行以下命令。集成版所需的 npm 版本见分支的 `package.json`。
 
 ```sh
-git clone --branch codex/agent-learning https://github.com/czczjx04270412-dot/KNOWVIA.git
-cd KNOWVIA
+git clone --branch codex/agent-learning https://github.com/czczjx04270412-dot/KNOWVIA.git offers
+cd offers
 npm run setup
 npm run dev
 ```
@@ -35,9 +38,9 @@ npm run dev
 
 ## 许可
 
-KNOWVIA 有权授权的原创代码和文档采用 [KNOWVIA 非商业源代码许可 1.0](LICENSE)。允许非商业学习、研究、修改和分享。付费服务、商业培训和营利业务内部使用须取得权利人书面许可。转载须保留相应的版权和许可声明。
+offers 有权授权的原创代码和文档采用 [offers 非商业源代码许可 1.0](LICENSE)。允许非商业学习、研究、修改和分享。付费服务、商业培训和营利业务内部使用须取得权利人书面许可。转载须保留相应的版权和许可声明。
 
-第三方组件及先前已取得的许可依照各自条款。KNOWVIA 的原创部分和上游代码可以存在于同一目录，具体以相应代码的权利来源为准。
+第三方组件及先前已取得的许可依照各自条款。offers 的原创部分和上游代码可以存在于同一目录，具体以相应代码的权利来源为准。
 
 | 来源 | 许可证与声明 |
 | --- | --- |

@@ -213,7 +213,7 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
           <aside>推荐岗位：毕业时间：2028年 招聘截止日期：2028.12.31</aside><p>公司成立于2020-01-01</p>` })
       } else await route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body>合成 BOSS 搜索页，仅用于回归验证</body></html>' })
     })
-    // User opened BOSS independently: no Knowvia openerTabId.
+    // User opened BOSS independently: no offers openerTabId.
     const existingBoss = await context.newPage()
     await existingBoss.goto('https://www.zhipin.com/web/geek/job')
     const firstWebsite = await context.newPage()
@@ -278,7 +278,7 @@ test('真实扩展链路：自动识别已有 BOSS，重新打开官网仍可连
       window.postMessage({ channel: 'knowvia-jobs-request', version: 1, id, command: 'PREPARE',
         payload: { keyword: '第二个搜索任务', city: '100010000', page: 1 } }, location.origin)
     }))
-    expect(conflict).toMatchObject({ ok: false, error: expect.stringContaining('另一个 Knowvia 页面正在读取') })
+    expect(conflict).toMatchObject({ ok: false, error: expect.stringContaining('另一个 offers 页面正在读取') })
     holdDetails = false; releaseDetail!()
     await expect(page.getByText('全部 1 个岗位详情已自动读取', { exact: false })).toBeVisible()
     await otherWebsite.close()

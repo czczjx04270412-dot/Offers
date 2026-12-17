@@ -5,8 +5,8 @@ import styles from './index.module.less'
 export default function FeaturePlaceholder({ title }: { title: string }) {
   return <div className={styles.page}>
     <header className={styles.header}>
-      <Link to="/" className={styles.brand} aria-label="返回 KNOWVIA 首页">
-        <img src="/imgs/knowvia-logo.png" alt="KNOWVIA" />
+      <Link to="/" className={styles.brand} aria-label="返回 offers 首页">
+        <img src="/imgs/offers-logo.png" alt="offers" />
       </Link>
       <nav className={styles.navigation} aria-label="主要功能">
         <NavLink to="/resume">AI简历优化</NavLink>

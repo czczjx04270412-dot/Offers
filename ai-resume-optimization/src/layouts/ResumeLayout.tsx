@@ -31,7 +31,7 @@ export default function ResumeLayout() {
   }
   return <div className={styles.app}>
     <header className={styles.topbar}>
-      <Link className={styles.brand} to="/" aria-label="返回 KNOWVIA 首页"><img src="/imgs/knowvia-logo.png" alt="KNOWVIA" /></Link>
+      <Link className={styles.brand} to="/" aria-label="返回 offers 首页"><img src="/imgs/offers-logo.png" alt="offers" /></Link>
       <nav className={styles.navigation} aria-label="主要功能">
         <Link to="/resume" aria-current="page">AI简历优化</Link>
         <Link to="/interview-assistant">AI辅助面试</Link>

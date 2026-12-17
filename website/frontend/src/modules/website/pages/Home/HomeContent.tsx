@@ -131,19 +131,19 @@ export default function HomeContent() {
     </section>
 
     <section className={`${styles.section} ${styles.aboutSection}`} aria-labelledby="about-heading">
-      <h2 id="about-heading">关于 KNOWVIA</h2>
+      <h2 id="about-heading">关于 offers</h2>
       <div className={styles.aboutSpace} data-copy-slot="about-introduction" />
     </section>
 
     <footer className={styles.footer}>
       <div className={styles.footerInner}>
         <div className={styles.footerTop}>
-          <div className={styles.footerBrand}><img src="/imgs/knowvia-logo.png" alt="KNOWVIA 标识" /><div data-copy-slot="footer-introduction" /></div>
+          <div className={styles.footerBrand}><img src="/imgs/offers-logo.png" alt="offers 标识" /><div data-copy-slot="footer-introduction" /></div>
           <div className={styles.footerGroup}><h3>产品</h3>{tools.map(tool => <span key={tool.id}>{tool.name}</span>)}</div>
           <div className={styles.footerGroup}><h3>支持</h3><span>使用指南</span><span>常见问题</span><span>联系我们</span></div>
           <div className={styles.footerGroup}><h3>关于</h3><span>关于我们</span><span>用户协议</span><span>隐私政策</span></div>
         </div>
-        <div className={styles.footerBottom}><span>© KNOWVIA</span><span>简历 · 面试 · 求职</span></div>
+        <div className={styles.footerBottom}><span>© offers</span><span>简历 · 面试 · 求职</span></div>
       </div>
     </footer>
   </div>
