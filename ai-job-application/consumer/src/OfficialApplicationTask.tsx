@@ -364,7 +364,7 @@ function Task({ id, controls }: { id: string; controls?: Ref<OfficialApplication
     {session && rows ? <>
       <p className={styles.selection}>已选 {session.jobs.length} 个岗位{resume && <> · 简历 {resume.title}</>}</p>
       <div className={styles.intro}>
-        {needsExperienceUpdate && <p>浏览器助手 {live?.assistantVersion} 正在等待更新。可在扩展管理页重新加载 Knowvia 浏览器助手，再回到本页继续填写。</p>}
+        {needsExperienceUpdate && <p>浏览器助手 {live?.assistantVersion} 正在等待更新。可在扩展管理页重新加载 offers 浏览器助手，再回到本页继续填写。</p>}
         {!started && currentRevision && <p>我会用这份简历填写官网表单。需要验证、补资料或确认提交时，会在对应岗位下提示你。</p>}
         {!currentRevision && <p className={styles.problem} role="alert">这次选择的简历已变更或已不可用，请返回岗位列表重新选择。</p>}
         {bindingLost && <p className={styles.problem} role="alert">{started

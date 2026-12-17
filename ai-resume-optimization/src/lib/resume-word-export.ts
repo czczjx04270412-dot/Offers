@@ -56,7 +56,7 @@ export async function createResumeWordBlob(resume: ResumeData): Promise<Blob> {
     return content.trim() ? `<h2>${escape(section.title)}</h2>${content}` : ''
   }).join('')
   const color = /^#[0-9a-f]{6}$/i.test(resume.globalSettings.themeColor || '') ? resume.globalSettings.themeColor! : '#2e5995'
-  const doc = new Document({ title: resume.title, creator: 'KNOWVIA',
+  const doc = new Document({ title: resume.title, creator: 'offers',
     styles: { default: { document: { run: { font: 'Microsoft YaHei', size: 22 }, paragraph: { spacing: { after: 100, line: 300 } } } } },
     sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 700, bottom: 700, left: 800, right: 800 } } },
       children: [...htmlToContent(sections, { stylesheet: `h1{font-size:24pt;margin-bottom:8pt}h2{font-size:14pt;color:${color};margin-top:14pt;margin-bottom:6pt}h3{font-size:11pt;margin-bottom:4pt}p,li{font-size:11pt}table{width:100%;border-collapse:collapse}td,th{border:1px solid #cccccc;padding:5pt}` })] }],

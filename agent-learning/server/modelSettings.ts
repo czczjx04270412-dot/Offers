@@ -159,7 +159,7 @@ export function createModelSettings(storage: LearningStorage, defaultModel?: Mai
 
   router.use((req, res, next) => {
     if (req.get('sec-fetch-site') === 'cross-site' || (!['GET', 'HEAD'].includes(req.method) && !req.get('origin'))) {
-      next(new ModelSettingsError(403, '请在 Knowvia 工作台操作。'))
+      next(new ModelSettingsError(403, '请在 offers 工作台操作。'))
       return
     }
     next()

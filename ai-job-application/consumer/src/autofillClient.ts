@@ -79,7 +79,7 @@ export async function autofillTaskCommand(command: 'AUTOFILL_STATUS' | 'AUTOFILL
   try {
     if (command === 'AUTOFILL_RESPOND' && (payload.action === 'continue_job' || payload.action === 'refill_job')) {
       const capabilities = await bridge<{ official_chat_control?: boolean }>('PING')
-      if (!capabilities.official_chat_control) throw new Error('请重新加载 Knowvia 浏览器助手，再从聊天里继续或重填岗位。')
+      if (!capabilities.official_chat_control) throw new Error('请重新加载 offers 浏览器助手，再从聊天里继续或重填岗位。')
     }
     return await bridge<AutofillTaskStatus>(command, payload)
   } catch (problem) {
@@ -104,15 +104,15 @@ export async function startOfficialAutofill(sessionId: string, operationId: stri
     capabilities = await checkAssistant()
   }
   if (capabilities.updating) throw new Error('浏览器助手正在更新，请稍后重新启动填写。')
-  if (!capabilities.official_agent_session) throw new Error('请重新加载支持 Agent 任务卡的 Knowvia 浏览器助手。')
-  if (!capabilities.official_autofill) throw new Error('请在扩展管理页重新加载最新版 Knowvia 浏览器助手，然后重试。')
-  if (!capabilities.official_agent_navigation) throw new Error('请更新 Knowvia 浏览器助手至 0.13.43 或更新版本，再开始填写。')
-  if (!capabilities.official_background_agent) throw new Error('请重新加载支持后台投递任务的最新版 Knowvia 浏览器助手。')
-  if (options && 'resumeMonitoring' in options && !capabilities.official_chat_control) throw new Error('请重新加载支持恢复监听的 Knowvia 浏览器助手。')
+  if (!capabilities.official_agent_session) throw new Error('请重新加载支持 Agent 任务卡的 offers 浏览器助手。')
+  if (!capabilities.official_autofill) throw new Error('请在扩展管理页重新加载最新版 offers 浏览器助手，然后重试。')
+  if (!capabilities.official_agent_navigation) throw new Error('请更新 offers 浏览器助手至 0.13.43 或更新版本，再开始填写。')
+  if (!capabilities.official_background_agent) throw new Error('请重新加载支持后台投递任务的最新版 offers 浏览器助手。')
+  if (options && 'resumeMonitoring' in options && !capabilities.official_chat_control) throw new Error('请重新加载支持恢复监听的 offers 浏览器助手。')
   if (options && 'retryJobIds' in options && !capabilities.official_retry) throw new Error('请先更新浏览器助手，再重新填写。')
   const systems = capabilities.official_autofill_systems || []
   if (jobs.some(job => !systems.includes(officialDestination(job.jobUrl).system)))
-    throw new Error('请在扩展管理页重新加载支持所选招聘系统的 Knowvia 浏览器助手。')
+    throw new Error('请在扩展管理页重新加载支持所选招聘系统的 offers 浏览器助手。')
   const latest = source.read(selected)
   if (latest.ownerId !== profile.ownerId || latest.revision !== profile.revision)
     throw new Error('简历或账号已变更，请重新发起填写。')

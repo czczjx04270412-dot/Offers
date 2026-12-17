@@ -243,7 +243,7 @@ test('真实扩展后台链路：关闭BOSS后读取，保留并发、缓存、�
           <aside>推荐岗位：毕业时间：2028年 招聘截止日期：2028.12.31</aside><p>公司成立于2020-01-01</p>` })
       } else await route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body>合成 BOSS 搜索页，仅用于回归验证</body></html>' })
     })
-    // User opened BOSS independently: no Knowvia openerTabId.
+    // User opened BOSS independently: no offers openerTabId.
     const existingBoss = await context.newPage()
     await existingBoss.goto('https://www.zhipin.com/web/geek/job')
     const firstWebsite = await context.newPage()
@@ -312,7 +312,7 @@ test('真实扩展后台链路：关闭BOSS后读取，保留并发、缓存、�
       window.postMessage({ channel: 'knowvia-jobs-request', version: 1, id, command: 'PREPARE',
         payload: { keyword: '第二个搜索任务', city: '100010000', page: 1 } }, location.origin)
     }))
-    expect(conflict).toMatchObject({ ok: false, error: expect.stringContaining('另一个 Knowvia 页面正在读取') })
+    expect(conflict).toMatchObject({ ok: false, error: expect.stringContaining('另一个 offers 页面正在读取') })
     holdList = false; releaseList!()
     await expect(page.getByRole('button', {name:'停止读取',exact:true})).toHaveCount(0)
     await expectCompletedDetails(page, 1)

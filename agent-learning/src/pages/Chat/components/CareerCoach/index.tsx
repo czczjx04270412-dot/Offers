@@ -305,7 +305,7 @@ export default function CareerCoach({ id, onUpdate, runtime, modelLabel }: { mod
         <div className={styles.resumeTitle} role="heading" aria-level={1}>{task?.title || '简历优化'}</div>
       </header>
       {ready && <SupplementProgress task={task!} />}
-      <div className={`${chat.chatConversation} ${styles.conversation}`} ref={containerRef} onScroll={onUserScroll} onWheel={onUserWheel} role="log" aria-label="与 KNOWVIA AI 的对话">
+      <div className={`${chat.chatConversation} ${styles.conversation}`} ref={containerRef} onScroll={onUserScroll} onWheel={onUserWheel} role="log" aria-label="与 offers AI 的对话">
         {ready && <div className={`${chat.aiReply} ${styles.assistant}`}>
           <div className={styles.analysis} aria-label={general ? '简历优化进度' : '岗位分析与评分'}>
             {general?.direction && <details>

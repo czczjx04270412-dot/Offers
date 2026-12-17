@@ -687,7 +687,7 @@ test('手机宽度下顶部品牌和 AI 入口可见，上传区占满可用宽�
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/resume')
   await expect(page.getByRole('heading', { name: '简历优化', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: '返回 KNOWVIA 首页', exact: true })).toBeInViewport()
+  await expect(page.getByRole('link', { name: '返回 offers 首页', exact: true })).toBeInViewport()
   await expect(page.getByRole('complementary')).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '求职功能' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'AI 简历优化', exact: true })).toBeInViewport()

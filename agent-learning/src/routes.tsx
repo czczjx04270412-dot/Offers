@@ -12,7 +12,7 @@ function LearningLayout() {
   return <Provider store={store}>
     <div className={styles.app}>
       <header className={styles.header}>
-        <NavLink to="/" aria-label="KNOWVIA 首页"><img src="/imgs/knowvia-logo.png" alt="KNOWVIA" /></NavLink>
+        <NavLink to="/" aria-label="offers 首页"><img src="/imgs/offers-logo.png" alt="offers" /></NavLink>
         <nav aria-label="主要功能">
           <NavLink to="/resume">AI简历优化</NavLink>
           <NavLink to="/interview-assistant">AI辅助面试</NavLink>

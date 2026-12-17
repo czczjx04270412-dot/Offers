@@ -1,6 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Knowvia 浏览器助手",
+  "name": "offers 浏览器助手",
+  "icons": {
+    "16": "icons/offers-16.png",
+    "48": "icons/offers-48.png",
+    "128": "icons/offers-128.png"
+  },
   "version": "0.13.55",
   "version_name": "0.13.55-local",
   "description": "连接当前浏览器读取岗位、同步投递跟进与回复提醒，按用户选择发送 BOSS 首次招呼，并使用已有简历填写企业官网申请表。仅支持本地测试。",

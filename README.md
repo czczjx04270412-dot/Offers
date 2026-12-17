@@ -1,4 +1,7 @@
-# KNOWVIA 本地项目
+# offers 本地项目
+
+<img src="website/frontend/public/imgs/offers-logo.png" alt="offers" width="160" />
+
 
 当前统一目录为 `D:/knownai`。
 

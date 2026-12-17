@@ -389,7 +389,7 @@ class Mailboxes:
                     raise ValueError()
                 return claims['sub']
             except Exception:
-                raise PermissionError('请先登录 Knowvia 后管理邮箱。')
+                raise PermissionError('请先登录 offers 后管理邮箱。')
         return self.cookie_owner(handler)
 
     def cookie_owner(self, handler):

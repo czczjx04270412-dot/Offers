@@ -411,7 +411,7 @@ export function createReader(platform: JobPlatform) {
     if (generation !== token) throw new Error('已停止读取。');
     if (status.extension_outdated) throw new Error('当前浏览器助手版本暂不兼容，需由维护人员同步版本后使用。');
     if (status.extension_updating) throw new Error('浏览器助手正在更新，完成后会自动重连。请稍后搜索。');
-    if (!status.extension_installed) throw new Error('请先在当前浏览器安装 Knowvia 岗位读取助手。');
+    if (!status.extension_installed) throw new Error('请先在当前浏览器安装 offers 岗位读取助手。');
     if (!status.browser_running && !status.background_read && (!extensionVersion || /^0\.[0123]\./.test(extensionVersion))) {
       await bridge(openCommand);
       status.browser_running = true;
@@ -715,7 +715,7 @@ export function createReader(platform: JobPlatform) {
       const token = generation;
       await ping(true);
       if (!readerEnabled || generation !== token) throw new Error('已停止读取。');
-      if (!status.extension_installed) throw new Error('请先在当前 Chrome 或 Edge 浏览器安装 Knowvia 岗位读取助手，再刷新本页。');
+      if (!status.extension_installed) throw new Error('请先在当前 Chrome 或 Edge 浏览器安装 offers 岗位读取助手，再刷新本页。');
       const verification = platform === 'boss' && (body as { verification?: boolean } | undefined)?.verification === true;
       const result = await bridge(openCommand, verification ? { verification: true } : undefined);
       status.browser_running = true;

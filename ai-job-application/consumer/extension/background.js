@@ -176,7 +176,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       jobDestination(message.payload);
       if (openingJobs.size || greetings.busy()) throw new Error('正在打开岗位或发送招呼，请稍候。');
       if (readerTabId !== key && (inFlight.has(readerTabId) || (busyUntil.get(readerTabId) || 0) > Date.now()))
-        throw new Error('另一个 Knowvia 页面正在读取岗位，请先停止该任务或等待完成。');
+        throw new Error('另一个 offers 页面正在读取岗位，请先停止该任务或等待完成。');
       openingJobs.add(key); pausedReaders.add(key); busyUntil.delete(key);
       try { return await navigation.open(sender, message.payload); }
       finally { openingJobs.delete(key); updater.flush(); }
@@ -191,7 +191,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   }
   const readerBusy = inFlight.has(readerTabId) || (busyUntil.get(readerTabId) || 0) > Date.now();
   if (exclusive && readerBusy && readerTabId !== key) {
-    reply({ ok: false, error: '另一个 Knowvia 页面正在读取岗位，请先停止该任务或等待完成。' });
+    reply({ ok: false, error: '另一个 offers 页面正在读取岗位，请先停止该任务或等待完成。' });
     return false;
   }
   if (exclusive && (inFlight.size || greetings.busy())) { reply({ ok: false, error: '上一次平台操作尚未结束，请稍后重试。' }); return false; }

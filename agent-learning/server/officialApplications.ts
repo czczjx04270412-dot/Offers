@@ -152,7 +152,7 @@ export function officialApplicationRoutes(storage: LearningStorage, { modelSetti
     // The app checks the Origin allowlist before dispatch. Writes also require
     // the Origin header and all routes require an established HttpOnly session.
     if ((req.method !== 'GET' && !req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') {
-      res.status(403).json({ code: 'invalid_origin', message: '请在 Knowvia 任务页操作。' }); return
+      res.status(403).json({ code: 'invalid_origin', message: '请在 offers 任务页操作。' }); return
     }
     const account = id.safeParse(req.get('X-Knowvia-Account'))
     if (!account.success) { res.status(400).json({ code: 'invalid_account', message: '缺少工作台账号标识。' }); return }

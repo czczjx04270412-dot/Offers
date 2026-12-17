@@ -13,7 +13,7 @@ test('模拟面试从官网入口加载同源页面并支持返回首页', async
   await expect(frame).toHaveAttribute('src', '/mock-interview/setup')
   await expect(frame).toHaveAttribute('allow', 'microphone; autoplay')
   await expect(page.frameLocator('iframe').getByRole('heading', { name: '准备模拟面试' })).toBeVisible()
-  await page.getByRole('link', { name: '返回 KNOWVIA 首页' }).click()
+  await page.getByRole('link', { name: '返回 offers 首页' }).click()
   await expect(page).toHaveURL(/\/$/)
 })
 

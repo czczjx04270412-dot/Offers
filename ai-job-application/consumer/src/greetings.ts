@@ -60,7 +60,7 @@ export function greetingOwner() {
 }
 export async function assertCurrent(draft: GreetingIdentity) {
   if (greetingOwner() !== draft.ownerId)
-    throw new Error('Knowvia 账号已变化，请重新准备招呼。')
+    throw new Error('offers 账号已变化，请重新准备招呼。')
   if (draft.resumeId) {
     const current = await resumeSource?.(draft.resumeId)
     if (
@@ -187,7 +187,7 @@ export async function prepareGreetings(
 export async function greetingConcurrency() {
   const capabilities = await bridge<{ greetings?: boolean; greeting_concurrency?: number; greeting_retry?: boolean; updating?: boolean }>('PING')
   if (!capabilities.greetings || capabilities.updating || capabilities.greeting_concurrency !== 2 || !capabilities.greeting_retry)
-    throw new Error('请重新加载最新版 Knowvia 浏览器助手后发送招呼。')
+    throw new Error('请重新加载最新版 offers 浏览器助手后发送招呼。')
   return capabilities.greeting_concurrency
 }
 

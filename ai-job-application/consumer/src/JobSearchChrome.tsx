@@ -14,7 +14,7 @@ export interface SourceSelectorProps {
 export function JobSearchHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
   return <header className={styles.header}>
-    <Link to="/" className={styles.brand} aria-label="返回 KNOWVIA 首页"><img src="/imgs/knowvia-logo.png" alt="KNOWVIA" /></Link>
+    <Link to="/" className={styles.brand} aria-label="返回 offers 首页"><img src="/imgs/offers-logo.png" alt="offers" /></Link>
     <button type="button" className={styles.menuButton} aria-label={menuOpen ? '收起导航' : '展开导航'} aria-expanded={menuOpen} aria-controls="job-navigation" onClick={() => setMenuOpen(value => !value)}>{menuOpen ? <X size={16} /> : <Menu size={16} />}</button>
     <nav id="job-navigation" className={`${styles.navigation} ${menuOpen ? styles.navigationOpen : ''}`} aria-label="主要功能">
       <Link to="/resume">AI简历优化</Link><Link to="/interview-assistant">AI辅助面试</Link><Link to="/interview">AI模拟面试</Link><Link to="/applications" aria-current="page">AI网申投递</Link><Link to="/agent-learning">Agent学习</Link>

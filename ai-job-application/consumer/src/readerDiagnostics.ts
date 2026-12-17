@@ -8,6 +8,6 @@ export function writeReaderDiagnostic(fields: Record<string, unknown>) {
     const history: unknown[] = Array.isArray(saved) ? saved.slice(1 - historyLimit) : []
     localStorage.setItem(storageKey, JSON.stringify([...history, entry]))
   } catch { /* Console output remains available if browser storage is unavailable. */ }
-  if (fields.event === 'failed' || fields.event === 'storage_failed') console.warn('[Knowvia 岗位读取]', entry)
-  else console.debug('[Knowvia 岗位读取]', entry)
+  if (fields.event === 'failed' || fields.event === 'storage_failed') console.warn('[offers 岗位读取]', entry)
+  else console.debug('[offers 岗位读取]', entry)
 }

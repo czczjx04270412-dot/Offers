@@ -2,8 +2,9 @@ import { test, expect } from '@playwright/test'
 
 test('首页品牌与四个入口统一，简历优化进入现有流程', async ({ page }) => {
   await page.goto('/')
-  await expect(page).toHaveTitle('KNOWVIA · AI 求职助手')
-  await expect(page.getByRole('img', { name: 'KNOWVIA', exact: true })).toBeVisible()
+  await expect(page).toHaveTitle('offers · AI 求职助手')
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/imgs/offers-icon.png')
+  await expect(page.getByRole('img', { name: 'offers', exact: true })).toBeVisible()
   await expect(page.locator('body')).not.toContainText('小橙子')
   const navigation = page.getByRole('navigation', { name: '主要功能' })
   await expect(navigation.getByRole('link', { name: 'AI简历优化', exact: true })).toBeVisible()
@@ -15,7 +16,7 @@ test('首页品牌与四个入口统一，简历优化进入现有流程', async
   await expect(page.getByRole('heading', { name: '上传你的简历', exact: true })).toBeVisible()
   await expect(page.locator('input[type=file]')).toHaveCount(1)
   await expect(page.locator('body')).not.toContainText('小橙子')
-  await page.getByRole('link', { name: '返回 KNOWVIA 首页' }).click()
+  await page.getByRole('link', { name: '返回 offers 首页' }).click()
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('navigation', { name: '主要功能' })).toBeVisible()
 })
@@ -56,6 +57,6 @@ test('手机首页四个入口可读，能打开上传页并返回首页', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await link.click()
   await expect(page.getByRole('heading', { name: '简历优化', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: '返回 KNOWVIA 首页' }).click()
+  await page.getByRole('link', { name: '返回 offers 首页' }).click()
   await expect(page.getByRole('img', { name: /旋转的文字地球/ })).toBeVisible()
 })
